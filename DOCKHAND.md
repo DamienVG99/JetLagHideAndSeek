@@ -165,6 +165,16 @@ Op een **iPhone** werkt dit alleen als de app op het beginscherm staat: open de 
 
 De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/vapid.json`). Bewaar dat bestand bij je back-up: zonder deze sleutels moet iedereen meldingen opnieuw aanzetten. De server moet naar buiten kunnen naar de pushdiensten van Google, Apple en Mozilla.
 
+## Externe diensten
+
+De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overblijft:
+
+- **Kaarttegels** van CARTO (en OpenStreetMap/Thunderforest als je die in de opties kiest).
+- **Zoeken naar plaatsen** via Photon (komoot) en **grenzen van regio's** via Nominatim, als terugval wanneer de eigen Overpass-server ze niet heeft.
+- **Publieke Overpass-servers**, alleen als de eigen server niet antwoordt.
+- **Pushdiensten** van Google/Apple/Mozilla, voor meldingen (vanaf de spelserver).
+- **Pastebin**, alleen als je een kaart deelt via Share.
+
 ## Problemen oplossen
 
 - **"De spelserver is niet bereikbaar" (of fout 405/503 bij "Create new game").** Het verzoek naar `/api` komt bij de app aan in plaats van bij de spelserver. Controleer:

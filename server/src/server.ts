@@ -88,7 +88,64 @@ export const createServer = async ({
         }
     };
 
+    // Fouten van telefoons (src/lib/errorReporting.ts): in het geheugen,
+    // samengevoegd per melding, met een limiet per adres.
+    type ClientError = {
+        message: string;
+        stack: string | null;
+        page: string | null;
+        userAgent: string | null;
+        first: number;
+        last: number;
+        count: number;
+    };
+    const clientErrors = new Map<string, ClientError>();
+    const errorBudget = new Map<string, { count: number; reset: number }>();
+    const text = (value: unknown, max: number) =>
+        typeof value === "string" && value ? value.slice(0, max) : null;
+
+    const recordClientError = (req: IncomingMessage, body: any) => {
+        const address = String(
+            req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "",
+        ).split(",")[0];
+        const now = Date.now();
+        const budget = errorBudget.get(address);
+        if (budget && now < budget.reset && budget.count >= 60) return;
+        errorBudget.set(
+            address,
+            budget && now < budget.reset
+                ? { ...budget, count: budget.count + 1 }
+                : { count: 1, reset: now + 60 * 60 * 1000 },
+        );
+        const message = text(body?.message, 500);
+        if (!message) return;
+        const stack = text(body?.stack, 2000);
+        const key = `${message}\n${stack ?? ""}`;
+        const known = clientErrors.get(key);
+        if (known) {
+            known.count++;
+            known.last = now;
+            return;
+        }
+        console.warn("Fout in de app:", message);
+        clientErrors.set(key, {
+            message,
+            stack,
+            page: text(body?.page, 200),
+            userAgent: text(body?.userAgent, 200),
+            first: now,
+            last: now,
+            count: 1,
+        });
+        // Alleen de laatste 100 bewaren
+        while (clientErrors.size > 100) {
+            clientErrors.delete(clientErrors.keys().next().value!);
+        }
+    };
+
     const admin = createAdmin({
+        getClientErrors: () =>
+            [...clientErrors.values()].sort((a, b) => b.last - a.last),
         dataDir,
         store,
         password: adminPassword,
@@ -135,24 +192,7 @@ export const createServer = async ({
     const loadGame = (rawCode: string) => {
         const game = store.getGame(normalizeCode(rawCode));
         if (!game) throw new GameError("Spel niet gevonden", 404);
-        // Spellen van voor fase 2 missen deze velden.
-        return {
-            ...game,
-            size: game.size ?? null,
-            disabledExpansions: game.disabledExpansions ?? [],
-            content: game.content ?? null,
-            round: game.round
-                ? { handLimitBonus: 0, curses: [], ...(game.round as any) }
-                : null,
-            results: (game.results ?? []).map((r: any) => ({
-                bonusMinutes: 0,
-                finalHand: [],
-                scoreMs: r.seekingMs,
-                asked: [],
-                log: [],
-                ...r,
-            })),
-        };
+        return game;
     };
 
     const authenticate = (game: Game, token: string | null | undefined) => {
@@ -182,6 +222,10 @@ export const createServer = async ({
             readBody(req),
         );
         if (adminAnswer) return send(res, adminAnswer.status, adminAnswer.body);
+        if (path === "/api/client-errors" && method === "POST") {
+            recordClientError(req, await readBody(req));
+            return send(res, 202, { ok: true });
+        }
         if (path === "/api/push/key" && method === "GET") {
             return send(res, 200, { key: push.publicKey });
         }
@@ -348,10 +392,15 @@ export const createServer = async ({
     const timers = setInterval(() => {
         const now = Date.now();
         for (const game of store.playingGames()) {
-            for (const event of timerEvents(game, now)) {
-                if (sentTimers.has(event.key)) continue;
-                sentTimers.add(event.key);
-                notify(game, event);
+            try {
+                for (const event of timerEvents(game, now)) {
+                    if (sentTimers.has(event.key)) continue;
+                    sentTimers.add(event.key);
+                    notify(game, event);
+                }
+            } catch (error) {
+                // Eén kapot spel mag de server niet laten vallen.
+                console.warn(`Klokken van ${game.code}:`, error);
             }
         }
         if (sentTimers.size > 10_000) sentTimers.clear();
