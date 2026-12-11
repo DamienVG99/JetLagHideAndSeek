@@ -98,7 +98,13 @@ export const createServer = async ({ dataDir }: ServerOptions) => {
     const loadGame = (rawCode: string) => {
         const game = store.getGame(normalizeCode(rawCode));
         if (!game) throw new GameError("Spel niet gevonden", 404);
-        return game;
+        // Spellen van voor fase 2 missen deze velden.
+        return {
+            ...game,
+            content: game.content ?? null,
+            round: game.round ?? null,
+            results: game.results ?? [],
+        };
     };
 
     const authenticate = (game: Game, token: string | null | undefined) => {
@@ -179,7 +185,9 @@ export const createServer = async ({ dataDir }: ServerOptions) => {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
                 const { action } = await readBody(req);
-                const next = applyAction(game, playerId, action);
+                // Bij de start gelden de nieuwste kaarten en regels.
+                if (action?.type === "start") await reloadContent();
+                const next = applyAction(game, playerId, action, { content });
                 for (const p of game.players) {
                     if (!next.players.some((q) => q.id === p.id)) {
                         store.deleteSessions(game.code, p.id);

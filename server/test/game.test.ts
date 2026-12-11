@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { join } from "node:path";
+
+import { loadContent } from "../src/content.ts";
 import { addPlayer, applyAction, createGame, GameError } from "../src/game.ts";
+
+const content = await loadContent(join(import.meta.dirname, "../examples"));
 
 const setup = () => {
     let { game, player: host } = createGame("Host");
@@ -70,8 +75,10 @@ test("starten vereist teams, verstoppers en een speelgebied", () => {
         type: "set-map",
         map: { location: 1 },
     });
-    game = applyAction(game, host.id, { type: "start" });
+    fails(() => applyAction(game, host.id, { type: "start" }), /regels/);
+    game = applyAction(game, host.id, { type: "start" }, { content });
     assert.equal(game.status, "playing");
+    assert.equal(game.round?.number, 1);
 });
 
 test("vragen pas als het spel loopt; teams wisselen dan niet meer", () => {
@@ -82,19 +89,19 @@ test("vragen pas als het spel loopt; teams wisselen dan niet meer", () => {
                 type: "set-questions",
                 questions: [],
             }),
-        /pas als het spel loopt/,
+        /spel loopt niet/,
     );
     game = applyAction(game, host.id, {
         type: "set-hider-team",
         teamId: blauw.id,
     });
     game = applyAction(game, host.id, { type: "set-map", map: {} });
-    game = applyAction(game, host.id, { type: "start" });
+    game = applyAction(game, host.id, { type: "start" }, { content });
     game = applyAction(game, anna.id, {
         type: "set-questions",
-        questions: [{ id: "radius" }],
+        questions: [{ id: "radius", key: 1 }],
     });
-    assert.deepEqual(game.questions, [{ id: "radius" }]);
+    assert.deepEqual(game.questions, [{ id: "radius", key: 1 }]);
     fails(
         () =>
             applyAction(game, anna.id, { type: "join-team", teamId: blauw.id }),

@@ -13,7 +13,9 @@ import {
 } from "@/components/ui/dialog";
 import { RawInput } from "@/components/ui/input";
 import {
+    type ContentSummary,
     createGame,
+    fetchContentSummary,
     gameConnection,
     gameSession,
     gameState,
@@ -372,6 +374,7 @@ const Lobby = () => {
                 >
                     Leave game
                 </Button>
+                {host && inLobby && <ContentStatus />}
                 {host &&
                     (inLobby ? (
                         <Button onClick={() => sendAction({ type: "start" })}>
@@ -380,15 +383,51 @@ const Lobby = () => {
                     ) : (
                         <Button
                             variant="outline"
-                            onClick={() =>
-                                sendAction({ type: "back-to-lobby" })
-                            }
+                            onClick={() => {
+                                if (
+                                    confirm(
+                                        "Stop the game and go back to the lobby? The current round is lost.",
+                                    )
+                                ) {
+                                    sendAction({ type: "back-to-lobby" });
+                                }
+                            }}
                         >
                             Back to lobby
                         </Button>
                     ))}
             </div>
         </>
+    );
+};
+
+/** Waarschuwing als de kaarten of regels op de server niet in orde zijn. */
+const ContentStatus = () => {
+    const [summary, setSummary] = useState<ContentSummary | null>(null);
+    useEffect(() => {
+        fetchContentSummary()
+            .then(setSummary)
+            .catch(() => setSummary(null));
+    }, []);
+    if (!summary) return null;
+    if (summary.ok) {
+        return (
+            <p className="w-full text-xs text-muted-foreground">
+                Deck: {summary.deckSize} cards.
+            </p>
+        );
+    }
+    return (
+        <div className="w-full rounded-md bg-red-500/10 p-2 text-xs">
+            <p className="font-semibold">
+                The cards or rules on the server are missing or invalid:
+            </p>
+            <ul className="list-disc pl-4">
+                {summary.errors.slice(0, 5).map((error) => (
+                    <li key={error}>{error}</li>
+                ))}
+            </ul>
+        </div>
     );
 };
 

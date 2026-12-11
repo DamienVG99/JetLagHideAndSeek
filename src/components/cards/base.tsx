@@ -33,6 +33,8 @@ import {
 import { isLoading, questions } from "@/lib/context";
 import { cn } from "@/lib/utils";
 
+import { GameQuestionStatus } from "./GameQuestionStatus";
+
 export const QuestionCard = ({
     children,
     questionKey,
@@ -96,6 +98,7 @@ export const QuestionCard = ({
                         )}
                     >
                         <SidebarMenu>{children}</SidebarMenu>
+                        <GameQuestionStatus questionKey={questionKey} />
                         <div className="flex gap-2 pt-2 px-2 justify-center">
                             <Dialog>
                                 <DialogTrigger asChild>
