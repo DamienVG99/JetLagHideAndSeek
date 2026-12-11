@@ -6,7 +6,11 @@ const dataDir = process.env.DATA_DIR ?? "/data";
 const adminPassword = process.env.ADMIN_PASSWORD || undefined;
 if (!adminPassword)
     console.log("Beheer staat uit (zet ADMIN_PASSWORD om het aan te zetten)");
-const server = await createServer({ dataDir, adminPassword });
+const server = await createServer({
+    dataDir,
+    adminPassword,
+    pushSubject: process.env.PUSH_SUBJECT,
+});
 server.http.listen(port, () => {
     console.log(`Spelserver luistert op :${port} (data: ${dataDir})`);
 });

@@ -210,9 +210,10 @@ const request = async (
     path: string,
     body?: unknown,
     token?: string,
+    method?: string,
 ): Promise<any> => {
     const res = await fetch(API + path, {
-        method: body === undefined ? "GET" : "POST",
+        method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -640,8 +641,134 @@ const connect = () => {
 
 // ---------- Acties ----------
 
+// ---------- Meldingen (Web Push) ----------
+
+/** Deze telefoon wil meldingen van het spel. */
+export const notificationsOn = persistentAtom<boolean>(
+    "gameNotifications",
+    false,
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+export const pushSupported = () =>
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window;
+
+const isIos = () =>
+    typeof navigator !== "undefined" &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+const base64ToBytes = (value: string) => {
+    const padded = (value + "=".repeat((4 - (value.length % 4)) % 4))
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+};
+
+/** De service worker voor meldingen (public/push-sw.js), actief. */
+const serviceWorker = async () => {
+    const registration = await navigator.serviceWorker.register(
+        `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}push-sw.js`,
+    );
+    if (registration.active) return registration;
+    const worker = registration.installing ?? registration.waiting;
+    await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+            () => reject(new Error("service worker not ready")),
+            10_000,
+        );
+        worker?.addEventListener("statechange", () => {
+            if (worker.state === "activated") {
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    });
+    return registration;
+};
+
+/** Meldt deze telefoon aan voor meldingen van het huidige spel. */
+const subscribePush = async () => {
+    const session = gameSession.get();
+    if (!session) return;
+    const registration = await serviceWorker();
+    const { key } = await request("/push/key");
+    const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: base64ToBytes(key),
+        }));
+    await request(
+        `/games/${session.code}/push`,
+        { subscription: subscription.toJSON() },
+        session.token,
+    );
+};
+
+export const enableNotifications = async () => {
+    if (!pushSupported()) {
+        toast.info(
+            isIos()
+                ? "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there."
+                : "This browser cannot show notifications.",
+        );
+        return false;
+    }
+    if ((await Notification.requestPermission()) !== "granted") {
+        toast.info(
+            "Notifications are blocked. Allow them for this site in your browser settings.",
+        );
+        return false;
+    }
+    try {
+        await subscribePush();
+        notificationsOn.set(true);
+        toast.success("Notifications are on for this phone.");
+        return true;
+    } catch (error) {
+        console.warn(error);
+        toast.error("Could not turn on notifications.");
+        return false;
+    }
+};
+
+export const disableNotifications = async () => {
+    notificationsOn.set(false);
+    try {
+        const registration = await serviceWorker();
+        const subscription = await registration.pushManager.getSubscription();
+        const session = gameSession.get();
+        if (subscription && session) {
+            await request(
+                `/games/${session.code}/push`,
+                { endpoint: subscription.endpoint },
+                session.token,
+                "DELETE",
+            );
+        }
+        await subscription?.unsubscribe();
+    } catch (error) {
+        console.warn(error);
+    }
+};
+
+/** Bij een (ander) spel: aanmelding meenemen als meldingen aanstaan. */
+const resumeNotifications = () => {
+    if (
+        notificationsOn.get() &&
+        pushSupported() &&
+        Notification.permission === "granted"
+    ) {
+        subscribePush().catch((error) => console.warn(error));
+    }
+};
+
 const start = (session: Session, game: GameState) => {
     gameSession.set(session);
+    resumeNotifications();
     // Bij een nieuw spel geldt de stand van de server.
     lastQuestions = "";
     lastMap = "";
@@ -719,6 +846,7 @@ export const resumeGame = () => {
         .then(({ game }) => {
             setState(game);
             connect();
+            resumeNotifications();
         })
         .catch((error) => {
             if (

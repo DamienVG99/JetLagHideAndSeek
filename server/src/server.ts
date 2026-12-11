@@ -18,6 +18,7 @@ import {
 import { WebSocket, WebSocketServer } from "ws";
 
 import { createAdmin } from "./admin.ts";
+import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
     addPlayer,
@@ -32,13 +33,30 @@ import { Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
 
-export type ServerOptions = { dataDir: string; adminPassword?: string };
+export type ServerOptions = {
+    dataDir: string;
+    adminPassword?: string;
+    /** Contact voor de pushdiensten: https://jouw-domein of mailto:... */
+    pushSubject?: string;
+};
 
 export const createServer = async ({
     dataDir,
     adminPassword,
+    pushSubject,
 }: ServerOptions) => {
     const store = new Store(dataDir);
+    const push = await createPush(
+        dataDir,
+        store,
+        pushSubject || "mailto:noreply@example.com",
+    );
+    const notify = (game: Game, note: Note, except?: string) =>
+        push
+            .send(game, note, except)
+            .catch((error) =>
+                console.warn("Meldingen mislukt:", error?.message),
+            );
     let content: Content = await loadContent(dataDir);
     const reloadContent = async () => {
         content = await loadContent(dataDir);
@@ -163,6 +181,9 @@ export const createServer = async ({
             readBody(req),
         );
         if (adminAnswer) return send(res, adminAnswer.status, adminAnswer.body);
+        if (path === "/api/push/key" && method === "GET") {
+            return send(res, 200, { key: push.publicKey });
+        }
         if (path === "/api/games" && method === "POST") {
             const { name } = await readBody(req);
             // Nieuw spel = laatste versie van de bestanden
@@ -184,7 +205,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -211,6 +232,33 @@ export const createServer = async ({
                     game: viewFor(game, playerId),
                 });
             }
+            if (sub === "push" && (method === "POST" || method === "DELETE")) {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const { subscription, endpoint } = await readBody(req);
+                if (method === "DELETE") {
+                    if (typeof endpoint === "string") {
+                        store.deletePushSubscription(endpoint);
+                    }
+                    return send(res, 200, { ok: true });
+                }
+                if (
+                    typeof subscription?.endpoint !== "string" ||
+                    !/^https:\/\//.test(subscription.endpoint) ||
+                    typeof subscription?.keys?.p256dh !== "string" ||
+                    typeof subscription?.keys?.auth !== "string"
+                ) {
+                    throw new GameError("Ongeldige aanmelding voor meldingen");
+                }
+                store.savePushSubscription(game.code, playerId, {
+                    endpoint: subscription.endpoint,
+                    keys: {
+                        p256dh: subscription.keys.p256dh,
+                        auth: subscription.keys.auth,
+                    },
+                } as any);
+                return send(res, 200, { ok: true });
+            }
             if (sub === "actions" && method === "POST") {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
@@ -225,6 +273,9 @@ export const createServer = async ({
                 }
                 store.saveGame(next);
                 broadcast(next);
+                for (const note of gameEvents(game, next)) {
+                    notify(next, note, playerId);
+                }
                 return send(res, 200, { game: viewFor(next, playerId) });
             }
         }
@@ -291,6 +342,20 @@ export const createServer = async ({
         });
     });
 
+    // Klokken die aflopen: elke 15 s kijken, elke melding maar één keer.
+    const sentTimers = new Set<string>();
+    const timers = setInterval(() => {
+        const now = Date.now();
+        for (const game of store.playingGames()) {
+            for (const event of timerEvents(game, now)) {
+                if (sentTimers.has(event.key)) continue;
+                sentTimers.add(event.key);
+                notify(game, event);
+            }
+        }
+        if (sentTimers.size > 10_000) sentTimers.clear();
+    }, 15_000);
+
     const purge = setInterval(() => store.purgeIdle(), 60 * 60 * 1000);
     store.purgeIdle();
 
@@ -299,6 +364,7 @@ export const createServer = async ({
         store,
         close: async () => {
             clearInterval(purge);
+            clearInterval(timers);
             for (const set of sockets.values()) {
                 for (const { ws } of set) ws.terminate();
             }

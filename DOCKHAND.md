@@ -131,7 +131,30 @@ Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten we
 
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.
 
-**Back-up:** het volume bevat `games.sqlite`, `cards.json` en `rules.json`. Kopieer vooral de twee JSON-bestanden ergens veilig naartoe; spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd.
+**Back-up:** het volume bevat `games.sqlite`, `cards.json`, `rules.json`, `vapid.json` (sleutels voor meldingen) en `backups/` (oude versies van de kaart- en regelbestanden). Spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd (of eerder via de beheerpagina). De kaart- en regelbestanden kun je op de beheerpagina downloaden. Een back-up van het hele volume maak je op de server met (de volumenaam is `<stacknaam>_data`, bijvoorbeeld `jetlag_data`):
+
+```bash
+docker run --rm -v jetlag_data:/data:ro -v "$PWD":/backup alpine tar czf /backup/jetlag-data.tgz -C /data .
+```
+
+Terugzetten (stop eerst de stack):
+
+```bash
+docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/jetlag-data.tgz -C /data
+```
+
+## Meldingen op de telefoon
+
+In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de eigen telefoon. Ze komen ook als de app op de achtergrond staat. Je krijgt dan een melding bij:
+
+- een nieuwe vraag (verstoppers) en een antwoord (zoekers);
+- gespeelde kaarten en curses, en het einde van een curse;
+- het einde van de verstoptijd, nog 1 minuut antwoordtijd en een te laat antwoord;
+- "gevonden", het einde van een ronde en een nieuwe ronde.
+
+Op een **iPhone** werkt dit alleen als de app op het beginscherm staat: open de site in Safari, kies Delen en dan Zet op beginscherm, en open de app vanaf daar. Op **Android** werkt het in Chrome direct.
+
+De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/vapid.json`). Bewaar dat bestand bij je back-up: zonder deze sleutels moet iedereen meldingen opnieuw aanzetten. De server moet naar buiten kunnen naar de pushdiensten van Google, Apple en Mozilla.
 
 ## Goed om te weten
 
