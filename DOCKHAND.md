@@ -156,6 +156,13 @@ Op een **iPhone** werkt dit alleen als de app op het beginscherm staat: open de 
 
 De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/vapid.json`). Bewaar dat bestand bij je back-up: zonder deze sleutels moet iedereen meldingen opnieuw aanzetten. De server moet naar buiten kunnen naar de pushdiensten van Google, Apple en Mozilla.
 
+## Problemen oplossen
+
+- **"De spelserver is niet bereikbaar" (of fout 405/503 bij "Create new game").** Het verzoek naar `/api` komt bij de app aan in plaats van bij de spelserver. Controleer:
+    1. of de container `server` draait. Lukt het ophalen niet (`denied`/`unauthorized`), zet dan het package `jetlaghideandseek-server` op GitHub op Public;
+    2. of de stack de nieuwste `stack.yml` gebruikt (drie services: `app`, `server`, `overpass`);
+    3. `https://` + je domein + `/api/content`: dit moet JSON geven. Zie je de app, dan mist Traefik de router `jetlag-api` (zelfde netwerk, entrypoint en certresolver als de app).
+
 ## Goed om te weten
 
 - De `app`-container draait op poort 8080, de `server` op poort 3000 en `overpass` op poort 80. Ze zijn alleen via Traefik bereikbaar. Beide geven `ok` terug op `/healthcheck` (binnen de container; via het domein komt `/healthcheck` bij de app uit).
