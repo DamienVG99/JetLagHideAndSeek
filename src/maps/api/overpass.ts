@@ -119,8 +119,9 @@ const fetchGeoJSONFromNominatim = async (
 ) => {
     const url =
         `${NOMINATIM_LOOKUP_API}?osm_ids=${osmTypeLetter}${osmId}` +
-        // ~10 m simplification: plenty for a playing area, far fewer points.
-        "&format=geojson&polygon_geojson=1&polygon_threshold=0.0001";
+        // Full detail: adjacent regions must share exactly the same border,
+        // otherwise their union leaves thin gaps. Simplify after the union.
+        "&format=geojson&polygon_geojson=1";
 
     const request = nominatimQueue.then(() =>
         cacheFetchFirst(
@@ -494,7 +495,8 @@ export const nearestToQuestion = async (
 };
 
 const MAX_BOUNDARY_COORDS = 10000;
-const BOUNDARY_CACHE_VERSION = 1;
+// Bump to discard playing areas cached by an older algorithm.
+const BOUNDARY_CACHE_VERSION = 2;
 
 const simplifyIfLarge = <T extends GeoJSON>(geo: T): T => {
     if (turf.coordAll(geo as any).length <= MAX_BOUNDARY_COORDS) return geo;
@@ -522,12 +524,11 @@ const computeMapBoundaries = async () => {
             ...additionalMapGeoLocations.get(),
         ].map(async (location) => ({
             added: location.added,
-            // Simplify each region before the (expensive) union/difference
-            data: simplifyIfLarge(
-                await determineGeoJSON(
-                    location.location.properties.osm_id.toString(),
-                    location.location.properties.osm_type,
-                ),
+            // Not simplified here: simplifying neighbouring regions separately
+            // makes their shared border drift apart and leaves gaps in the union.
+            data: await determineGeoJSON(
+                location.location.properties.osm_id.toString(),
+                location.location.properties.osm_type,
             ),
         })),
     );
