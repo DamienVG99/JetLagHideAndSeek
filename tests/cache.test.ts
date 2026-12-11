@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cacheFetchFirst } from "@/maps/api/cache";
+import { isValidOverpassResponse } from "@/maps/api/overpass";
 
 const delayedResponse = (
     ms: number,
@@ -76,5 +77,53 @@ describe("cacheFetchFirst", () => {
         const res = await cacheFetchFirst(["a", "b"], undefined, undefined, 10);
         expect(res.ok).toBe(false);
         expect(res.status).toBe(429);
+    });
+
+    it("skips a mirror that answers 200 with an error page", async () => {
+        const errorPage =
+            "<html><body><p><strong>Error</strong>: runtime error: open64: 2 No such file or directory</p></body></html>";
+        vi.stubGlobal(
+            "fetch",
+            vi.fn((url: string, init?: RequestInit) =>
+                url === "broken"
+                    ? delayedResponse(5, 200, errorPage, init?.signal)
+                    : delayedResponse(
+                          50,
+                          200,
+                          '{"elements":[{"id":1}]}',
+                          init?.signal,
+                      ),
+            ),
+        );
+
+        const res = await cacheFetchFirst(
+            ["broken", "good"],
+            undefined,
+            undefined,
+            10_000,
+            isValidOverpassResponse,
+        );
+        expect(await res.json()).toEqual({ elements: [{ id: 1 }] });
+    });
+});
+
+describe("isValidOverpassResponse", () => {
+    it("accepts normal Overpass JSON", async () => {
+        expect(
+            await isValidOverpassResponse(new Response('{"elements":[]}')),
+        ).toBe(true);
+    });
+
+    it("rejects HTML and runtime errors", async () => {
+        await expect(
+            isValidOverpassResponse(new Response("<html></html>")),
+        ).rejects.toThrow();
+        expect(
+            await isValidOverpassResponse(
+                new Response(
+                    '{"elements":[{"id":1}],"remark":"runtime error: Query timed out in \\"query\\" at line 3 after 26 seconds."}',
+                ),
+            ),
+        ).toBe(false);
     });
 });

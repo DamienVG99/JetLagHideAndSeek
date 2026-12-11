@@ -28,6 +28,20 @@ type TentacleLocationQuery = Pick<
     "lat" | "lng" | "radius" | "unit" | "locationType"
 >;
 
+/**
+ * Overpass mirrors sometimes answer 200 with an HTML error page (e.g. a
+ * missing database) or with JSON carrying a "runtime error" remark (timeouts,
+ * out of memory) and partial data. Neither may be used or cached.
+ */
+export const isValidOverpassResponse = async (response: Response) => {
+    const data = JSON.parse(await response.text());
+    if (!data || !Array.isArray(data.elements)) return false;
+    if (typeof data.remark === "string" && /error/i.test(data.remark)) {
+        return false;
+    }
+    return true;
+};
+
 export const getOverpassData = async (
     query: string,
     loadingText?: string,
@@ -50,7 +64,13 @@ export const getOverpassData = async (
 
     let response: Response;
     try {
-        response = await cacheFetchFirst(urls, loadingText, cacheType);
+        response = await cacheFetchFirst(
+            urls,
+            loadingText,
+            cacheType,
+            undefined,
+            isValidOverpassResponse,
+        );
     } catch (e) {
         console.log(e);
         toast.error("Could not load data from Overpass", {
