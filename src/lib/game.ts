@@ -238,6 +238,8 @@ const currentMap = (): GameMap => ({
 let lastQuestions = "";
 let lastMap = "";
 let applyingRemote = false;
+/** Vraagwijzigingen die offline niet verstuurd konden worden. */
+let unsentQuestions = false;
 
 const applyRemote = (game: GameState) => {
     applyingRemote = true;
@@ -257,7 +259,8 @@ const applyRemote = (game: GameState) => {
             }
         }
         const questionsJson = JSON.stringify(game.questions);
-        if (questionsJson !== lastQuestions) {
+        // Eigen wijzigingen die nog onderweg zijn niet overschrijven.
+        if (questionsJson !== lastQuestions && !unsentQuestions) {
             lastQuestions = questionsJson;
             if (questionsJson !== JSON.stringify(questions.get())) {
                 const parsed = questionsSchema.safeParse(game.questions);
@@ -279,21 +282,35 @@ const debounce = (fn: () => void, ms: number) => {
     };
 };
 
+/** Stuurt de vragen; offline blijven ze bewaard tot er weer verbinding is. */
+const sendQuestions = async () => {
+    lastQuestions = JSON.stringify(questions.get());
+    const result = await sendAction(
+        { type: "set-questions", questions: questions.get() },
+        {
+            offlineMessage:
+                "No connection: your question changes are sent when you are back online.",
+        },
+    );
+    unsentQuestions = result === "offline";
+    return result === true;
+};
+
 const pushQuestions = debounce(() => {
     if (!canEditQuestions(gameState.get())) return;
-    const json = JSON.stringify(questions.get());
-    if (json === lastQuestions) return;
-    lastQuestions = json;
-    sendAction({ type: "set-questions", questions: questions.get() });
+    if (JSON.stringify(questions.get()) === lastQuestions && !unsentQuestions) {
+        return;
+    }
+    sendQuestions();
 }, 400);
 
 /** Vragen direct naar de server sturen (bijv. vlak voor het stellen). */
 export const pushQuestionsNow = async () => {
     if (!canEditQuestions(gameState.get())) return true;
-    const json = JSON.stringify(questions.get());
-    if (json === lastQuestions) return true;
-    lastQuestions = json;
-    return sendAction({ type: "set-questions", questions: questions.get() });
+    if (JSON.stringify(questions.get()) === lastQuestions && !unsentQuestions) {
+        return true;
+    }
+    return sendQuestions();
 };
 
 // ---------- Live GPS ----------
@@ -534,7 +551,42 @@ const setState = (game: GameState) => {
     if (!game.map && isHost.get() && previous?.map !== game.map) pushMap();
 };
 
+/** Laatste bericht van de server; zonder levensteken is de verbinding dood. */
+let lastMessageAt = 0;
+const SILENCE_MS = 60_000;
+
+/** Meteen opnieuw verbinden (terug online, app weer zichtbaar). */
+const reconnectNow = () => {
+    if (!gameSession.get()) return;
+    if (socket && socket.readyState === WebSocket.OPEN) return;
+    clearTimeout(retryTimer);
+    retry = 0;
+    connect();
+};
+
+let watching = false;
+const watchConnection = () => {
+    if (watching || typeof window === "undefined") return;
+    watching = true;
+    window.addEventListener("online", reconnectNow);
+    // Geen netwerk: de verbinding is weg, ook als de socket dat nog niet weet.
+    window.addEventListener("offline", () => socket?.close());
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reconnectNow();
+    });
+    setInterval(() => {
+        // Telefoons houden na een netwerkwissel soms een dode verbinding "open".
+        if (
+            socket?.readyState === WebSocket.OPEN &&
+            Date.now() - lastMessageAt > SILENCE_MS
+        ) {
+            socket.close();
+        }
+    }, 10_000);
+};
+
 const connect = () => {
+    watchConnection();
     const session = gameSession.get();
     if (!session || typeof window === "undefined") return;
     socket?.close();
@@ -548,11 +600,18 @@ const connect = () => {
     socket = ws;
     ws.onopen = () => {
         retry = 0;
+        lastMessageAt = Date.now();
         gameConnection.set("connected");
+        // Wat offline is blijven liggen alsnog versturen.
+        if (unsentQuestions) sendQuestions();
     };
     ws.onmessage = (event) => {
+        lastMessageAt = Date.now();
         const message = JSON.parse(String(event.data));
         if (message.type === "state") setState(message.game);
+        if (message.type === "ping" && typeof message.serverNow === "number") {
+            clockOffset = message.serverNow - Date.now();
+        }
     };
     ws.onclose = (event) => {
         if (socket !== ws) return;
@@ -615,9 +674,14 @@ export const leaveGame = () => {
     gameConnection.set("offline");
 };
 
+/**
+ * Stuurt een actie. Geeft true bij succes, "offline" zonder verbinding
+ * (dan is er niets gebeurd) en false als de server het weigerde.
+ */
 export const sendAction = async (
     action: Record<string, unknown>,
-): Promise<boolean> => {
+    { offlineMessage }: { offlineMessage?: string } = {},
+): Promise<boolean | "offline"> => {
     const session = gameSession.get();
     if (!session) return false;
     try {
@@ -630,9 +694,18 @@ export const sendAction = async (
         if (game.version >= (gameState.get()?.version ?? 0)) setState(game);
         return true;
     } catch (error: any) {
-        toast.error(error?.message ?? "Actie mislukt", {
-            toastId: "game-action",
-        });
+        if (!(error instanceof ApiError)) {
+            toast.warn(
+                offlineMessage ??
+                    "No connection: this was not sent. Try again when you are back online.",
+                { toastId: "game-offline" },
+            );
+            // De live verbinding is dan ook verdacht: opnieuw opbouwen.
+            if (socket?.readyState === WebSocket.OPEN) socket.close();
+            else reconnectNow();
+            return "offline";
+        }
+        toast.error(error.message, { toastId: "game-action" });
         return false;
     }
 };

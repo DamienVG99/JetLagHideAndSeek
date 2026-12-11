@@ -273,7 +273,16 @@ export const createServer = async ({
                 }),
             );
             // Houd de verbinding open achter proxies
-            const ping = setInterval(() => ws.ping(), 25_000);
+            // Levensteken: houdt proxies open en laat de telefoon een dode
+            // verbinding herkennen; meteen ook de servertijd voor de klokken.
+            const ping = setInterval(() => {
+                ws.ping();
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(
+                        JSON.stringify({ type: "ping", serverNow: Date.now() }),
+                    );
+                }
+            }, 25_000);
             ws.on("close", () => {
                 clearInterval(ping);
                 sockets.get(game.code)?.delete(client);

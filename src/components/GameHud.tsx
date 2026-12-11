@@ -18,6 +18,7 @@ import {
     curseActive,
     formatDuration,
     type GameCard,
+    gameConnection,
     type GameCurse,
     type GameRound,
     type GameState,
@@ -56,6 +57,7 @@ export const GameHud = () => {
     const game = useStore(gameState);
     const now = useStore(serverNow);
     const host = useStore(isHost);
+    const connection = useStore(gameConnection);
     const [dialog, setDialog] = useState<
         null | "answer" | "offer" | "hand" | "log" | "scores"
     >(null);
@@ -93,6 +95,13 @@ export const GameHud = () => {
                           : `Seeking ${formatDuration(now - round.hidingEndsAt)}`}
                 </span>
             </div>
+
+            {connection !== "connected" && (
+                <div className="rounded bg-red-500/20 px-2 py-1 text-xs">
+                    Offline: reconnecting… Nothing you do is sent until the
+                    connection is back.
+                </div>
+            )}
 
             {pending && !ended && (
                 <div
@@ -305,11 +314,11 @@ const AnswerDialog = ({
 
     const answer = async (value: unknown) => {
         if (
-            await sendAction({
+            (await sendAction({
                 type: "answer-question",
                 key: questionKey,
                 answer: value,
-            })
+            })) === true
         ) {
             close();
         }
@@ -517,7 +526,10 @@ const OfferDialog = ({
                 disabled={chosen.length !== offer.keep}
                 onClick={async () => {
                     if (
-                        await sendAction({ type: "keep-cards", cards: chosen })
+                        (await sendAction({
+                            type: "keep-cards",
+                            cards: chosen,
+                        })) === true
                     ) {
                         close();
                     }
@@ -673,7 +685,7 @@ const PlayCard = ({
             }
             action.question = replacement;
         }
-        if (await sendAction(action)) back();
+        if ((await sendAction(action)) === true) back();
     };
 
     return (
