@@ -1,0 +1,34 @@
+# Controleert de app bij elke push en pull request: lint, opmaak, types en tests.
+# (De spelserver wordt getest in image.yml, job "server".)
+name: CI
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    app:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm exec eslint src
+            - run: pnpm exec prettier --check .
+            - run: pnpm exec tsc --noEmit
+            - run: pnpm exec vitest run

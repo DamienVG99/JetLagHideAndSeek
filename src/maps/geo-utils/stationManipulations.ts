@@ -14,7 +14,7 @@ export async function mergeDuplicateStation(
     places: StationPlace[],
     radius: number,
     units: turf.Units,
-): StationPlace[] {
+): Promise<StationPlace[]> {
     const grouped = new Map<string, any[]>();
     // 1. Group by name
     for (const place of places) {
@@ -127,7 +127,7 @@ export async function checkIfStationsShareZones(
     station2: Location,
     radius: number,
     units: turf.Units,
-): boolean {
+): Promise<boolean> {
     // Convert to turf points
     const point1 = turf.point([
         station1.coordinates[0],
@@ -139,7 +139,11 @@ export async function checkIfStationsShareZones(
     ]);
 
     // Distance of the 2 center points
-    const d = await arcDistance(point1, point2, units);
+    const d = await arcDistance(
+        point1,
+        point2,
+        units as Parameters<typeof arcDistance>[2],
+    );
 
     // If the distance of the 2 center points is smaller or equal of the radius, the 2 zones overlap.
     return d <= radius;

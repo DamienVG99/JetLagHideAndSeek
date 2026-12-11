@@ -1,2 +1,5 @@
 pnpm-lock.yaml
 tailwind.config.mjs
+# gegenereerd of extern beheerd
+public/airports.json
+.all-contributorsrc
