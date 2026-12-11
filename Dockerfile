@@ -6,7 +6,10 @@ FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 # Pad waarop de site draait. "/" voor een eigen (sub)domein.
 ARG BASE_PATH=/
 ARG SITE_URL=http://localhost
-ENV BASE_PATH=$BASE_PATH SITE_URL=$SITE_URL
+# Eigen Overpass-server (service "overpass" in stack.yml). De app probeert
+# deze altijd eerst en valt anders terug op de publieke servers.
+ARG PUBLIC_OVERPASS_URL=/overpass/api/interpreter
+ENV BASE_PATH=$BASE_PATH SITE_URL=$SITE_URL PUBLIC_OVERPASS_URL=$PUBLIC_OVERPASS_URL
 
 WORKDIR /app
 RUN corepack enable

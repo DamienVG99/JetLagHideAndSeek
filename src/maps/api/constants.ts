@@ -9,6 +9,18 @@ export const OVERPASS_HOSTS = {
         "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 } as const;
 
+/**
+ * Our own Overpass server, set at build time (the Docker image uses
+ * "/overpass/api/interpreter" on the same domain). Always tried first; the
+ * public hosts are only fallbacks. Empty when not configured.
+ */
+export const SELF_HOSTED_OVERPASS: string = (() => {
+    const configured = import.meta.env.PUBLIC_OVERPASS_URL ?? "";
+    if (!configured) return "";
+    if (typeof window === "undefined") return configured;
+    return new URL(configured, window.location.origin).toString();
+})();
+
 export const GEOCODER_API = "https://photon.komoot.io/api/";
 // Region boundaries as ready-made polygons. Overpass is the fallback.
 export const NOMINATIM_LOOKUP_API =

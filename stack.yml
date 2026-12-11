@@ -49,8 +49,45 @@ services:
             - traefik.http.services.jetlag-api.loadbalancer.server.port=3000
             - traefik.http.routers.jetlag-api.middlewares=jetlag-headers
 
+    # Eigen Overpass-server, zodat de vragen niet afhangen van de overbelaste
+    # publieke servers. De eerste start importeert het gebied (uren, zie
+    # DOCKHAND.md); tot die tijd gebruikt de app de publieke servers.
+    overpass:
+        image: ${OVERPASS_IMAGE:-wiktorn/overpass-api:latest}
+        restart: unless-stopped
+        volumes:
+            - overpass-db:/db
+        environment:
+            OVERPASS_MODE: init
+            OVERPASS_META: "no"
+            OVERPASS_PLANET_URL: ${OVERPASS_PLANET_URL:-https://download.geofabrik.de/europe-latest.osm.pbf}
+            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-https://download.geofabrik.de/europe-updates/}
+            # Geofabrik levert .pbf; de importer verwacht .osm.bz2.
+            OVERPASS_PLANET_PREPROCESS: mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf
+            OVERPASS_COMPRESSION: gz
+            OVERPASS_UPDATE_SLEEP: 3600
+            # Nodig voor "in welk gebied ligt dit punt" (is_in).
+            OVERPASS_USE_AREAS: "true"
+            OVERPASS_RULES_LOAD: 10
+            OVERPASS_STOP_AFTER_INIT: "false"
+            OVERPASS_SPACE: ${OVERPASS_SPACE:-4294967296}
+        networks:
+            - traefik
+        labels:
+            - traefik.enable=true
+            - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+            - traefik.http.routers.jetlag-overpass.rule=Host(`${JLHS_DOMAIN:?Zet JLHS_DOMAIN}`) && PathPrefix(`/overpass/`)
+            - traefik.http.routers.jetlag-overpass.priority=100
+            - traefik.http.routers.jetlag-overpass.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+            - traefik.http.routers.jetlag-overpass.tls=true
+            - traefik.http.routers.jetlag-overpass.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}
+            - traefik.http.services.jetlag-overpass.loadbalancer.server.port=80
+            - traefik.http.routers.jetlag-overpass.middlewares=jetlag-overpass-strip,jetlag-headers
+            - traefik.http.middlewares.jetlag-overpass-strip.stripprefix.prefixes=/overpass
+
 volumes:
     data:
+    overpass-db:
 
 networks:
     traefik:

@@ -18,6 +18,7 @@ import {
     LOCATION_FIRST_TAG,
     NOMINATIM_LOOKUP_API,
     OVERPASS_HOSTS,
+    SELF_HOSTED_OVERPASS,
 } from "./constants";
 import type {
     EncompassingTentacleQuestionSchema,
@@ -62,9 +63,15 @@ export const getOverpassData = async (
             : selectedHost || allHostUrls[0];
     const fallbackBaseUrls = allHostUrls.filter((h) => h !== primaryBaseUrl);
 
-    const urls = [primaryBaseUrl, ...fallbackBaseUrls].map(
-        (base) => `${base}?data=${encodedQuery}`,
+    // Our own server first (fast, no queue); it answers 502 at once while it
+    // is still importing, so the public hosts take over without delay.
+    const baseUrls = _.uniq(
+        [SELF_HOSTED_OVERPASS, primaryBaseUrl, ...fallbackBaseUrls].filter(
+            Boolean,
+        ),
     );
+
+    const urls = baseUrls.map((base) => `${base}?data=${encodedQuery}`);
 
     let response: Response;
     try {

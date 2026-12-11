@@ -30,6 +30,9 @@ De stack heeft twee containers:
     | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `le`.                                              |
     | `JLHS_IMAGE`           | nee       | Ander image of vaste versie, bijv. `ghcr.io/damienvg99/jetlaghideandseek:sha-abc1234`. |
     | `JLHS_SERVER_IMAGE`    | nee       | Idem voor de spelserver.                                                               |
+    | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder).           |
+    | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                                 |
+    | `OVERPASS_SPACE`       | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                                  |
 
 4. Deploy de stack. Na een paar seconden is de app bereikbaar op `https://` plus je `JLHS_DOMAIN`.
 
@@ -38,6 +41,26 @@ Zonder Dockhand kan het ook direct op de server:
 ```bash
 JLHS_DOMAIN=jetlag.example.nl docker compose -f stack.yml -p jetlag up -d
 ```
+
+## Eigen Overpass-server
+
+Bijna alle vragen (bioscopen, stations, hogesnelheidslijnen, tentacles, "dichtstbijzijnde …") halen hun data uit OpenStreetMap via Overpass. De publieke Overpass-servers zijn vaak overbelast of kapot. Daarom draait de stack een eigen Overpass-server (`overpass`, image `wiktorn/overpass-api`). Traefik stuurt `/overpass/` op je domein daarheen.
+
+De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijvoorbeeld tijdens de import), dan gebruikt de app automatisch de publieke servers. Je hoeft in de app niets in te stellen.
+
+**Gebied kiezen.** Standaard importeert hij heel Europa. Dat is groot. De getallen hieronder zijn ruwe schattingen:
+
+| Gebied             | `OVERPASS_PLANET_URL`                                             | `OVERPASS_DIFF_URL`                                         | Schijf     | Eerste import |
+| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ------------- |
+| Europa (standaard) | `https://download.geofabrik.de/europe-latest.osm.pbf`             | `https://download.geofabrik.de/europe-updates/`             | 150–250 GB | 1–2 dagen     |
+| Benelux            | `https://download.geofabrik.de/europe/benelux-latest.osm.pbf`     | `https://download.geofabrik.de/europe/benelux-updates/`     | ~15 GB     | 1–3 uur       |
+| Nederland          | `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` | `https://download.geofabrik.de/europe/netherlands-updates/` | ~10 GB     | ~1 uur        |
+
+Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de stack-variabelen om een kleiner gebied te kiezen.
+
+**Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
+
+**Ander gebied of opnieuw beginnen.** Stop de stack, verwijder het volume `overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
 ## Kaarten en regels
 
@@ -72,7 +95,7 @@ Kaarten en regels staan nooit in de repo of in het image, alleen in het volume v
 
 ## Goed om te weten
 
-- De `app`-container draait op poort 8080, de `server` op poort 3000. Ze zijn alleen via Traefik bereikbaar. Beide geven `ok` terug op `/healthcheck` (binnen de container; via het domein komt `/healthcheck` bij de app uit).
+- De `app`-container draait op poort 8080, de `server` op poort 3000 en `overpass` op poort 80. Ze zijn alleen via Traefik bereikbaar. Beide geven `ok` terug op `/healthcheck` (binnen de container; via het domein komt `/healthcheck` bij de app uit).
 - Het image draait in de root van het domein (`/`). Wil je het onder een submap draaien, bouw het dan zelf met `docker build --build-arg BASE_PATH=/submap .`.
 - Een nieuwe versie uitrollen: merge naar `master`, wacht tot de Action klaar is en herstart (redeploy) de stack in Dockhand. Door `pull_policy: always` haalt hij dan het nieuwe image op.
 - Spelers met de app al open krijgen de nieuwe versie bij de volgende keer laden; de service worker wordt nooit gecachet.
