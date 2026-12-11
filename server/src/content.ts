@@ -150,6 +150,8 @@ export const rulesSchema = z
     .object({
         hidingMinutes: positive,
         handLimit: z.number().int().positive(),
+        /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
+        uniqueQuestions: z.boolean().default(false),
         categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
     })
     .strict()

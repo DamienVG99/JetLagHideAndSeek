@@ -1,11 +1,15 @@
 // Verbinding met de spelserver (server/): lobby, teams en het live delen van
 // speelgebied en vragen tussen telefoons. Zonder spel werkt de app zoals altijd.
 import { persistentAtom } from "@nanostores/persistent";
+import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
 import {
     additionalMapGeoLocations,
+    followMe,
+    hiderMode,
+    leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
@@ -15,6 +19,74 @@ import { questionsSchema } from "@/maps/schema";
 
 export type GamePlayer = { id: string; name: string; teamId: string | null };
 export type GameTeam = { id: string; name: string };
+export type GameCard = {
+    instance: string;
+    id: string;
+    type: "time-bonus" | "powerup" | "curse" | "unknown";
+    title: string;
+    text?: string;
+    effect?: { kind: string; [key: string]: unknown };
+    cost?: { discard: number } | null;
+};
+export type AskedQuestion = {
+    key: number;
+    category: string;
+    subject: string | null;
+    askedBy: string;
+    askedAt: number;
+    deadline: number;
+    answeredAt: number | null;
+    late: boolean;
+};
+export type LogEntry = {
+    at: number;
+    by: string | null;
+    kind:
+        | "round-start"
+        | "ask"
+        | "answer"
+        | "draw"
+        | "keep"
+        | "discard"
+        | "found-claim"
+        | "found-reject"
+        | "round-end";
+    questionKey?: number;
+    late?: boolean;
+    count: number | null;
+    cards: GameCard[] | null;
+};
+export type GameRound = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number | null;
+    foundClaim: { at: number; by: string } | null;
+    pendingKey: number | null;
+    asked: AskedQuestion[];
+    deckCount: number;
+    discardCount: number;
+    handCount: number;
+    handLimit: number | null;
+    /** Alleen voor het verstopteam. */
+    hand: GameCard[] | null;
+    offer: {
+        keep: number;
+        count: number;
+        questionKey: number;
+        cards: GameCard[] | null;
+    } | null;
+    log: LogEntry[];
+};
+export type RoundResult = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number;
+    seekingMs: number;
+};
 export type GameState = {
     code: string;
     version: number;
@@ -25,6 +97,19 @@ export type GameState = {
     hiderTeamId: string | null;
     map: GameMap | null;
     questions: unknown[];
+    serverNow: number;
+    role: "hider" | "seeker" | null;
+    rules: {
+        hidingMinutes: number;
+        handLimit: number;
+        uniqueQuestions: boolean;
+        categories: Record<
+            string,
+            { draw: number; keep: number; answerMinutes: number }
+        >;
+    } | null;
+    round: GameRound | null;
+    results: RoundResult[];
 };
 type GameMap = {
     location: unknown;
@@ -47,6 +132,30 @@ export const me = computed([gameState, gameSession], (game, session) =>
         ? game.players.find((p) => p.id === session.playerId)
         : null,
 );
+/** Verschil tussen de klok van de server en die van deze telefoon. */
+let clockOffset = 0;
+/** Servertijd, elke seconde bijgewerkt (voor aftelklokken). */
+export const serverNow = atom(Date.now());
+if (typeof window !== "undefined") {
+    setInterval(() => serverNow.set(Date.now() + clockOffset), 1000);
+}
+
+export const formatDuration = (ms: number) => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = String(total % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+};
+
+/** Ronde loopt en ik zoek: ik mag vragen aanpassen. */
+const canEditQuestions = (game: GameState | null) =>
+    !!game &&
+    game.status === "playing" &&
+    game.role === "seeker" &&
+    !!game.round &&
+    game.round.endedAt === null;
+
 export const isHost = computed(
     [gameState, gameSession],
     (game, session) => !!game && !!session && game.hostId === session.playerId,
@@ -136,13 +245,38 @@ const debounce = (fn: () => void, ms: number) => {
 };
 
 const pushQuestions = debounce(() => {
-    const game = gameState.get();
-    if (!game || game.status !== "playing") return;
+    if (!canEditQuestions(gameState.get())) return;
     const json = JSON.stringify(questions.get());
     if (json === lastQuestions) return;
     lastQuestions = json;
     sendAction({ type: "set-questions", questions: questions.get() });
 }, 400);
+
+/** Vragen direct naar de server sturen (bijv. vlak voor het stellen). */
+export const pushQuestionsNow = async () => {
+    if (!canEditQuestions(gameState.get())) return true;
+    const json = JSON.stringify(questions.get());
+    if (json === lastQuestions) return true;
+    lastQuestions = json;
+    return sendAction({ type: "set-questions", questions: questions.get() });
+};
+
+/** Huidige GPS-positie, of null als die er niet is. */
+export const currentPosition = () =>
+    new Promise<{ latitude: number; longitude: number } | null>((resolve) => {
+        if (typeof navigator === "undefined" || !navigator.geolocation) {
+            return resolve(null);
+        }
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) =>
+                resolve({
+                    latitude: coords.latitude,
+                    longitude: coords.longitude,
+                }),
+            () => resolve(null),
+            { enableHighAccuracy: true, timeout: 15_000, maximumAge: 15_000 },
+        );
+    });
 
 const pushMap = debounce(() => {
     if (!gameState.get() || !isHost.get()) return;
@@ -171,6 +305,95 @@ const listenForLocalChanges = () => {
     }
 };
 
+// ---------- Hider mode ----------
+// Wie in het verstopteam zit, speelt in hider mode op de eigen GPS-locatie:
+// de app berekent dan de antwoorden. Daarbuiten zet het spel hem weer uit.
+
+let hiderModeByGame = false;
+let gpsWatch: number | null = null;
+
+const stopGps = () => {
+    if (gpsWatch !== null) navigator.geolocation?.clearWatch(gpsWatch);
+    gpsWatch = null;
+};
+
+const startHiderMode = () => {
+    if (hiderModeByGame) return;
+    hiderModeByGame = true;
+    if (hiderMode.get() === false) {
+        const center = leafletMapContext.get()?.getCenter();
+        hiderMode.set({
+            latitude: center?.lat ?? 0,
+            longitude: center?.lng ?? 0,
+        });
+    }
+    if (!navigator.geolocation) {
+        toast.info("Hider mode is on. Set your location in the options.");
+        return;
+    }
+    gpsWatch = navigator.geolocation.watchPosition(
+        ({ coords }) => {
+            const current = hiderMode.get();
+            const moved =
+                current === false
+                    ? Infinity
+                    : turf.distance(
+                          [current.longitude, current.latitude],
+                          [coords.longitude, coords.latitude],
+                          { units: "meters" },
+                      );
+            // Alleen bij echte verplaatsing: elke update rekent de kaart opnieuw.
+            if (moved > 25) {
+                hiderMode.set({
+                    latitude: coords.latitude,
+                    longitude: coords.longitude,
+                });
+            }
+        },
+        () => {
+            toast.info(
+                "Hider mode is on, but your location is unavailable. Set it in the options.",
+                { toastId: "hider-gps" },
+            );
+            stopGps();
+        },
+        { enableHighAccuracy: true, maximumAge: 10_000 },
+    );
+};
+
+const stopHiderMode = () => {
+    if (!hiderModeByGame) return;
+    hiderModeByGame = false;
+    stopGps();
+    hiderMode.set(false);
+};
+
+// Tijdens een spel ziet iedereen zijn eigen live locatie op de kaart.
+let followMeByGame = false;
+const syncLiveLocation = (game: GameState | null) => {
+    const playing = !!game && game.status === "playing";
+    if (playing && !followMeByGame && !followMe.get()) {
+        followMeByGame = true;
+        followMe.set(true);
+    } else if (!playing && followMeByGame) {
+        followMeByGame = false;
+        followMe.set(false);
+    }
+};
+
+const syncHiderMode = (game: GameState | null) => {
+    if (typeof window === "undefined") return;
+    syncLiveLocation(game);
+    const hiding =
+        !!game &&
+        game.status === "playing" &&
+        game.role === "hider" &&
+        !!game.round &&
+        game.round.endedAt === null;
+    if (hiding) startHiderMode();
+    else stopHiderMode();
+};
+
 // ---------- Live verbinding ----------
 
 let socket: WebSocket | null = null;
@@ -179,8 +402,13 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 const setState = (game: GameState) => {
     const previous = gameState.get();
+    if (typeof game.serverNow === "number") {
+        clockOffset = game.serverNow - Date.now();
+        serverNow.set(game.serverNow);
+    }
     gameState.set(game);
     applyRemote(game);
+    syncHiderMode(game);
     // De spelleider zet het speelgebied van zijn telefoon in het spel.
     if (!game.map && isHost.get() && previous?.map !== game.map) pushMap();
 };
@@ -262,12 +490,15 @@ export const leaveGame = () => {
     ws?.close();
     gameSession.set(null);
     gameState.set(null);
+    syncHiderMode(null);
     gameConnection.set("offline");
 };
 
-export const sendAction = async (action: Record<string, unknown>) => {
+export const sendAction = async (
+    action: Record<string, unknown>,
+): Promise<boolean> => {
     const session = gameSession.get();
-    if (!session) return;
+    if (!session) return false;
     try {
         const { game } = await request(
             `/games/${session.code}/actions`,
@@ -276,10 +507,12 @@ export const sendAction = async (action: Record<string, unknown>) => {
         );
         // De live verbinding stuurt het ook, maar zo is het direct zichtbaar.
         if (game.version >= (gameState.get()?.version ?? 0)) setState(game);
+        return true;
     } catch (error: any) {
         toast.error(error?.message ?? "Actie mislukt", {
             toastId: "game-action",
         });
+        return false;
     }
 };
 
@@ -304,6 +537,17 @@ export const resumeGame = () => {
             }
         });
 };
+
+export type ContentSummary = {
+    ok: boolean;
+    errors: string[];
+    deckSize?: number;
+    byType?: Record<string, number>;
+};
+
+/** Of de kaarten en regels op de server in orde zijn (zonder kaartteksten). */
+export const fetchContentSummary = (): Promise<ContentSummary> =>
+    request("/content");
 
 export const shareLink = (code: string) => {
     const url = new URL(window.location.href);

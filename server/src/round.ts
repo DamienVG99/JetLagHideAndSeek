@@ -1,0 +1,205 @@
+// Rondes: verstoptijd, zoeken, één vraag tegelijk met antwoordtijd, en het
+// deck en de hand van de verstoppers. Alle getallen komen uit rules.json op
+// de server; hier staan alleen de spelregels als mechaniek.
+import { randomInt } from "node:crypto";
+
+import { z } from "zod";
+
+import type { Card, Rules } from "./content.ts";
+import { GameError } from "./errors.ts";
+
+/** Kaarten en regels zoals ze golden bij de start van het spel. */
+export type GameContent = { rules: Rules; cards: Card[] };
+
+export type AskedQuestion = {
+    key: number;
+    category: string;
+    /** Soort + waarde, voor "deze vraag is al gesteld". */
+    subject: string | null;
+    askedBy: string;
+    askedAt: number;
+    deadline: number;
+    answeredAt: number | null;
+    late: boolean;
+};
+
+export type LogEntry = {
+    at: number;
+    by: string | null;
+    kind:
+        | "round-start"
+        | "ask"
+        | "answer"
+        | "draw"
+        | "keep"
+        | "discard"
+        | "found-claim"
+        | "found-reject"
+        | "round-end";
+    questionKey?: number;
+    /** Kaart-instanties (alleen zichtbaar voor de verstoppers). */
+    cards?: string[];
+    late?: boolean;
+};
+
+export type Round = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number | null;
+    foundClaim: { at: number; by: string } | null;
+    pendingKey: number | null;
+    asked: AskedQuestion[];
+    /** Kaart-instanties, bijv. "kaart-id#2". Bovenaan = index 0. */
+    deck: string[];
+    discard: string[];
+    hand: string[];
+    /** Getrokken kaarten waaruit de verstoppers nog moeten kiezen. */
+    offer: { cards: string[]; keep: number; questionKey: number } | null;
+    log: LogEntry[];
+};
+
+export type RoundResult = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number;
+    /** Tijd vanaf het einde van de verstoptijd tot gevonden. */
+    seekingMs: number;
+};
+
+const MINUTE = 60_000;
+
+export const cardIdOf = (instance: string) => instance.split("#")[0];
+
+const shuffle = <T>(items: T[]) => {
+    const out = [...items];
+    for (let i = out.length - 1; i > 0; i--) {
+        const j = randomInt(i + 1);
+        [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+};
+
+export const buildDeck = (cards: Card[]) =>
+    shuffle(
+        cards.flatMap((card) =>
+            Array.from({ length: card.count }, (_, i) => `${card.id}#${i + 1}`),
+        ),
+    );
+
+export const newRound = (
+    number: number,
+    hiderTeamId: string,
+    content: GameContent,
+    now: number,
+): Round => ({
+    number,
+    hiderTeamId,
+    startedAt: now,
+    hidingEndsAt: now + content.rules.hidingMinutes * MINUTE,
+    endedAt: null,
+    foundClaim: null,
+    pendingKey: null,
+    asked: [],
+    deck: buildDeck(content.cards),
+    discard: [],
+    hand: [],
+    offer: null,
+    log: [{ at: now, by: null, kind: "round-start" }],
+});
+
+export const isSeeking = (round: Round, now: number) =>
+    round.endedAt === null && now >= round.hidingEndsAt;
+
+/** Soort + waarde van een vraag uit de kaart-app, of null als die niet telt. */
+export const questionSubject = (question: any): string | null => {
+    const d = question?.data ?? {};
+    switch (question?.id) {
+        case "matching":
+        case "measuring":
+            return `${question.id}:${d.type}`;
+        case "radius":
+            return `radius:${d.radius}${d.unit}`;
+        case "tentacles":
+            return `tentacles:${d.locationType}:${d.radius}${d.unit}`;
+        default:
+            return null;
+    }
+};
+
+/** Velden die het antwoord vormen, per soort vraag. */
+const ANSWER_FIELD: Record<string, string> = {
+    radius: "within",
+    thermometer: "warmer",
+    matching: "same",
+    measuring: "hiderCloser",
+    tentacles: "location",
+};
+
+const tentacleAnswer = z.union([
+    z.literal(false),
+    z.object({
+        type: z.literal("Feature"),
+        geometry: z.object({
+            type: z.literal("Point"),
+            coordinates: z.array(z.number()).length(2),
+        }),
+        id: z.union([z.string(), z.number()]).optional(),
+        properties: z.object({ name: z.any() }).passthrough(),
+    }),
+]);
+
+export const parseAnswer = (category: string, answer: unknown) => {
+    const schema = category === "tentacles" ? tentacleAnswer : z.boolean();
+    const parsed = schema.safeParse(answer);
+    if (!parsed.success) throw new GameError("Ongeldig antwoord");
+    return { field: ANSWER_FIELD[category], value: parsed.data };
+};
+
+/** UI-velden die spelers ook na het stellen van een vraag mogen aanpassen. */
+const UI_FIELDS = ["collapsed", "hidden", "color", "colorA", "colorB"];
+
+/**
+ * Nieuwe vragenlijst van een zoeker. Gestelde vragen liggen vast: daarvan
+ * wordt de versie van de server gehouden (op UI-velden na), en ze kunnen niet
+ * verwijderd worden.
+ */
+export const mergeQuestions = (
+    stored: any[],
+    incoming: any[],
+    round: Round,
+) => {
+    const asked = new Set(round.asked.map((q) => q.key));
+    const storedByKey = new Map(stored.map((q) => [q?.key, q]));
+    const seen = new Set<number>();
+    const result = incoming.map((q) => {
+        if (!asked.has(q?.key)) return q;
+        seen.add(q.key);
+        const fixed = storedByKey.get(q.key);
+        if (!fixed) return q;
+        const ui = Object.fromEntries(
+            UI_FIELDS.filter((f) => q.data && f in q.data).map((f) => [
+                f,
+                q.data[f],
+            ]),
+        );
+        return { ...fixed, data: { ...fixed.data, ...ui, drag: false } };
+    });
+    for (const key of asked) {
+        if (!seen.has(key) && storedByKey.has(key)) {
+            result.push(storedByKey.get(key));
+        }
+    }
+    return result;
+};
+
+/** Handlimiet nu (later kunnen kaarten die verhogen). */
+export const handLimit = (content: GameContent) => content.rules.handLimit;
+
+export const log = (round: Round, entry: LogEntry): Round => ({
+    ...round,
+    log: [...round.log, entry].slice(-500),
+});
