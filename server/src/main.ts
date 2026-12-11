@@ -3,7 +3,10 @@ import { createServer } from "./server.ts";
 const port = Number(process.env.PORT ?? 3000);
 const dataDir = process.env.DATA_DIR ?? "/data";
 
-const server = await createServer({ dataDir });
+const adminPassword = process.env.ADMIN_PASSWORD || undefined;
+if (!adminPassword)
+    console.log("Beheer staat uit (zet ADMIN_PASSWORD om het aan te zetten)");
+const server = await createServer({ dataDir, adminPassword });
 server.http.listen(port, () => {
     console.log(`Spelserver luistert op :${port} (data: ${dataDir})`);
 });

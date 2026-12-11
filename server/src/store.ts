@@ -84,8 +84,27 @@ export class Store {
             .run(code, playerId);
     }
 
-    purgeIdle(now = Date.now()) {
-        const cutoff = now - MAX_IDLE_DAYS * 24 * 60 * 60 * 1000;
+    /** Alle spellen, nieuwste eerst (voor de beheerpagina). */
+    listGames(): Game[] {
+        const rows = this.db
+            .prepare("SELECT state FROM games ORDER BY updated_at DESC")
+            .all() as { state: string }[];
+        return rows.map((row) => JSON.parse(row.state) as Game);
+    }
+
+    deleteGame(code: string) {
+        this.db.prepare("DELETE FROM sessions WHERE game_code = ?").run(code);
+        return (
+            Number(
+                this.db.prepare("DELETE FROM games WHERE code = ?").run(code)
+                    .changes,
+            ) > 0
+        );
+    }
+
+    /** Ruimt spellen op die zoveel dagen niet veranderd zijn. */
+    purgeIdle(now = Date.now(), days = MAX_IDLE_DAYS) {
+        const cutoff = now - days * 24 * 60 * 60 * 1000;
         const old = this.db
             .prepare("SELECT code FROM games WHERE updated_at < ?")
             .all(cutoff) as { code: string }[];

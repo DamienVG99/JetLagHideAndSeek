@@ -35,6 +35,9 @@ services:
         restart: unless-stopped
         volumes:
             - data:/data
+        environment:
+            # Wachtwoord voor de beheerpagina (/admin); leeg = beheer uit.
+            ADMIN_PASSWORD: ${JLHS_ADMIN_PASSWORD:-}
         networks:
             - traefik
         labels:

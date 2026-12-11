@@ -2,7 +2,8 @@
 //
 //   GET  /healthcheck
 //   GET  /api/content                 samenvatting kaarten/regels (zonder teksten)
-//   POST /api/content/reload          bestanden opnieuw inlezen
+//   POST /api/content/reload          bestanden opnieuw inlezen (beheer of lokaal)
+//   *    /api/admin/...                beheer, zie admin.ts (X-Admin-Password)
 //   POST /api/games            {name} nieuw spel; jij bent spelleider
 //   POST /api/games/:code/join {name} meedoen
 //   GET  /api/games/:code             stand (Authorization: Bearer <token>)
@@ -16,6 +17,7 @@ import {
 
 import { WebSocket, WebSocketServer } from "ws";
 
+import { createAdmin } from "./admin.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
     addPlayer,
@@ -30,9 +32,12 @@ import { Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
 
-export type ServerOptions = { dataDir: string };
+export type ServerOptions = { dataDir: string; adminPassword?: string };
 
-export const createServer = async ({ dataDir }: ServerOptions) => {
+export const createServer = async ({
+    dataDir,
+    adminPassword,
+}: ServerOptions) => {
     const store = new Store(dataDir);
     let content: Content = await loadContent(dataDir);
     const reloadContent = async () => {
@@ -64,6 +69,20 @@ export const createServer = async ({ dataDir }: ServerOptions) => {
             }
         }
     };
+
+    const admin = createAdmin({
+        dataDir,
+        store,
+        password: adminPassword,
+        getContent: () => content,
+        reloadContent,
+        onGameDeleted: (code) => {
+            for (const { ws } of sockets.get(code) ?? []) {
+                ws.close(4404, "Spel verwijderd");
+            }
+            sockets.delete(code);
+        },
+    });
 
     const readBody = (req: IncomingMessage) =>
         new Promise<any>((resolve, reject) => {
@@ -140,9 +159,10 @@ export const createServer = async ({ dataDir }: ServerOptions) => {
         if (path === "/api/content" && method === "GET") {
             return send(res, 200, summarizeContent(content));
         }
-        if (path === "/api/content/reload" && method === "POST") {
-            return send(res, 200, summarizeContent(await reloadContent()));
-        }
+        const adminAnswer = await admin.handle(req, path, method, () =>
+            readBody(req),
+        );
+        if (adminAnswer) return send(res, adminAnswer.status, adminAnswer.body);
         if (path === "/api/games" && method === "POST") {
             const { name } = await readBody(req);
             // Nieuw spel = laatste versie van de bestanden

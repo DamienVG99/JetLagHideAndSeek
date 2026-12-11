@@ -456,6 +456,12 @@ const ContentStatus = () => {
                     <li key={error}>{error}</li>
                 ))}
             </ul>
+            <a
+                className="underline"
+                href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/admin`}
+            >
+                Fix this on the admin page
+            </a>
         </div>
     );
 };

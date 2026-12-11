@@ -29,6 +29,7 @@ De stack heeft twee containers:
     | `TRAEFIK_ENTRYPOINT`   | nee       | HTTPS-entrypoint van Traefik. Standaard `websecure`.                                   |
     | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `le`.                                              |
     | `JLHS_IMAGE`           | nee       | Ander image of vaste versie, bijv. `ghcr.io/damienvg99/jetlaghideandseek:sha-abc1234`. |
+    | `JLHS_ADMIN_PASSWORD`  | nee       | Wachtwoord voor de beheerpagina `/admin`. Zonder wachtwoord staat beheer uit.          |
     | `JLHS_SERVER_IMAGE`    | nee       | Idem voor de spelserver.                                                               |
     | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder).           |
     | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                                 |
@@ -64,7 +65,19 @@ Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 G
 
 ## Kaarten en regels
 
-Kaarten en regels staan nooit in de repo of in het image, alleen in het volume van de spelserver (`/data` in de container). Zolang ze ontbreken, kun je wel spellen maken en vragen delen. De kaarten werken pas als beide bestanden er staan en kloppen.
+Kaarten en regels staan nooit in de repo of in het image, alleen in het volume van de spelserver (`/data` in de container).
+
+**Het makkelijkst: de beheerpagina.** Zet `JLHS_ADMIN_PASSWORD` bij de stack en deploy opnieuw. Ga naar `https://` + je domein + `/admin` en log in met dat wachtwoord. Daar kun je:
+
+- kaarten invoeren met een formulier (titel, tekst, aantal in het deck, wat de kaart doet, kosten), of als JSON;
+- de regels invullen: verstoptijd, handlimiet, per categorie trekken/houden/antwoordtijd, en de spelgroottes;
+- met **Check** controleren en met **Save** opslaan. Alleen een geldig bestand wordt opgeslagen; de vorige versie komt in `/data/backups/` (de laatste 10 per bestand). Nieuwe spellen gebruiken meteen de nieuwe versie;
+- de voorbeelden inladen als begin, en de bestanden downloaden als back-up;
+- lopende spellen bekijken, verwijderen en oude spellen opruimen.
+
+Na 10 foute wachtwoorden blokkeert de server dat adres een kwartier.
+
+**Of via de command line:** Zolang ze ontbreken, kun je wel spellen maken en vragen delen. De kaarten werken pas als beide bestanden er staan en kloppen.
 
 1. Begin met de voorbeelden uit [`server/examples`](server/examples): `cards.json` en `rules.json`. Daarin staan alleen verzonnen kaarten en placeholder-getallen.
 2. Vul ze met je eigen kaarten en de getallen uit je regelboek, en zet ze in het volume, bijvoorbeeld:
