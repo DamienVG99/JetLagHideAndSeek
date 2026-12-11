@@ -1,0 +1,33 @@
+# Jet Lag Hide and Seek voor Dockhand (Docker Compose achter een bestaande Traefik).
+# Het image wordt door GitHub Actions gebouwd; hier wordt niets gebouwd.
+# Vul de variabelen in bij de stack in Dockhand (zie DOCKHAND.md).
+
+services:
+    app:
+        image: ${JLHS_IMAGE:-ghcr.io/damienvg99/jetlaghideandseek:latest}
+        # Bij elke (her)start de nieuwste versie van GitHub ophalen, anders blijft de oude draaien.
+        pull_policy: always
+        restart: unless-stopped
+        read_only: true
+        tmpfs:
+            - /tmp
+        networks:
+            - traefik
+        labels:
+            - traefik.enable=true
+            - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+            - traefik.http.routers.jetlag.rule=Host(`${JLHS_DOMAIN:?Zet JLHS_DOMAIN}`)
+            - traefik.http.routers.jetlag.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+            - traefik.http.routers.jetlag.tls=true
+            - traefik.http.routers.jetlag.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+            - traefik.http.services.jetlag.loadbalancer.server.port=8080
+            # Security-headers: browser alleen via https (HSTS), geen MIME-gokken.
+            - traefik.http.routers.jetlag.middlewares=jetlag-headers
+            - traefik.http.middlewares.jetlag-headers.headers.stsSeconds=31536000
+            - traefik.http.middlewares.jetlag-headers.headers.contentTypeNosniff=true
+            - traefik.http.middlewares.jetlag-headers.headers.referrerPolicy=strict-origin-when-cross-origin
+
+networks:
+    traefik:
+        name: ${TRAEFIK_NETWORK:-traefik}
+        external: true
