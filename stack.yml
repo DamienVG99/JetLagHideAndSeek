@@ -19,7 +19,7 @@ services:
             - traefik.http.routers.jetlag.rule=Host(`${JLHS_DOMAIN:?Zet JLHS_DOMAIN}`)
             - traefik.http.routers.jetlag.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
             - traefik.http.routers.jetlag.tls=true
-            - traefik.http.routers.jetlag.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+            - traefik.http.routers.jetlag.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}
             - traefik.http.services.jetlag.loadbalancer.server.port=8080
             # Security-headers: browser alleen via https (HSTS), geen MIME-gokken.
             - traefik.http.routers.jetlag.middlewares=jetlag-headers

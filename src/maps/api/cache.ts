@@ -90,14 +90,21 @@ export const cacheFetchFirst = async (
     loadingText?: string,
     cacheType: CacheType = CacheType.CACHE,
     hedgeDelayMs: number = 5000,
+    /**
+     * Extra check on a 200 response. Some mirrors answer 200 with an error
+     * page; those must neither win the race nor end up in the cache.
+     */
+    isValid: (response: Response) => Promise<boolean> = async () => true,
 ): Promise<Response> => {
+    const check = (response: Response) =>
+        isValid(response.clone()).catch(() => false);
     const [primaryUrl] = urls;
     let cache: Cache | null = null;
     try {
         cache = await determineCache(cacheType);
         for (const url of urls) {
             const cached = await cache.match(url);
-            if (cached?.ok) return cached.clone();
+            if (cached?.ok && (await check(cached))) return cached.clone();
             if (cached) await cache.delete(url);
         }
     } catch (e) {
@@ -134,8 +141,8 @@ export const cacheFetchFirst = async (
             timer = setTimeout(startNext, hedgeDelayMs);
 
             fetch(url, { signal: controller.signal })
-                .then((response) => {
-                    if (response.ok) {
+                .then(async (response) => {
+                    if (response.ok && (await check(response))) {
                         controllers.splice(controllers.indexOf(controller), 1);
                         return finish(response);
                     }

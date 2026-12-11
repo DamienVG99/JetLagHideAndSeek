@@ -14,7 +14,11 @@ import {
 import { safeUnion } from "@/maps/geo-utils";
 
 import { cacheFetch, cacheFetchFirst, determineCache } from "./cache";
-import { LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
+import {
+    LOCATION_FIRST_TAG,
+    NOMINATIM_LOOKUP_API,
+    OVERPASS_HOSTS,
+} from "./constants";
 import type {
     EncompassingTentacleQuestionSchema,
     HomeGameMatchingQuestions,
@@ -27,6 +31,20 @@ type TentacleLocationQuery = Pick<
     EncompassingTentacleQuestionSchema,
     "lat" | "lng" | "radius" | "unit" | "locationType"
 >;
+
+/**
+ * Overpass mirrors sometimes answer 200 with an HTML error page (e.g. a
+ * missing database) or with JSON carrying a "runtime error" remark (timeouts,
+ * out of memory) and partial data. Neither may be used or cached.
+ */
+export const isValidOverpassResponse = async (response: Response) => {
+    const data = JSON.parse(await response.text());
+    if (!data || !Array.isArray(data.elements)) return false;
+    if (typeof data.remark === "string" && /error/i.test(data.remark)) {
+        return false;
+    }
+    return true;
+};
 
 export const getOverpassData = async (
     query: string,
@@ -50,7 +68,13 @@ export const getOverpassData = async (
 
     let response: Response;
     try {
-        response = await cacheFetchFirst(urls, loadingText, cacheType);
+        response = await cacheFetchFirst(
+            urls,
+            loadingText,
+            cacheType,
+            undefined,
+            isValidOverpassResponse,
+        );
     } catch (e) {
         console.log(e);
         toast.error("Could not load data from Overpass", {
@@ -73,7 +97,55 @@ export const getOverpassData = async (
 
 const geoJSONMemo = new Map<string, Promise<any>>();
 
-const fetchGeoJSON = async (
+const isPolygonFeature = (feature: any) =>
+    feature?.geometry?.type === "Polygon" ||
+    feature?.geometry?.type === "MultiPolygon";
+
+/** Nominatim answers 200 with an empty list for unknown or pointless ids. */
+export const isValidNominatimResponse = async (response: Response) => {
+    const data = JSON.parse(await response.text());
+    return (
+        Array.isArray(data?.features) && data.features.some(isPolygonFeature)
+    );
+};
+
+// Nominatim's usage policy allows at most one request per second.
+let nominatimQueue: Promise<unknown> = Promise.resolve();
+const NOMINATIM_SPACING_MS = 1100;
+
+const fetchGeoJSONFromNominatim = async (
+    osmId: string,
+    osmTypeLetter: "W" | "R" | "N",
+) => {
+    const url =
+        `${NOMINATIM_LOOKUP_API}?osm_ids=${osmTypeLetter}${osmId}` +
+        // ~10 m simplification: plenty for a playing area, far fewer points.
+        "&format=geojson&polygon_geojson=1&polygon_threshold=0.0001";
+
+    const request = nominatimQueue.then(() =>
+        cacheFetchFirst(
+            [url],
+            "Loading map data...",
+            CacheType.PERMANENT_CACHE,
+            undefined,
+            isValidNominatimResponse,
+        ),
+    );
+    nominatimQueue = request
+        .catch(() => undefined)
+        .then(() => new Promise((r) => setTimeout(r, NOMINATIM_SPACING_MS)));
+
+    const response = await request;
+    if (!response.ok) throw new Error(`Nominatim: ${response.status}`);
+    const data = await response.json();
+    return turf.featureCollection(
+        data.features
+            .filter(isPolygonFeature)
+            .map((feature: any) => ({ ...feature, properties: {} })),
+    );
+};
+
+const fetchGeoJSONFromOverpass = async (
     osmId: string,
     osmTypeLetter: "W" | "R" | "N",
 ): Promise<any> => {
@@ -96,6 +168,18 @@ const fetchGeoJSON = async (
             (feature: any) => feature.geometry.type !== "Point",
         ),
     };
+};
+
+const fetchGeoJSON = async (
+    osmId: string,
+    osmTypeLetter: "W" | "R" | "N",
+): Promise<any> => {
+    try {
+        return await fetchGeoJSONFromNominatim(osmId, osmTypeLetter);
+    } catch (e) {
+        console.log("Nominatim failed, falling back to Overpass", e);
+        return fetchGeoJSONFromOverpass(osmId, osmTypeLetter);
+    }
 };
 
 /**

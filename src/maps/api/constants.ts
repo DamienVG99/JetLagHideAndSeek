@@ -10,6 +10,9 @@ export const OVERPASS_HOSTS = {
 } as const;
 
 export const GEOCODER_API = "https://photon.komoot.io/api/";
+// Region boundaries as ready-made polygons. Overpass is the fallback.
+export const NOMINATIM_LOOKUP_API =
+    "https://nominatim.openstreetmap.org/lookup";
 export const PASTEBIN_API_POST_URL =
     "https://cors-anywhere.com/https://pastebin.com/api/api_post.php";
 export const PASTEBIN_API_RAW_URL = "https://pastebin.com/raw/";

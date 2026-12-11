@@ -24,7 +24,7 @@ Het image is een kleine nginx-container met de gebouwde site. Er is geen databas
     | `JLHS_DOMAIN`          | ja        | Domein van de app, zonder `https://`, bijv. `jetlag.example.nl`.                       |
     | `TRAEFIK_NETWORK`      | nee       | Docker-netwerk van Traefik. Standaard `traefik`.                                       |
     | `TRAEFIK_ENTRYPOINT`   | nee       | HTTPS-entrypoint van Traefik. Standaard `websecure`.                                   |
-    | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `letsencrypt`.                                     |
+    | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `le`.                                              |
     | `JLHS_IMAGE`           | nee       | Ander image of vaste versie, bijv. `ghcr.io/damienvg99/jetlaghideandseek:sha-abc1234`. |
 
 4. Deploy de stack. Na een paar seconden is de app bereikbaar op `https://` plus je `JLHS_DOMAIN`.
