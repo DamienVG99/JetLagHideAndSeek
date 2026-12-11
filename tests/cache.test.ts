@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { cacheFetchFirst } from "@/maps/api/cache";
-import { isValidOverpassResponse } from "@/maps/api/overpass";
+import {
+    isValidNominatimResponse,
+    isValidOverpassResponse,
+} from "@/maps/api/overpass";
 
 const delayedResponse = (
     ms: number,
@@ -123,6 +126,41 @@ describe("isValidOverpassResponse", () => {
                 new Response(
                     '{"elements":[{"id":1}],"remark":"runtime error: Query timed out in \\"query\\" at line 3 after 26 seconds."}',
                 ),
+            ),
+        ).toBe(false);
+    });
+});
+
+describe("isValidNominatimResponse", () => {
+    it("needs at least one polygon", async () => {
+        const polygon = {
+            type: "FeatureCollection",
+            features: [
+                {
+                    type: "Feature",
+                    properties: {},
+                    geometry: {
+                        type: "Polygon",
+                        coordinates: [
+                            [
+                                [0, 0],
+                                [1, 0],
+                                [1, 1],
+                                [0, 0],
+                            ],
+                        ],
+                    },
+                },
+            ],
+        };
+        expect(
+            await isValidNominatimResponse(
+                new Response(JSON.stringify(polygon)),
+            ),
+        ).toBe(true);
+        expect(
+            await isValidNominatimResponse(
+                new Response('{"type":"FeatureCollection","features":[]}'),
             ),
         ).toBe(false);
     });
