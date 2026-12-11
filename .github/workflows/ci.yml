@@ -30,5 +30,7 @@ jobs:
             - run: pnpm install --frozen-lockfile
             - run: pnpm exec eslint src
             - run: pnpm exec prettier --check .
+            # Types die Astro genereert (import.meta.env e.d.)
+            - run: pnpm exec astro sync
             - run: pnpm exec tsc --noEmit
             - run: pnpm exec vitest run
