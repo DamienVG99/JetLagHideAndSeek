@@ -44,6 +44,14 @@ export default defineConfig({
             },
         }),
     ],
+    vite: {
+        server: {
+            // Lokaal ontwikkelen: spelserver (server/, npm run dev) op :3000
+            proxy: {
+                "/api": { target: "http://localhost:3000", ws: true },
+            },
+        },
+    },
     devToolbar: {
         enabled: false,
     },

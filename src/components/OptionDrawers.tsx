@@ -57,6 +57,7 @@ import {
 import { OVERPASS_HOSTS } from "@/maps/api/constants";
 import { questionsSchema } from "@/maps/schema";
 
+import { GameButton } from "./GameDialog";
 import { LatitudeLongitude } from "./LatLngPicker";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -370,6 +371,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                     e.target.value = "";
                 }}
             />
+            <GameButton />
             <Button
                 className="shadow-md"
                 onClick={saveToFile}

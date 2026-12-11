@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { mkdtemp, writeFile, cp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { loadContent, summarizeContent } from "../src/content.ts";
+
+const examples = new URL("../examples/", import.meta.url).pathname;
+
+test("de voorbeeldbestanden zijn geldig", async () => {
+    const content = await loadContent(examples);
+    assert.equal(content.ok, true, content.errors.join("\n"));
+    const summary = summarizeContent(content);
+    assert.equal(summary.deckSize, 6);
+    // De samenvatting bevat geen kaartteksten
+    assert.ok(!JSON.stringify(summary).includes("Verzonnen"));
+});
+
+test("fouten noemen bestand, plek en reden", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "jlhs-"));
+    await cp(examples, dir, { recursive: true });
+    await writeFile(
+        join(dir, "cards.json"),
+        JSON.stringify({
+            cards: [
+                {
+                    id: "a",
+                    type: "curse",
+                    title: "x",
+                    effect: { kind: "veto" },
+                },
+                {
+                    id: "a",
+                    type: "time-bonus",
+                    title: "y",
+                    effect: { kind: "time-bonus", minutes: 0 },
+                },
+            ],
+        }),
+    );
+    await writeFile(
+        join(dir, "rules.json"),
+        JSON.stringify({ hidingMinutes: 10, handLimit: 3, categories: {} }),
+    );
+    const content = await loadContent(dir);
+    assert.equal(content.ok, false);
+    const text = content.errors.join("\n");
+    assert.match(
+        text,
+        /cards\.json: cards\[0\]\.type: effect "veto" hoort bij type "powerup"/,
+    );
+    assert.match(text, /cards\.json: cards\[1\]\.id: id "a" komt al voor/);
+    assert.match(text, /cards\.json: cards\[1\]\.effect\.minutes/);
+    assert.match(text, /rules\.json: categories\.matching: ontbreekt/);
+});
+
+test("ontbrekende bestanden en kapotte JSON", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "jlhs-"));
+    await writeFile(join(dir, "rules.json"), "{ kapot");
+    const content = await loadContent(dir);
+    assert.equal(content.ok, false);
+    assert.match(content.errors.join("\n"), /cards\.json: bestand ontbreekt/);
+    assert.match(content.errors.join("\n"), /rules\.json: geen geldige JSON/);
+});

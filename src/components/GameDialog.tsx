@@ -1,0 +1,473 @@
+import { useStore } from "@nanostores/react";
+import QRCode from "qrcode";
+import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+
+import { Button } from "@/components/ui/button";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { RawInput } from "@/components/ui/input";
+import {
+    createGame,
+    gameConnection,
+    gameSession,
+    gameState,
+    isHost,
+    joinGame,
+    leaveGame,
+    me,
+    resumeGame,
+    sendAction,
+    shareLink,
+} from "@/lib/game";
+import { cn } from "@/lib/utils";
+
+const NAME_KEY = "gamePlayerName";
+
+/** Knop + venster voor samen spelen: spel maken/meedoen, teams en lobby. */
+export const GameButton = () => {
+    const [open, setOpen] = useState(false);
+    const session = useStore(gameSession);
+    const connection = useStore(gameConnection);
+    const [inviteCode, setInviteCode] = useState("");
+    // De sessie komt uit localStorage: pas na het mounten tonen, anders
+    // verschilt de server-HTML van de client (hydration mismatch).
+    const [mounted, setMounted] = useState(false);
+
+    useEffect(() => {
+        setMounted(true);
+        resumeGame();
+        // Uitnodigingslink: ?game=CODE
+        const params = new URLSearchParams(window.location.search);
+        const code = params.get("game");
+        if (code) {
+            setInviteCode(code);
+            if (gameSession.get()?.code !== code.toUpperCase()) setOpen(true);
+            params.delete("game");
+            const rest = params.toString();
+            window.history.replaceState(
+                null,
+                "",
+                window.location.pathname + (rest ? `?${rest}` : ""),
+            );
+        }
+    }, []);
+
+    return (
+        <>
+            <Button
+                className="shadow-md gap-2"
+                onClick={() => setOpen(true)}
+                title="Play together on multiple phones"
+            >
+                Game
+                {mounted && session && (
+                    <span
+                        className={cn(
+                            "inline-block h-2 w-2 rounded-full",
+                            connection === "connected"
+                                ? "bg-green-500"
+                                : connection === "connecting"
+                                  ? "bg-yellow-500"
+                                  : "bg-red-500",
+                        )}
+                    />
+                )}
+            </Button>
+            {/* Alleen renderen als hij open is: geen dialoog bij server-rendering */}
+            {open && (
+                <Dialog open={open} onOpenChange={setOpen}>
+                    <DialogContent className="max-h-[90vh] overflow-y-auto">
+                        {session ? (
+                            <Lobby />
+                        ) : (
+                            <Join initialCode={inviteCode} />
+                        )}
+                    </DialogContent>
+                </Dialog>
+            )}
+        </>
+    );
+};
+
+const Join = ({ initialCode }: { initialCode: string }) => {
+    const [name, setName] = useState(
+        () => localStorage.getItem(NAME_KEY) ?? "",
+    );
+    const [code, setCode] = useState(initialCode);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => setCode(initialCode), [initialCode]);
+
+    const run = async (fn: () => Promise<void>) => {
+        if (!name.trim()) return toast.error("Enter your name first");
+        localStorage.setItem(NAME_KEY, name.trim());
+        setBusy(true);
+        try {
+            await fn();
+        } catch (error: any) {
+            toast.error(error?.message ?? "Something went wrong");
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>Play together</DialogTitle>
+                <DialogDescription>
+                    Everyone on their own phone. Several phones can be one team.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-4">
+                <label className="flex flex-col gap-1 text-sm">
+                    Your name
+                    <RawInput
+                        value={name}
+                        maxLength={40}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="Name"
+                    />
+                </label>
+                <div className="flex flex-col gap-2 rounded-md border p-3">
+                    <span className="text-sm">Join a game</span>
+                    <div className="flex gap-2">
+                        <RawInput
+                            value={code}
+                            onChange={(e) =>
+                                setCode(e.target.value.toUpperCase())
+                            }
+                            placeholder="CODE"
+                            className="font-mono uppercase tracking-widest"
+                            maxLength={8}
+                        />
+                        <Button
+                            disabled={busy || code.trim().length < 4}
+                            onClick={() => run(() => joinGame(code, name))}
+                        >
+                            Join
+                        </Button>
+                    </div>
+                </div>
+                <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => run(() => createGame(name))}
+                >
+                    Create new game
+                </Button>
+            </div>
+        </>
+    );
+};
+
+const Lobby = () => {
+    const game = useStore(gameState);
+    const self = useStore(me);
+    const host = useStore(isHost);
+    const connection = useStore(gameConnection);
+    const [teamName, setTeamName] = useState("");
+    const [qr, setQr] = useState("");
+
+    const code = game?.code;
+    useEffect(() => {
+        if (!code) return;
+        QRCode.toDataURL(shareLink(code), { margin: 1, width: 192 })
+            .then(setQr)
+            .catch(() => setQr(""));
+    }, [code]);
+
+    if (!game || !self) {
+        return (
+            <DialogHeader>
+                <DialogTitle>Connecting…</DialogTitle>
+                <Button variant="outline" onClick={leaveGame}>
+                    Leave game
+                </Button>
+            </DialogHeader>
+        );
+    }
+
+    const inLobby = game.status === "lobby";
+    const unassigned = game.players.filter((p) => p.teamId === null);
+
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle className="flex items-center justify-between gap-2">
+                    <span>
+                        Game{" "}
+                        <span className="font-mono tracking-widest">
+                            {game.code}
+                        </span>
+                    </span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                        {connection === "connected"
+                            ? "live"
+                            : connection === "connecting"
+                              ? "connecting…"
+                              : "offline"}
+                    </span>
+                </DialogTitle>
+                <DialogDescription>
+                    {inLobby
+                        ? "Lobby: pick teams. The game leader picks the play area on the map and starts the game."
+                        : "The game is running. Questions are shared live with everyone."}
+                </DialogDescription>
+            </DialogHeader>
+
+            {inLobby && (
+                <div className="flex items-center gap-3">
+                    {qr && (
+                        <img
+                            src={qr}
+                            alt="QR code to join"
+                            className="h-28 w-28 rounded bg-white"
+                        />
+                    )}
+                    <div className="flex flex-col gap-2 text-sm">
+                        <span>Scan, or share the link:</span>
+                        <Button
+                            variant="outline"
+                            onClick={async () => {
+                                const link = shareLink(game.code);
+                                if (navigator.share) {
+                                    await navigator
+                                        .share({ url: link })
+                                        .catch(() => {});
+                                } else {
+                                    await navigator.clipboard.writeText(link);
+                                    toast.success("Link copied");
+                                }
+                            }}
+                        >
+                            Share invite link
+                        </Button>
+                    </div>
+                </div>
+            )}
+
+            <div className="flex flex-col gap-3">
+                {game.teams.map((team) => {
+                    const members = game.players.filter(
+                        (p) => p.teamId === team.id,
+                    );
+                    const hiders = game.hiderTeamId === team.id;
+                    return (
+                        <div
+                            key={team.id}
+                            className={cn(
+                                "rounded-md border p-3",
+                                hiders && "border-yellow-500",
+                            )}
+                        >
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold">
+                                    {team.name}
+                                    {hiders && (
+                                        <span className="ml-2 text-xs text-yellow-500">
+                                            hiders
+                                        </span>
+                                    )}
+                                </span>
+                                <div className="flex gap-1">
+                                    {inLobby && self.teamId !== team.id && (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                sendAction({
+                                                    type: "join-team",
+                                                    teamId: team.id,
+                                                })
+                                            }
+                                        >
+                                            Join
+                                        </Button>
+                                    )}
+                                    {inLobby && host && !hiders && (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                sendAction({
+                                                    type: "set-hider-team",
+                                                    teamId: team.id,
+                                                })
+                                            }
+                                        >
+                                            Hiders
+                                        </Button>
+                                    )}
+                                    {inLobby && host && (
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            title="Delete team"
+                                            onClick={() =>
+                                                sendAction({
+                                                    type: "delete-team",
+                                                    teamId: team.id,
+                                                })
+                                            }
+                                        >
+                                            ✕
+                                        </Button>
+                                    )}
+                                </div>
+                            </div>
+                            <PlayerList players={members} />
+                        </div>
+                    );
+                })}
+
+                {unassigned.length > 0 && (
+                    <div className="rounded-md border border-dashed p-3">
+                        <span className="text-sm text-muted-foreground">
+                            Not in a team yet
+                        </span>
+                        <PlayerList players={unassigned} />
+                    </div>
+                )}
+
+                {inLobby && (
+                    <form
+                        className="flex gap-2"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!teamName.trim()) return;
+                            sendAction({
+                                type: "create-team",
+                                name: teamName.trim(),
+                            });
+                            setTeamName("");
+                        }}
+                    >
+                        <RawInput
+                            value={teamName}
+                            maxLength={40}
+                            onChange={(e) => setTeamName(e.target.value)}
+                            placeholder="New team name"
+                        />
+                        <Button type="submit" variant="outline">
+                            Add team
+                        </Button>
+                    </form>
+                )}
+            </div>
+
+            <div className="flex flex-wrap justify-between gap-2">
+                <Button
+                    variant="ghost"
+                    onClick={() => {
+                        if (confirm("Leave this game on this phone?")) {
+                            leaveGame();
+                        }
+                    }}
+                >
+                    Leave game
+                </Button>
+                {host &&
+                    (inLobby ? (
+                        <Button onClick={() => sendAction({ type: "start" })}>
+                            Start game
+                        </Button>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                sendAction({ type: "back-to-lobby" })
+                            }
+                        >
+                            Back to lobby
+                        </Button>
+                    ))}
+            </div>
+        </>
+    );
+};
+
+const PlayerList = ({
+    players,
+}: {
+    players: { id: string; name: string; teamId: string | null }[];
+}) => {
+    const game = useStore(gameState)!;
+    const session = useStore(gameSession);
+    const host = useStore(isHost);
+    const inLobby = game.status === "lobby";
+
+    return (
+        <ul className="mt-2 flex flex-col gap-1">
+            {players.map((player) => (
+                <li
+                    key={player.id}
+                    className="flex items-center justify-between gap-2 text-sm"
+                >
+                    <span>
+                        {player.name}
+                        {player.id === session?.playerId && " (you)"}
+                        {player.id === game.hostId && (
+                            <span className="ml-1 text-xs text-muted-foreground">
+                                leader
+                            </span>
+                        )}
+                    </span>
+                    {host && player.id !== session?.playerId && (
+                        <span className="flex gap-1">
+                            {inLobby && (
+                                <select
+                                    className="rounded border bg-background px-1 text-xs"
+                                    value={player.teamId ?? ""}
+                                    onChange={(e) =>
+                                        sendAction({
+                                            type: "move-player",
+                                            playerId: player.id,
+                                            teamId: e.target.value || null,
+                                        })
+                                    }
+                                >
+                                    <option value="">No team</option>
+                                    {game.teams.map((t) => (
+                                        <option key={t.id} value={t.id}>
+                                            {t.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
+                            <button
+                                className="text-xs underline"
+                                onClick={() =>
+                                    sendAction({
+                                        type: "make-host",
+                                        playerId: player.id,
+                                    })
+                                }
+                            >
+                                make leader
+                            </button>
+                            <button
+                                className="text-xs text-red-500 underline"
+                                onClick={() => {
+                                    if (confirm(`Remove ${player.name}?`)) {
+                                        sendAction({
+                                            type: "remove-player",
+                                            playerId: player.id,
+                                        });
+                                    }
+                                }}
+                            >
+                                remove
+                            </button>
+                        </span>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
+};
