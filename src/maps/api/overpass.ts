@@ -1,5 +1,11 @@
 import * as turf from "@turf/turf";
-import type { FeatureCollection, GeoJSON, MultiPolygon } from "geojson";
+import type {
+    Feature,
+    FeatureCollection,
+    GeoJSON,
+    MultiPolygon,
+    Polygon,
+} from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
@@ -505,7 +511,7 @@ export const nearestToQuestion = async (
 // and every redraw works on these coordinates.
 const MAX_BOUNDARY_COORDS = 5000;
 // Bump to discard playing areas cached by an older algorithm.
-const BOUNDARY_CACHE_VERSION = 3;
+const BOUNDARY_CACHE_VERSION = 4;
 
 const simplifyIfLarge = <T extends GeoJSON>(geo: T): T => {
     if (turf.coordAll(geo as any).length <= MAX_BOUNDARY_COORDS) return geo;
@@ -522,6 +528,43 @@ const simplifyIfLarge = <T extends GeoJSON>(geo: T): T => {
         }
     }
     return simplified;
+};
+
+/** Parts further than this from a region's main land are left out. */
+const OVERSEAS_KM = 1000;
+
+/**
+ * Countries in OpenStreetMap often include overseas territories (the
+ * Netherlands includes Bonaire, Sint Eustatius and Saba; France its overseas
+ * departments). Keep only the parts within OVERSEAS_KM of the largest part.
+ * A territory picked on its own is its own largest part, so it stays.
+ */
+export const dropOverseasParts = <T extends Feature<Polygon | MultiPolygon>>(
+    feature: T,
+): T => {
+    if (feature.geometry?.type !== "MultiPolygon") return feature;
+    const parts = feature.geometry.coordinates.map((coords) =>
+        turf.polygon(coords),
+    );
+    if (parts.length < 2) return feature;
+    const main = parts.reduce((a, b) => (turf.area(b) > turf.area(a) ? b : a));
+    const mainBox = turf.bboxPolygon(turf.bbox(main));
+    const kept = parts.filter(
+        (part) =>
+            part === main ||
+            turf.booleanIntersects(part, mainBox) ||
+            turf.pointToPolygonDistance(turf.centroid(part), mainBox, {
+                units: "kilometers",
+            }) <= OVERSEAS_KM,
+    );
+    if (kept.length === parts.length) return feature;
+    return {
+        ...feature,
+        geometry: {
+            type: "MultiPolygon",
+            coordinates: kept.map((part) => part.geometry.coordinates),
+        },
+    };
 };
 
 const boundaryCacheUrl = (key: string) =>
@@ -555,7 +598,8 @@ const computeMapBoundaries = async () => {
             turf.featureCollection(
                 mapGeoDatum
                     .filter((x) => x.added)
-                    .flatMap((x) => x.data.features),
+                    .flatMap((x) => x.data.features)
+                    .map((feature: any) => dropOverseasParts(feature)),
             ) as any,
         ),
     ]);
