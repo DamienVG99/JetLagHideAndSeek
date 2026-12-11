@@ -38,7 +38,24 @@ export type AskedQuestion = {
     deadline: number;
     answeredAt: number | null;
     late: boolean;
+    vetoed?: boolean;
+    randomized?: boolean;
 };
+export type GameCurse = {
+    id: string;
+    card: GameCard;
+    playedBy: string;
+    playedAt: number;
+    endsAt: number | null;
+    blocksQuestions: boolean;
+    requiresCompletion: boolean;
+    completionClaim: { at: number; by: string } | null;
+    completedAt: number | null;
+};
+/** Loopt deze curse nog? (zelfde regel als de server) */
+export const curseActive = (curse: GameCurse, now: number) =>
+    curse.completedAt === null &&
+    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
 export type LogEntry = {
     at: number;
     by: string | null;
@@ -51,11 +68,19 @@ export type LogEntry = {
         | "discard"
         | "found-claim"
         | "found-reject"
-        | "round-end";
+        | "round-end"
+        | "play"
+        | "veto"
+        | "randomize"
+        | "curse-done-claim"
+        | "curse-done"
+        | "curse-done-reject";
     questionKey?: number;
     late?: boolean;
     count: number | null;
     cards: GameCard[] | null;
+    /** Gespeelde kaart: voor iedereen zichtbaar. */
+    played: GameCard | null;
 };
 export type GameRound = {
     number: number;
@@ -70,6 +95,7 @@ export type GameRound = {
     discardCount: number;
     handCount: number;
     handLimit: number | null;
+    curses: GameCurse[];
     /** Alleen voor het verstopteam. */
     hand: GameCard[] | null;
     offer: {
@@ -87,6 +113,11 @@ export type RoundResult = {
     hidingEndsAt: number;
     endedAt: number;
     seekingMs: number;
+    bonusMinutes: number;
+    finalHand: GameCard[];
+    scoreMs: number;
+    asked: AskedQuestion[];
+    log: LogEntry[];
 };
 export type GameState = {
     code: string;
@@ -468,8 +499,27 @@ let socket: WebSocket | null = null;
 let retry = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** Meld nieuwe gespeelde kaarten en curses aan iedereen. */
+const announcePlays = (previous: GameState | null, game: GameState) => {
+    const before = previous?.round;
+    const after = game.round;
+    if (!before || !after || before.number !== after.number) return;
+    const me = gameSession.get()?.playerId;
+    for (const entry of after.log.slice(before.log.length)) {
+        if (entry.kind !== "play" || !entry.played || entry.by === me) {
+            continue;
+        }
+        const who =
+            game.players.find((p) => p.id === entry.by)?.name ?? "The hiders";
+        const text = `${who} played "${entry.played.title}"`;
+        if (entry.played.type === "curse") toast.warn(text);
+        else toast.info(text);
+    }
+};
+
 const setState = (game: GameState) => {
     const previous = gameState.get();
+    announcePlays(previous, game);
     if (typeof game.serverNow === "number") {
         clockOffset = game.serverNow - Date.now();
         serverNow.set(game.serverNow);
