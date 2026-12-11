@@ -1,0 +1,237 @@
+// Beheer: kaarten en regels bewerken, spellen bekijken en opruimen.
+// Alleen met het wachtwoord uit ADMIN_PASSWORD; zonder dat staat beheer uit.
+import { createHash, timingSafeEqual } from "node:crypto";
+import {
+    copyFile,
+    mkdir,
+    readdir,
+    readFile,
+    rename,
+    rm,
+    writeFile,
+} from "node:fs/promises";
+import type { IncomingMessage } from "node:http";
+import { join } from "node:path";
+
+import {
+    CARDS_FILE,
+    checkFileText,
+    type Content,
+    RULES_FILE,
+    summarizeContent,
+} from "./content.ts";
+import { GameError } from "./errors.ts";
+import type { Game } from "./game.ts";
+import type { Store } from "./store.ts";
+
+const FILES = [CARDS_FILE, RULES_FILE] as const;
+type ContentFile = (typeof FILES)[number];
+const EXAMPLES_DIR = join(import.meta.dirname, "../examples");
+const BACKUPS_KEPT = 10;
+
+/** Na zoveel foute wachtwoorden per adres een tijd niet meer proberen. */
+const MAX_FAILURES = 10;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+export type AdminOptions = {
+    dataDir: string;
+    store: Store;
+    password: string | undefined;
+    getContent: () => Content;
+    reloadContent: () => Promise<Content>;
+    onGameDeleted: (code: string) => void;
+};
+
+export const createAdmin = ({
+    dataDir,
+    store,
+    password,
+    getContent,
+    reloadContent,
+    onGameDeleted,
+}: AdminOptions) => {
+    const failures = new Map<string, { count: number; until: number }>();
+
+    const clientAddress = (req: IncomingMessage) =>
+        String(req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "")
+            .split(",")[0]
+            .trim();
+
+    /** Gooit een fout als het wachtwoord ontbreekt of niet klopt. */
+    const requireAdmin = (req: IncomingMessage) => {
+        if (!password) {
+            throw new GameError(
+                "Beheer staat uit: zet ADMIN_PASSWORD voor de server",
+                403,
+            );
+        }
+        const address = clientAddress(req);
+        const record = failures.get(address);
+        if (
+            record &&
+            record.count >= MAX_FAILURES &&
+            Date.now() < record.until
+        ) {
+            throw new GameError(
+                "Te vaak een fout wachtwoord; probeer het later",
+                429,
+            );
+        }
+        const given = String(req.headers["x-admin-password"] ?? "");
+        if (!timingSafeEqual(digest(given), digest(password))) {
+            const count = (record?.count ?? 0) + 1;
+            failures.set(address, { count, until: Date.now() + LOCKOUT_MS });
+            throw new GameError("Fout wachtwoord", 401);
+        }
+        failures.delete(address);
+    };
+
+    /** Mag herladen: met wachtwoord, of vanaf de server zelf. */
+    const isLocal = (req: IncomingMessage) =>
+        !req.headers["x-forwarded-for"] &&
+        ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+            req.socket.remoteAddress ?? "",
+        );
+
+    const readText = async (dir: string, file: string) => {
+        try {
+            return await readFile(join(dir, file), "utf8");
+        } catch (e: any) {
+            if (e?.code === "ENOENT") return null;
+            throw e;
+        }
+    };
+
+    const fileName = (name: string): ContentFile => {
+        if (!(FILES as readonly string[]).includes(name)) {
+            throw new GameError("Onbekend bestand", 404);
+        }
+        return name as ContentFile;
+    };
+
+    /** Oude versie bewaren in backups/, de laatste BACKUPS_KEPT per bestand. */
+    const backup = async (file: ContentFile) => {
+        const dir = join(dataDir, "backups");
+        await mkdir(dir, { recursive: true });
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        try {
+            await copyFile(join(dataDir, file), join(dir, `${file}.${stamp}`));
+        } catch (e: any) {
+            if (e?.code !== "ENOENT") throw e;
+        }
+        const old = (await readdir(dir))
+            .filter((name) => name.startsWith(`${file}.`))
+            .sort()
+            .slice(0, -BACKUPS_KEPT);
+        await Promise.all(old.map((name) => rm(join(dir, name))));
+    };
+
+    const gameSummary = (game: Game) => ({
+        code: game.code,
+        status: game.status,
+        createdAt: game.createdAt,
+        updatedAt: game.updatedAt,
+        players: game.players.length,
+        teams: game.teams.length,
+        host: game.players.find((p) => p.id === game.hostId)?.name ?? null,
+        round: game.round?.number ?? null,
+        size: game.size ?? null,
+    });
+
+    /**
+     * Beheerroutes. Geeft het antwoord terug, of undefined als het pad
+     * geen beheerpad is.
+     */
+    const handle = async (
+        req: IncomingMessage,
+        path: string,
+        method: string,
+        body: () => Promise<any>,
+    ): Promise<{ status: number; body: unknown } | undefined> => {
+        if (path === "/api/content/reload" && method === "POST") {
+            if (!isLocal(req)) requireAdmin(req);
+            return {
+                status: 200,
+                body: summarizeContent(await reloadContent()),
+            };
+        }
+        if (!path.startsWith("/api/admin")) return undefined;
+        requireAdmin(req);
+
+        if (path === "/api/admin/status" && method === "GET") {
+            return {
+                status: 200,
+                body: {
+                    content: summarizeContent(getContent()),
+                    games: store.listGames().map(gameSummary),
+                },
+            };
+        }
+
+        const file = path.match(/^\/api\/admin\/(files|examples)\/([^/]+)$/);
+        if (file && method === "GET") {
+            const name = fileName(file[2]);
+            const dir = file[1] === "files" ? dataDir : EXAMPLES_DIR;
+            return {
+                status: 200,
+                body: { name, text: await readText(dir, name) },
+            };
+        }
+        if (file?.[1] === "files" && method === "PUT") {
+            const name = fileName(file[2]);
+            const { text, dryRun } = await body();
+            if (typeof text !== "string")
+                throw new GameError("Tekst ontbreekt");
+            const errors = checkFileText(name, text);
+            if (errors.length || dryRun) {
+                return {
+                    status: errors.length ? 422 : 200,
+                    body: { ok: !errors.length, errors },
+                };
+            }
+            await backup(name);
+            // Eerst naar een tijdelijk bestand, dan in één keer vervangen.
+            const target = join(dataDir, name);
+            await writeFile(
+                `${target}.tmp`,
+                text.endsWith("\n") ? text : `${text}\n`,
+            );
+            await rename(`${target}.tmp`, target);
+            const content = await reloadContent();
+            return {
+                status: 200,
+                body: {
+                    ok: true,
+                    errors: [],
+                    content: summarizeContent(content),
+                },
+            };
+        }
+
+        const game = path.match(/^\/api\/admin\/games\/([^/]+)$/);
+        if (game && method === "DELETE") {
+            const code = game[1].toUpperCase();
+            if (!store.deleteGame(code))
+                throw new GameError("Spel niet gevonden", 404);
+            onGameDeleted(code);
+            return { status: 200, body: { ok: true } };
+        }
+        if (path === "/api/admin/purge" && method === "POST") {
+            const { days } = await body();
+            const n = Number(days);
+            if (!Number.isFinite(n) || n < 0)
+                throw new GameError("Ongeldig aantal dagen");
+            const before = new Set(store.listGames().map((g) => g.code));
+            const removed = store.purgeIdle(Date.now(), n);
+            const after = new Set(store.listGames().map((g) => g.code));
+            for (const code of before)
+                if (!after.has(code)) onGameDeleted(code);
+            return { status: 200, body: { removed } };
+        }
+        throw new GameError("Niet gevonden", 404);
+    };
+
+    return { handle };
+};

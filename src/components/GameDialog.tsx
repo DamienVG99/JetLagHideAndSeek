@@ -15,6 +15,8 @@ import { RawInput } from "@/components/ui/input";
 import {
     type ContentSummary,
     createGame,
+    disableNotifications,
+    enableNotifications,
     fetchContentSummary,
     gameConnection,
     gameSession,
@@ -23,6 +25,7 @@ import {
     joinGame,
     leaveGame,
     me,
+    notificationsOn,
     resumeGame,
     sendAction,
     shareLink,
@@ -364,6 +367,7 @@ const Lobby = () => {
             </div>
 
             <div className="flex flex-wrap justify-between gap-2">
+                <NotificationButton />
                 <Button
                     variant="ghost"
                     onClick={() => {
@@ -398,6 +402,30 @@ const Lobby = () => {
                     ))}
             </div>
         </>
+    );
+};
+
+/** Meldingen op deze telefoon aan/uit (ook als de app op de achtergrond staat). */
+const NotificationButton = () => {
+    const on = useStore(notificationsOn);
+    const [busy, setBusy] = useState(false);
+    return (
+        <Button
+            variant="outline"
+            disabled={busy}
+            title="Get a notification for new questions, answers, curses and timers"
+            onClick={async () => {
+                setBusy(true);
+                try {
+                    if (on) await disableNotifications();
+                    else await enableNotifications();
+                } finally {
+                    setBusy(false);
+                }
+            }}
+        >
+            {on ? "🔔 Notifications on" : "🔕 Notifications off"}
+        </Button>
     );
 };
 
@@ -456,6 +484,12 @@ const ContentStatus = () => {
                     <li key={error}>{error}</li>
                 ))}
             </ul>
+            <a
+                className="underline"
+                href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/admin`}
+            >
+                Fix this on the admin page
+            </a>
         </div>
     );
 };

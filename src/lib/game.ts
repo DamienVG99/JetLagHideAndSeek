@@ -210,9 +210,10 @@ const request = async (
     path: string,
     body?: unknown,
     token?: string,
+    method?: string,
 ): Promise<any> => {
     const res = await fetch(API + path, {
-        method: body === undefined ? "GET" : "POST",
+        method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
             "Content-Type": "application/json",
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -238,6 +239,8 @@ const currentMap = (): GameMap => ({
 let lastQuestions = "";
 let lastMap = "";
 let applyingRemote = false;
+/** Vraagwijzigingen die offline niet verstuurd konden worden. */
+let unsentQuestions = false;
 
 const applyRemote = (game: GameState) => {
     applyingRemote = true;
@@ -257,7 +260,8 @@ const applyRemote = (game: GameState) => {
             }
         }
         const questionsJson = JSON.stringify(game.questions);
-        if (questionsJson !== lastQuestions) {
+        // Eigen wijzigingen die nog onderweg zijn niet overschrijven.
+        if (questionsJson !== lastQuestions && !unsentQuestions) {
             lastQuestions = questionsJson;
             if (questionsJson !== JSON.stringify(questions.get())) {
                 const parsed = questionsSchema.safeParse(game.questions);
@@ -279,21 +283,35 @@ const debounce = (fn: () => void, ms: number) => {
     };
 };
 
+/** Stuurt de vragen; offline blijven ze bewaard tot er weer verbinding is. */
+const sendQuestions = async () => {
+    lastQuestions = JSON.stringify(questions.get());
+    const result = await sendAction(
+        { type: "set-questions", questions: questions.get() },
+        {
+            offlineMessage:
+                "No connection: your question changes are sent when you are back online.",
+        },
+    );
+    unsentQuestions = result === "offline";
+    return result === true;
+};
+
 const pushQuestions = debounce(() => {
     if (!canEditQuestions(gameState.get())) return;
-    const json = JSON.stringify(questions.get());
-    if (json === lastQuestions) return;
-    lastQuestions = json;
-    sendAction({ type: "set-questions", questions: questions.get() });
+    if (JSON.stringify(questions.get()) === lastQuestions && !unsentQuestions) {
+        return;
+    }
+    sendQuestions();
 }, 400);
 
 /** Vragen direct naar de server sturen (bijv. vlak voor het stellen). */
 export const pushQuestionsNow = async () => {
     if (!canEditQuestions(gameState.get())) return true;
-    const json = JSON.stringify(questions.get());
-    if (json === lastQuestions) return true;
-    lastQuestions = json;
-    return sendAction({ type: "set-questions", questions: questions.get() });
+    if (JSON.stringify(questions.get()) === lastQuestions && !unsentQuestions) {
+        return true;
+    }
+    return sendQuestions();
 };
 
 // ---------- Live GPS ----------
@@ -534,7 +552,42 @@ const setState = (game: GameState) => {
     if (!game.map && isHost.get() && previous?.map !== game.map) pushMap();
 };
 
+/** Laatste bericht van de server; zonder levensteken is de verbinding dood. */
+let lastMessageAt = 0;
+const SILENCE_MS = 60_000;
+
+/** Meteen opnieuw verbinden (terug online, app weer zichtbaar). */
+const reconnectNow = () => {
+    if (!gameSession.get()) return;
+    if (socket && socket.readyState === WebSocket.OPEN) return;
+    clearTimeout(retryTimer);
+    retry = 0;
+    connect();
+};
+
+let watching = false;
+const watchConnection = () => {
+    if (watching || typeof window === "undefined") return;
+    watching = true;
+    window.addEventListener("online", reconnectNow);
+    // Geen netwerk: de verbinding is weg, ook als de socket dat nog niet weet.
+    window.addEventListener("offline", () => socket?.close());
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reconnectNow();
+    });
+    setInterval(() => {
+        // Telefoons houden na een netwerkwissel soms een dode verbinding "open".
+        if (
+            socket?.readyState === WebSocket.OPEN &&
+            Date.now() - lastMessageAt > SILENCE_MS
+        ) {
+            socket.close();
+        }
+    }, 10_000);
+};
+
 const connect = () => {
+    watchConnection();
     const session = gameSession.get();
     if (!session || typeof window === "undefined") return;
     socket?.close();
@@ -548,11 +601,18 @@ const connect = () => {
     socket = ws;
     ws.onopen = () => {
         retry = 0;
+        lastMessageAt = Date.now();
         gameConnection.set("connected");
+        // Wat offline is blijven liggen alsnog versturen.
+        if (unsentQuestions) sendQuestions();
     };
     ws.onmessage = (event) => {
+        lastMessageAt = Date.now();
         const message = JSON.parse(String(event.data));
         if (message.type === "state") setState(message.game);
+        if (message.type === "ping" && typeof message.serverNow === "number") {
+            clockOffset = message.serverNow - Date.now();
+        }
     };
     ws.onclose = (event) => {
         if (socket !== ws) return;
@@ -581,8 +641,134 @@ const connect = () => {
 
 // ---------- Acties ----------
 
+// ---------- Meldingen (Web Push) ----------
+
+/** Deze telefoon wil meldingen van het spel. */
+export const notificationsOn = persistentAtom<boolean>(
+    "gameNotifications",
+    false,
+    { encode: JSON.stringify, decode: JSON.parse },
+);
+
+export const pushSupported = () =>
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window;
+
+const isIos = () =>
+    typeof navigator !== "undefined" &&
+    /iPad|iPhone|iPod/.test(navigator.userAgent);
+
+const base64ToBytes = (value: string) => {
+    const padded = (value + "=".repeat((4 - (value.length % 4)) % 4))
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+};
+
+/** De service worker voor meldingen (public/push-sw.js), actief. */
+const serviceWorker = async () => {
+    const registration = await navigator.serviceWorker.register(
+        `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}push-sw.js`,
+    );
+    if (registration.active) return registration;
+    const worker = registration.installing ?? registration.waiting;
+    await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+            () => reject(new Error("service worker not ready")),
+            10_000,
+        );
+        worker?.addEventListener("statechange", () => {
+            if (worker.state === "activated") {
+                clearTimeout(timer);
+                resolve();
+            }
+        });
+    });
+    return registration;
+};
+
+/** Meldt deze telefoon aan voor meldingen van het huidige spel. */
+const subscribePush = async () => {
+    const session = gameSession.get();
+    if (!session) return;
+    const registration = await serviceWorker();
+    const { key } = await request("/push/key");
+    const subscription =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: base64ToBytes(key),
+        }));
+    await request(
+        `/games/${session.code}/push`,
+        { subscription: subscription.toJSON() },
+        session.token,
+    );
+};
+
+export const enableNotifications = async () => {
+    if (!pushSupported()) {
+        toast.info(
+            isIos()
+                ? "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there."
+                : "This browser cannot show notifications.",
+        );
+        return false;
+    }
+    if ((await Notification.requestPermission()) !== "granted") {
+        toast.info(
+            "Notifications are blocked. Allow them for this site in your browser settings.",
+        );
+        return false;
+    }
+    try {
+        await subscribePush();
+        notificationsOn.set(true);
+        toast.success("Notifications are on for this phone.");
+        return true;
+    } catch (error) {
+        console.warn(error);
+        toast.error("Could not turn on notifications.");
+        return false;
+    }
+};
+
+export const disableNotifications = async () => {
+    notificationsOn.set(false);
+    try {
+        const registration = await serviceWorker();
+        const subscription = await registration.pushManager.getSubscription();
+        const session = gameSession.get();
+        if (subscription && session) {
+            await request(
+                `/games/${session.code}/push`,
+                { endpoint: subscription.endpoint },
+                session.token,
+                "DELETE",
+            );
+        }
+        await subscription?.unsubscribe();
+    } catch (error) {
+        console.warn(error);
+    }
+};
+
+/** Bij een (ander) spel: aanmelding meenemen als meldingen aanstaan. */
+const resumeNotifications = () => {
+    if (
+        notificationsOn.get() &&
+        pushSupported() &&
+        Notification.permission === "granted"
+    ) {
+        subscribePush().catch((error) => console.warn(error));
+    }
+};
+
 const start = (session: Session, game: GameState) => {
     gameSession.set(session);
+    resumeNotifications();
     // Bij een nieuw spel geldt de stand van de server.
     lastQuestions = "";
     lastMap = "";
@@ -615,9 +801,14 @@ export const leaveGame = () => {
     gameConnection.set("offline");
 };
 
+/**
+ * Stuurt een actie. Geeft true bij succes, "offline" zonder verbinding
+ * (dan is er niets gebeurd) en false als de server het weigerde.
+ */
 export const sendAction = async (
     action: Record<string, unknown>,
-): Promise<boolean> => {
+    { offlineMessage }: { offlineMessage?: string } = {},
+): Promise<boolean | "offline"> => {
     const session = gameSession.get();
     if (!session) return false;
     try {
@@ -630,9 +821,18 @@ export const sendAction = async (
         if (game.version >= (gameState.get()?.version ?? 0)) setState(game);
         return true;
     } catch (error: any) {
-        toast.error(error?.message ?? "Actie mislukt", {
-            toastId: "game-action",
-        });
+        if (!(error instanceof ApiError)) {
+            toast.warn(
+                offlineMessage ??
+                    "No connection: this was not sent. Try again when you are back online.",
+                { toastId: "game-offline" },
+            );
+            // De live verbinding is dan ook verdacht: opnieuw opbouwen.
+            if (socket?.readyState === WebSocket.OPEN) socket.close();
+            else reconnectNow();
+            return "offline";
+        }
+        toast.error(error.message, { toastId: "game-action" });
         return false;
     }
 };
@@ -646,6 +846,7 @@ export const resumeGame = () => {
         .then(({ game }) => {
             setState(game);
             connect();
+            resumeNotifications();
         })
         .catch((error) => {
             if (

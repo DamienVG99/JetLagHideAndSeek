@@ -242,6 +242,22 @@ const readJson = async (dir: string, file: string) => {
     }
 };
 
+/** Controleert de tekst van één bestand (beheerpagina); lege lijst = goed. */
+export const checkFileText = (
+    file: typeof CARDS_FILE | typeof RULES_FILE,
+    text: string,
+): string[] => {
+    let data: unknown;
+    try {
+        data = JSON.parse(text);
+    } catch (e: any) {
+        return [`${file}: geen geldige JSON (${e?.message})`];
+    }
+    const schema = file === CARDS_FILE ? cardsFileSchema : rulesSchema;
+    const parsed = schema.safeParse(data);
+    return parsed.success ? [] : formatIssues(file, parsed.error);
+};
+
 /** Leest en controleert cards.json en rules.json uit `dir`. */
 export const loadContent = async (dir: string): Promise<Content> => {
     const errors: string[] = [];

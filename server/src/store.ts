@@ -31,6 +31,12 @@ export class Store {
                 player_id TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS sessions_game ON sessions (game_code);
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                endpoint TEXT PRIMARY KEY,
+                game_code TEXT NOT NULL,
+                player_id TEXT NOT NULL,
+                subscription TEXT NOT NULL
+            );
         `);
     }
 
@@ -84,16 +90,77 @@ export class Store {
             .run(code, playerId);
     }
 
-    purgeIdle(now = Date.now()) {
-        const cutoff = now - MAX_IDLE_DAYS * 24 * 60 * 60 * 1000;
+    savePushSubscription(
+        code: string,
+        playerId: string,
+        subscription: { endpoint: string },
+    ) {
+        this.db
+            .prepare(
+                `INSERT INTO push_subscriptions (endpoint, game_code, player_id, subscription)
+                 VALUES (?, ?, ?, ?)
+                 ON CONFLICT (endpoint) DO UPDATE SET game_code = excluded.game_code,
+                   player_id = excluded.player_id, subscription = excluded.subscription`,
+            )
+            .run(
+                subscription.endpoint,
+                code,
+                playerId,
+                JSON.stringify(subscription),
+            );
+    }
+
+    deletePushSubscription(endpoint: string) {
+        this.db
+            .prepare("DELETE FROM push_subscriptions WHERE endpoint = ?")
+            .run(endpoint);
+    }
+
+    pushSubscriptions(code: string, playerIds: string[]) {
+        if (!playerIds.length) return [];
+        const rows = this.db
+            .prepare(
+                `SELECT subscription FROM push_subscriptions
+                 WHERE game_code = ? AND player_id IN (${playerIds.map(() => "?").join(",")})`,
+            )
+            .all(code, ...playerIds) as { subscription: string }[];
+        return rows.map((row) => JSON.parse(row.subscription));
+    }
+
+    /** Spellen die nu lopen (voor de klokken). */
+    playingGames(): Game[] {
+        return this.listGames().filter((game) => game.status === "playing");
+    }
+
+    /** Alle spellen, nieuwste eerst (voor de beheerpagina). */
+    listGames(): Game[] {
+        const rows = this.db
+            .prepare("SELECT state FROM games ORDER BY updated_at DESC")
+            .all() as { state: string }[];
+        return rows.map((row) => JSON.parse(row.state) as Game);
+    }
+
+    deleteGame(code: string) {
+        this.db.prepare("DELETE FROM sessions WHERE game_code = ?").run(code);
+        this.db
+            .prepare("DELETE FROM push_subscriptions WHERE game_code = ?")
+            .run(code);
+        return (
+            Number(
+                this.db.prepare("DELETE FROM games WHERE code = ?").run(code)
+                    .changes,
+            ) > 0
+        );
+    }
+
+    /** Ruimt spellen op die zoveel dagen niet veranderd zijn. */
+    purgeIdle(now = Date.now(), days = MAX_IDLE_DAYS) {
+        const cutoff = now - days * 24 * 60 * 60 * 1000;
         const old = this.db
             .prepare("SELECT code FROM games WHERE updated_at < ?")
             .all(cutoff) as { code: string }[];
         for (const { code } of old) {
-            this.db
-                .prepare("DELETE FROM sessions WHERE game_code = ?")
-                .run(code);
-            this.db.prepare("DELETE FROM games WHERE code = ?").run(code);
+            this.deleteGame(code);
         }
         return old.length;
     }
