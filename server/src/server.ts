@@ -139,6 +139,7 @@ export const createServer = async ({
         return {
             ...game,
             size: game.size ?? null,
+            disabledExpansions: game.disabledExpansions ?? [],
             content: game.content ?? null,
             round: game.round
                 ? { handLimitBonus: 0, curses: [], ...(game.round as any) }

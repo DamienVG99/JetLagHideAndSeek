@@ -81,6 +81,7 @@ const rules = rulesSchema.parse({
 const content: Content = {
     ok: true,
     cards,
+    expansions: [],
     rules,
     errors: [],
     loadedAt: 0,

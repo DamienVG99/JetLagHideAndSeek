@@ -48,6 +48,8 @@ export type Game = {
     hiderTeamId: string | null;
     /** Spelgrootte (als rules.json groottes kent). */
     size: GameSize | null;
+    /** Uitbreidingen die uit staan (de rest doet mee). */
+    disabledExpansions: string[];
     /** Speelgebied zoals de kaart-app het opslaat (regio's of polygoon). */
     map: unknown;
     /** Vragen zoals de kaart-app ze opslaat. */
@@ -103,6 +105,11 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({ type: z.literal("start") }),
     z.object({ type: z.literal("set-size"), size: z.enum(GAME_SIZES) }),
+    z.object({
+        type: z.literal("set-expansion"),
+        expansion: z.string(),
+        enabled: z.boolean(),
+    }),
     z.object({ type: z.literal("end-hiding") }),
     z.object({ type: z.literal("back-to-lobby") }),
     z.object({ type: z.literal("set-map"), map: json }),
@@ -161,6 +168,7 @@ export const createGame = (hostName: string, now = Date.now()) => {
         teams: [],
         hiderTeamId: null,
         size: null,
+        disabledExpansions: [],
         map: null,
         questions: [],
         content: null,
@@ -341,12 +349,21 @@ export const applyAction = (
             if (sizes.length && (!game.size || !sizes.includes(game.size))) {
                 throw new GameError("Kies eerst de spelgrootte");
             }
+            // Alleen het basisspel en de uitbreidingen die aan staan.
+            const cards = content.cards.filter(
+                (card) =>
+                    !card.expansion ||
+                    !game.disabledExpansions.includes(card.expansion),
+            );
+            if (!cards.length) {
+                throw new GameError("Er zitten geen kaarten in het deck");
+            }
             const snapshot = {
                 rules: rulesForSize(
                     content.rules,
                     sizes.length ? game.size : null,
                 ),
-                cards: content.cards,
+                cards,
             };
             return touch({
                 ...game,
@@ -366,6 +383,20 @@ export const applyAction = (
                 round: null,
                 questions: [],
             });
+
+        case "set-expansion": {
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            const others = game.disabledExpansions.filter(
+                (id) => id !== action.expansion,
+            );
+            return touch({
+                ...game,
+                disabledExpansions: action.enabled
+                    ? others
+                    : [...others, action.expansion],
+            });
+        }
 
         case "set-size":
             requireHost(game, me.id);
