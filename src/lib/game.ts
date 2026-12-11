@@ -130,6 +130,8 @@ export type GameState = {
     teams: GameTeam[];
     hiderTeamId: string | null;
     size: GameSize | null;
+    /** Uitbreidingen die uit staan in dit spel. */
+    disabledExpansions?: string[];
     map: GameMap | null;
     questions: unknown[];
     serverNow: number;
@@ -866,6 +868,8 @@ export type ContentSummary = {
     deckSize?: number;
     byType?: Record<string, number>;
     sizes?: { size: GameSize; hidingMinutes: number }[];
+    baseDeckSize?: number;
+    expansions?: { id: string; name: string; cards: number }[];
 };
 
 /** Of de kaarten en regels op de server in orde zijn (zonder kaartteksten). */

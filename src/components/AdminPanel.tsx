@@ -48,7 +48,10 @@ type CardForm = {
     count: number;
     effect: { kind: EffectKind; [key: string]: unknown };
     cost?: { discard: number };
+    /** Uitbreiding; leeg = basisspel. */
+    expansion?: string;
 };
+type ExpansionForm = { id: string; name: string };
 
 const typeOf = (kind: EffectKind) =>
     kind === "time-bonus"
@@ -90,15 +93,17 @@ const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
 };
 
 /** Zet de formulieren om naar cards.json. */
-const cardsToJson = (cards: CardForm[]) =>
+const cardsToJson = (cards: CardForm[], expansions: ExpansionForm[] = []) =>
     JSON.stringify(
         {
+            ...(expansions.length ? { expansions } : {}),
             cards: cards.map((card) => ({
                 id: card.id,
                 type: typeOf(card.effect.kind),
                 title: card.title,
                 text: card.text,
                 count: card.count,
+                ...(card.expansion ? { expansion: card.expansion } : {}),
                 effect: card.effect,
                 ...(card.cost?.discard ? { cost: card.cost } : {}),
             })),
@@ -163,10 +168,12 @@ const CheckField = ({
 const CardEditor = ({
     card,
     cards,
+    expansions,
     onChange,
 }: {
     card: CardForm;
     cards: CardForm[];
+    expansions: ExpansionForm[];
     onChange: (card: CardForm) => void;
 }) => {
     const set = (changes: Partial<CardForm>) =>
@@ -294,6 +301,25 @@ const CardEditor = ({
                         set({ cost: discard ? { discard } : undefined })
                     }
                 />
+            )}
+            {expansions.length > 0 && (
+                <label className="flex flex-col gap-1 text-sm">
+                    Belongs to
+                    <select
+                        className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                        value={card.expansion ?? ""}
+                        onChange={(e) =>
+                            set({ expansion: e.target.value || undefined })
+                        }
+                    >
+                        <option value="">Base game</option>
+                        {expansions.map((expansion) => (
+                            <option key={expansion.id} value={expansion.id}>
+                                {expansion.name}
+                            </option>
+                        ))}
+                    </select>
+                </label>
             )}
             <label className="flex flex-col gap-1 text-sm">
                 Id (used inside the app)
@@ -606,9 +632,104 @@ const FileActions = ({
     </div>
 );
 
+/** Uitbreidingen: eigen sets kaarten die de spelleider per spel aan/uit zet. */
+const ExpansionsEditor = ({
+    expansions,
+    setExpansions,
+    cards,
+    setCards,
+}: {
+    expansions: ExpansionForm[];
+    setExpansions: (expansions: ExpansionForm[]) => void;
+    cards: CardForm[];
+    setCards: (cards: CardForm[]) => void;
+}) => {
+    const [name, setName] = useState("");
+    return (
+        <div className="flex flex-col gap-2 rounded-md border p-2">
+            <div className="text-sm font-semibold">Expansions</div>
+            <p className="text-xs text-muted-foreground">
+                Cards without an expansion are the base game. The game leader
+                turns expansions on or off per game in the lobby.
+            </p>
+            {expansions.map((expansion, i) => {
+                const count = cards
+                    .filter((c) => c.expansion === expansion.id)
+                    .reduce((n, c) => n + (c.count || 0), 0);
+                return (
+                    <div key={expansion.id} className="flex items-center gap-2">
+                        <RawInput
+                            value={expansion.name}
+                            onChange={(e) =>
+                                setExpansions(
+                                    expansions.map((x, j) =>
+                                        j === i
+                                            ? { ...x, name: e.target.value }
+                                            : x,
+                                    ),
+                                )
+                            }
+                        />
+                        <span className="whitespace-nowrap text-xs text-muted-foreground">
+                            {count} cards
+                        </span>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                if (
+                                    confirm(
+                                        `Remove "${expansion.name}"? Its cards move to the base game.`,
+                                    )
+                                ) {
+                                    setExpansions(
+                                        expansions.filter((_, j) => j !== i),
+                                    );
+                                    setCards(
+                                        cards.map((c) =>
+                                            c.expansion === expansion.id
+                                                ? { ...c, expansion: undefined }
+                                                : c,
+                                        ),
+                                    );
+                                }
+                            }}
+                        >
+                            ✕
+                        </Button>
+                    </div>
+                );
+            })}
+            <form
+                className="flex gap-2"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!name.trim()) return;
+                    let id = slug(name);
+                    for (let n = 2; expansions.some((x) => x.id === id); n++) {
+                        id = `${slug(name)}-${n}`;
+                    }
+                    setExpansions([...expansions, { id, name: name.trim() }]);
+                    setName("");
+                }}
+            >
+                <RawInput
+                    placeholder="New expansion name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                />
+                <Button type="submit" variant="outline">
+                    Add
+                </Button>
+            </form>
+        </div>
+    );
+};
+
 const CardsTab = ({ password }: { password: string }) => {
     const file = useFile(password, "cards.json");
     const [cards, setCards] = useState<CardForm[]>([]);
+    const [expansions, setExpansions] = useState<ExpansionForm[]>([]);
     const [open, setOpen] = useState<number | null>(null);
     const [raw, setRaw] = useState(false);
     const [rawText, setRawText] = useState("");
@@ -624,8 +745,10 @@ const CardsTab = ({ password }: { password: string }) => {
                     count: c.count ?? 1,
                     effect: c.effect ?? defaultEffect("veto"),
                     cost: c.cost,
+                    expansion: c.expansion,
                 })),
             );
+            setExpansions(parsed.expansions ?? []);
             setRawText(text ?? "");
         } catch {
             // Kapotte JSON: in JSON-weergave laten repareren.
@@ -638,7 +761,7 @@ const CardsTab = ({ password }: { password: string }) => {
         file.load().then(fromText);
     }, []);
 
-    const json = () => (raw ? rawText : cardsToJson(cards));
+    const json = () => (raw ? rawText : cardsToJson(cards, expansions));
     const deckSize = cards.reduce((n, c) => n + (c.count || 0), 0);
 
     return (
@@ -656,6 +779,12 @@ const CardsTab = ({ password }: { password: string }) => {
                 />
             ) : (
                 <>
+                    <ExpansionsEditor
+                        expansions={expansions}
+                        setExpansions={setExpansions}
+                        cards={cards}
+                        setCards={setCards}
+                    />
                     {cards.map((card, i) => (
                         <div key={i} className="rounded-md border p-2">
                             <button
@@ -669,6 +798,8 @@ const CardsTab = ({ password }: { password: string }) => {
                                     <span className="text-xs text-muted-foreground">
                                         ×{card.count} ·{" "}
                                         {EFFECTS[card.effect.kind]}
+                                        {card.expansion &&
+                                            ` · ${expansions.find((x) => x.id === card.expansion)?.name ?? card.expansion}`}
                                         {effectSummary(card) &&
                                             ` · ${effectSummary(card)}`}
                                     </span>
@@ -680,6 +811,7 @@ const CardsTab = ({ password }: { password: string }) => {
                                     <CardEditor
                                         card={card}
                                         cards={cards}
+                                        expansions={expansions}
                                         onChange={(changed) =>
                                             setCards(
                                                 cards.map((c, j) =>
@@ -762,7 +894,7 @@ const CardsTab = ({ password }: { password: string }) => {
                 file={file}
                 raw={raw}
                 setRaw={(next) => {
-                    if (next) setRawText(cardsToJson(cards));
+                    if (next) setRawText(cardsToJson(cards, expansions));
                     else fromText(rawText);
                     setRaw(next);
                 }}

@@ -441,6 +441,14 @@ const ContentStatus = () => {
     if (!summary) return null;
     if (summary.ok) {
         const sizes = summary.sizes ?? [];
+        const expansions = summary.expansions ?? [];
+        const disabled = game.disabledExpansions ?? [];
+        const deckSize = expansions.length
+            ? (summary.baseDeckSize ?? 0) +
+              expansions
+                  .filter((e) => !disabled.includes(e.id))
+                  .reduce((n, e) => n + e.cards, 0)
+            : summary.deckSize;
         return (
             <div className="flex w-full flex-col gap-2">
                 {sizes.length > 0 && (
@@ -468,8 +476,39 @@ const ContentStatus = () => {
                         </div>
                     </div>
                 )}
+                {expansions.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                        <span className="text-sm">Expansions</span>
+                        <div className="flex flex-wrap gap-1">
+                            {expansions.map((expansion) => {
+                                const on = !disabled.includes(expansion.id);
+                                return (
+                                    <Button
+                                        key={expansion.id}
+                                        size="sm"
+                                        variant={on ? "default" : "outline"}
+                                        title={`${expansion.cards} cards`}
+                                        onClick={() =>
+                                            sendAction({
+                                                type: "set-expansion",
+                                                expansion: expansion.id,
+                                                enabled: !on,
+                                            })
+                                        }
+                                    >
+                                        {on ? "✓ " : ""}
+                                        {expansion.name}
+                                    </Button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
                 <p className="text-xs text-muted-foreground">
-                    Deck: {summary.deckSize} cards.
+                    Deck: {deckSize} cards
+                    {expansions.length > 0 &&
+                        ` (base game ${summary.baseDeckSize ?? 0})`}
+                    .
                 </p>
             </div>
         );

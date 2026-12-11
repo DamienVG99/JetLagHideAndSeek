@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { loadContent, summarizeContent } from "../src/content.ts";
+import {
+    cardsFileSchema,
+    formatIssues,
+    loadContent,
+    summarizeContent,
+} from "../src/content.ts";
 
 const examples = new URL("../examples/", import.meta.url).pathname;
 
@@ -12,7 +17,7 @@ test("de voorbeeldbestanden zijn geldig", async () => {
     const content = await loadContent(examples);
     assert.equal(content.ok, true, content.errors.join("\n"));
     const summary = summarizeContent(content);
-    assert.equal(summary.deckSize, 6);
+    assert.equal(summary.deckSize, 7);
     // De samenvatting bevat geen kaartteksten
     assert.ok(!JSON.stringify(summary).includes("Verzonnen"));
 });
@@ -62,4 +67,23 @@ test("ontbrekende bestanden en kapotte JSON", async () => {
     assert.equal(content.ok, false);
     assert.match(content.errors.join("\n"), /cards\.json: bestand ontbreekt/);
     assert.match(content.errors.join("\n"), /rules\.json: geen geldige JSON/);
+});
+
+test("kaart met onbekende uitbreiding wordt geweigerd", () => {
+    const result = cardsFileSchema.safeParse({
+        cards: [
+            {
+                id: "a",
+                type: "powerup",
+                title: "A",
+                expansion: "bestaat-niet",
+                effect: { kind: "veto" },
+            },
+        ],
+    });
+    assert.equal(result.success, false);
+    assert.match(
+        formatIssues("cards.json", result.error!).join("\n"),
+        /cards\[0\]\.expansion: uitbreiding "bestaat-niet"/,
+    );
 });

@@ -70,7 +70,7 @@ test("ronde 1 start met verstoptijd en een geschud deck", () => {
     const round = game.round!;
     assert.equal(round.hiderTeamId, blauw.id);
     assert.equal(round.hidingEndsAt, T0 + 30 * MIN);
-    assert.equal(round.deck.length, 6);
+    assert.equal(round.deck.length, 7);
     assert.deepEqual(round.hand, []);
 });
 
@@ -157,7 +157,7 @@ test("antwoord: komt op de kaart, te laat wordt gemarkeerd, kaarten getrokken", 
     assert.equal(round.asked[0].late, true);
     assert.equal(round.offer?.cards.length, 2);
     assert.equal(round.offer?.keep, 1);
-    assert.equal(round.deck.length, 4);
+    assert.equal(round.deck.length, 5);
 });
 
 test("kaarten kiezen: precies 'keep', rest weg; handlimiet", () => {
@@ -298,7 +298,7 @@ test("gevonden: zoekers melden, verstoppers bevestigen; dan rollen wisselen", ()
     const round = g.game.round!;
     assert.equal(round.number, 2);
     assert.equal(round.hiderTeamId, s.rood.id);
-    assert.equal(round.deck.length, 6);
+    assert.equal(round.deck.length, 7);
     assert.deepEqual(round.hand, []);
     assert.deepEqual(g.game.questions, []);
     assert.equal(viewFor(g.game, s.anna.id).role, "hider");
@@ -339,4 +339,35 @@ test("verstoptijd overslaan: verstoppers of spelleider, alleen tijdens verstoppe
     // Zoeken mag nu meteen
     g.act(s.anna.id, { type: "set-questions", questions: [radius(1)] }, 6);
     g.act(s.anna.id, { type: "ask-question", key: 1 }, 6);
+});
+
+test("uitbreidingen: per spel aan of uit; uit = kaarten niet in het deck", () => {
+    let { game, player: host } = createGame("Host");
+    const b = addPlayer(game, "Bram");
+    game = b.game;
+    const act = (who: string, action: object) =>
+        (game = applyAction(game, who, action, { content, now: T0 }));
+    act(host.id, { type: "create-team", name: "Rood" });
+    act(b.player.id, { type: "create-team", name: "Blauw" });
+    act(host.id, { type: "set-hider-team", teamId: game.teams[1].id });
+    act(host.id, { type: "set-map", map: {} });
+    act(host.id, { type: "set-size", size: "large" });
+    fails(
+        () =>
+            act(b.player.id, {
+                type: "set-expansion",
+                expansion: "voorbeeld-uitbreiding",
+                enabled: false,
+            }),
+        /spelleider/,
+    );
+    act(host.id, {
+        type: "set-expansion",
+        expansion: "voorbeeld-uitbreiding",
+        enabled: false,
+    });
+    act(host.id, { type: "start" });
+    // Zonder de uitbreiding: alleen de 6 basiskaarten
+    assert.equal(game.round!.deck.length, 6);
+    assert.ok(game.content!.cards.every((c) => !c.expansion));
 });

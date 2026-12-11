@@ -87,6 +87,8 @@ export const cardSchema = z
         /** Hoe vaak deze kaart in het deck zit. */
         count: z.number().int().min(1).default(1),
         effect: effectSchema,
+        /** Bij welke uitbreiding de kaart hoort; leeg = basisspel. */
+        expansion: z.string().optional(),
         /** Wat het kost om de kaart te spelen. */
         cost: z
             .object({ discard: count.default(0) })
@@ -112,10 +114,46 @@ export const cardSchema = z
     });
 export type Card = z.infer<typeof cardSchema>;
 
+const slugId = z
+    .string()
+    .regex(
+        /^[a-z0-9][a-z0-9-]*$/,
+        "alleen kleine letters, cijfers en streepjes",
+    );
+
+/** Uitbreiding van het spel: een eigen set kaarten die per spel aan/uit kan. */
+export const expansionSchema = z
+    .object({ id: slugId, name: z.string().trim().min(1) })
+    .strict();
+export type Expansion = z.infer<typeof expansionSchema>;
+
 export const cardsFileSchema = z
-    .object({ cards: z.array(cardSchema).min(1) })
+    .object({
+        expansions: z.array(expansionSchema).default([]),
+        cards: z.array(cardSchema).min(1),
+    })
     .strict()
-    .superRefine(({ cards }, ctx) => {
+    .superRefine(({ cards, expansions }, ctx) => {
+        const expansionIds = new Set<string>();
+        expansions.forEach((expansion, i) => {
+            if (expansionIds.has(expansion.id)) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["expansions", i, "id"],
+                    message: `id "${expansion.id}" komt al voor`,
+                });
+            }
+            expansionIds.add(expansion.id);
+        });
+        cards.forEach((card, i) => {
+            if (card.expansion && !expansionIds.has(card.expansion)) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["cards", i, "expansion"],
+                    message: `uitbreiding "${card.expansion}" staat niet in "expansions"`,
+                });
+            }
+        });
         const seen = new Map<string, number>();
         cards.forEach((card, i) => {
             const first = seen.get(card.id);
@@ -205,6 +243,7 @@ export type Content =
     | {
           ok: true;
           cards: Card[];
+          expansions: Expansion[];
           rules: Rules;
           errors: [];
           loadedAt: number;
@@ -267,12 +306,15 @@ export const loadContent = async (dir: string): Promise<Content> => {
     const rulesJson = await readJson(dir, RULES_FILE);
 
     let cards: Card[] | undefined;
+    let expansions: Expansion[] = [];
     if ("error" in cardsJson) {
         errors.push(cardsJson.error!);
     } else {
         const parsed = cardsFileSchema.safeParse(cardsJson.data);
-        if (parsed.success) cards = parsed.data.cards;
-        else errors.push(...formatIssues(CARDS_FILE, parsed.error));
+        if (parsed.success) {
+            cards = parsed.data.cards;
+            expansions = parsed.data.expansions;
+        } else errors.push(...formatIssues(CARDS_FILE, parsed.error));
     }
 
     let rules: Rules | undefined;
@@ -287,7 +329,7 @@ export const loadContent = async (dir: string): Promise<Content> => {
     if (errors.length || !cards || !rules) {
         return { ok: false, errors, loadedAt };
     }
-    return { ok: true, cards, rules, errors: [], loadedAt };
+    return { ok: true, cards, expansions, rules, errors: [], loadedAt };
 };
 
 /** Samenvatting zonder kaartteksten, voor de app en de beheerpagina. */
@@ -308,6 +350,15 @@ export const summarizeContent = (content: Content) => {
         errors: [],
         loadedAt: content.loadedAt,
         deckSize: content.cards.reduce((n, c) => n + c.count, 0),
+        baseDeckSize: content.cards
+            .filter((c) => !c.expansion)
+            .reduce((n, c) => n + c.count, 0),
+        expansions: content.expansions.map((expansion) => ({
+            ...expansion,
+            cards: content.cards
+                .filter((c) => c.expansion === expansion.id)
+                .reduce((n, c) => n + c.count, 0),
+        })),
         uniqueCards: content.cards.length,
         byType,
         categories: Object.keys(content.rules.categories),

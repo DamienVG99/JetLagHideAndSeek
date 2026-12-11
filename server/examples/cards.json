@@ -1,4 +1,10 @@
 {
+    "expansions": [
+        {
+            "id": "voorbeeld-uitbreiding",
+            "name": "Voorbeeld: uitbreiding"
+        }
+    ],
     "cards": [
         {
             "id": "voorbeeld-tijdbonus",
@@ -6,21 +12,30 @@
             "title": "Voorbeeld: tijdbonus",
             "text": "Verzonnen voorbeeldkaart. Vervang door je eigen kaarten.",
             "count": 2,
-            "effect": { "kind": "time-bonus", "minutes": 5 }
+            "effect": {
+                "kind": "time-bonus",
+                "minutes": 5
+            }
         },
         {
             "id": "voorbeeld-weigeren",
             "type": "powerup",
             "title": "Voorbeeld: vraag weigeren",
             "text": "Verzonnen voorbeeldkaart.",
-            "effect": { "kind": "veto" }
+            "effect": {
+                "kind": "veto"
+            }
         },
         {
             "id": "voorbeeld-ruilen",
             "type": "powerup",
             "title": "Voorbeeld: kaarten ruilen",
             "text": "Verzonnen voorbeeldkaart.",
-            "effect": { "kind": "discard-draw", "discard": 2, "draw": 2 }
+            "effect": {
+                "kind": "discard-draw",
+                "discard": 2,
+                "draw": 2
+            }
         },
         {
             "id": "voorbeeld-curse-pauze",
@@ -32,7 +47,9 @@
                 "durationMinutes": 10,
                 "blocksQuestions": true
             },
-            "cost": { "discard": 1 }
+            "cost": {
+                "discard": 1
+            }
         },
         {
             "id": "voorbeeld-curse-opdracht",
@@ -43,6 +60,18 @@
                 "kind": "curse",
                 "blocksQuestions": true,
                 "requiresCompletion": true
+            }
+        },
+        {
+            "id": "voorbeeld-uitbreiding-bonus",
+            "type": "time-bonus",
+            "title": "Voorbeeld: uitbreidingskaart",
+            "text": "Verzonnen voorbeeldkaart uit een uitbreiding.",
+            "count": 1,
+            "expansion": "voorbeeld-uitbreiding",
+            "effect": {
+                "kind": "time-bonus",
+                "minutes": 2
             }
         }
     ]

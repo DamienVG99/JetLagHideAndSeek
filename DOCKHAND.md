@@ -115,6 +115,15 @@ Na 10 foute wachtwoorden blokkeert de server dat adres een kwartier.
 | `expand-hand`  | `extra`                                                    | De handlimiet gaat voor de rest van de ronde omhoog.                                                                                                               |
 | `curse`        | `durationMinutes`, `blocksQuestions`, `requiresCompletion` | Loopt de opgegeven tijd, of tot de zoekers de opdracht deden en de verstoppers dat bevestigen. Met `blocksQuestions` kunnen de zoekers zolang geen vragen stellen. |
 
+**Uitbreidingen.** Heb je uitbreidingen van het spel, maak ze dan op de beheerpagina aan (tabblad Cards, "Expansions") en kies per kaart bij "Belongs to" waar hij bij hoort. In `cards.json` ziet dat er zo uit:
+
+```json
+"expansions": [{ "id": "uitbreiding-1", "name": "Uitbreiding 1" }],
+"cards": [{ "id": "...", "expansion": "uitbreiding-1", ... }]
+```
+
+Kaarten zonder `expansion` horen bij het basisspel. In de lobby zet de spelleider per spel elke uitbreiding aan of uit (standaard staan ze aan); het deck bevat dan het basisspel plus de uitbreidingen die aan staan.
+
 **Spelgroottes.** Met `sizes` in `rules.json` geef je per grootte (`small`, `medium`, `large`) aan wat anders is dan de algemene regels, bijvoorbeeld de verstoptijd:
 
 ```json
