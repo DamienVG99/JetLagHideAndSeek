@@ -61,6 +61,7 @@ export type LogEntry = {
     by: string | null;
     kind:
         | "round-start"
+        | "hiding-ended"
         | "ask"
         | "answer"
         | "draw"
@@ -119,6 +120,7 @@ export type RoundResult = {
     asked: AskedQuestion[];
     log: LogEntry[];
 };
+export type GameSize = "small" | "medium" | "large";
 export type GameState = {
     code: string;
     version: number;
@@ -127,6 +129,7 @@ export type GameState = {
     players: GamePlayer[];
     teams: GameTeam[];
     hiderTeamId: string | null;
+    size: GameSize | null;
     map: GameMap | null;
     questions: unknown[];
     serverNow: number;
@@ -661,6 +664,7 @@ export type ContentSummary = {
     errors: string[];
     deckSize?: number;
     byType?: Record<string, number>;
+    sizes?: { size: GameSize; hidingMinutes: number }[];
 };
 
 /** Of de kaarten en regels op de server in orde zijn (zonder kaartteksten). */

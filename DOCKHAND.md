@@ -102,6 +102,18 @@ Kaarten en regels staan nooit in de repo of in het image, alleen in het volume v
 | `expand-hand`  | `extra`                                                    | De handlimiet gaat voor de rest van de ronde omhoog.                                                                                                               |
 | `curse`        | `durationMinutes`, `blocksQuestions`, `requiresCompletion` | Loopt de opgegeven tijd, of tot de zoekers de opdracht deden en de verstoppers dat bevestigen. Met `blocksQuestions` kunnen de zoekers zolang geen vragen stellen. |
 
+**Spelgroottes.** Met `sizes` in `rules.json` geef je per grootte (`small`, `medium`, `large`) aan wat anders is dan de algemene regels, bijvoorbeeld de verstoptijd:
+
+```json
+"sizes": {
+    "small": { "hidingMinutes": 10 },
+    "medium": { "hidingMinutes": 20, "handLimit": 6 },
+    "large": { "hidingMinutes": 30 }
+}
+```
+
+Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
+
 Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. In `rules.json` zorgt `"uniqueQuestions": true` ervoor dat dezelfde soort vraag met dezelfde waarde maar één keer per ronde gesteld kan worden.
 
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.

@@ -4,7 +4,14 @@ import { randomBytes, randomInt } from "node:crypto";
 
 import { z } from "zod";
 
-import type { Content, Rules } from "./content.ts";
+import {
+    type Content,
+    GAME_SIZES,
+    type GameSize,
+    type Rules,
+    rulesForSize,
+    sizesOf,
+} from "./content.ts";
 import { GameError } from "./errors.ts";
 import {
     bonusMinutes,
@@ -39,6 +46,8 @@ export type Game = {
     players: Player[];
     teams: Team[];
     hiderTeamId: string | null;
+    /** Spelgrootte (als rules.json groottes kent). */
+    size: GameSize | null;
     /** Speelgebied zoals de kaart-app het opslaat (regio's of polygoon). */
     map: unknown;
     /** Vragen zoals de kaart-app ze opslaat. */
@@ -93,6 +102,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         teamId: z.string().nullable(),
     }),
     z.object({ type: z.literal("start") }),
+    z.object({ type: z.literal("set-size"), size: z.enum(GAME_SIZES) }),
+    z.object({ type: z.literal("end-hiding") }),
     z.object({ type: z.literal("back-to-lobby") }),
     z.object({ type: z.literal("set-map"), map: json }),
     z.object({
@@ -149,6 +160,7 @@ export const createGame = (hostName: string, now = Date.now()) => {
         players: [host],
         teams: [],
         hiderTeamId: null,
+        size: null,
         map: null,
         questions: [],
         content: null,
@@ -325,7 +337,17 @@ export const applyAction = (
                     "De kaarten of regels op de server ontbreken of bevatten fouten",
                 );
             }
-            const snapshot = { rules: content.rules, cards: content.cards };
+            const sizes = sizesOf(content.rules);
+            if (sizes.length && (!game.size || !sizes.includes(game.size))) {
+                throw new GameError("Kies eerst de spelgrootte");
+            }
+            const snapshot = {
+                rules: rulesForSize(
+                    content.rules,
+                    sizes.length ? game.size : null,
+                ),
+                cards: content.cards,
+            };
             return touch({
                 ...game,
                 status: "playing",
@@ -344,6 +366,32 @@ export const applyAction = (
                 round: null,
                 questions: [],
             });
+
+        case "set-size":
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            return touch({ ...game, size: action.size });
+
+        case "end-hiding": {
+            // Klaar met verstoppen: het zoeken begint meteen.
+            const round = requireRound(game);
+            if (!isHider(game, me) && game.hostId !== me.id) {
+                throw new GameError(
+                    "Alleen het verstopteam of de spelleider kan dit",
+                    403,
+                );
+            }
+            if (now >= round.hidingEndsAt) {
+                throw new GameError("De verstoptijd is al voorbij");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    { ...round, hidingEndsAt: now },
+                    { at: now, by: me.id, kind: "hiding-ended" },
+                ),
+            });
+        }
 
         case "set-map":
             requireHost(game, me.id);

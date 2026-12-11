@@ -76,6 +76,7 @@ test("starten vereist teams, verstoppers en een speelgebied", () => {
         map: { location: 1 },
     });
     fails(() => applyAction(game, host.id, { type: "start" }), /regels/);
+    game = applyAction(game, host.id, { type: "set-size", size: "large" });
     game = applyAction(game, host.id, { type: "start" }, { content });
     assert.equal(game.status, "playing");
     assert.equal(game.round?.number, 1);
@@ -96,6 +97,7 @@ test("vragen pas als het spel loopt; teams wisselen dan niet meer", () => {
         teamId: blauw.id,
     });
     game = applyAction(game, host.id, { type: "set-map", map: {} });
+    game = applyAction(game, host.id, { type: "set-size", size: "large" });
     game = applyAction(game, host.id, { type: "start" }, { content });
     game = applyAction(game, anna.id, {
         type: "set-questions",

@@ -101,6 +101,7 @@ export const createServer = async ({ dataDir }: ServerOptions) => {
         // Spellen van voor fase 2 missen deze velden.
         return {
             ...game,
+            size: game.size ?? null,
             content: game.content ?? null,
             round: game.round
                 ? { handLimitBonus: 0, curses: [], ...(game.round as any) }

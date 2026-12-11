@@ -47,6 +47,7 @@ export type LogEntry = {
     by: string | null;
     kind:
         | "round-start"
+        | "hiding-ended"
         | "ask"
         | "answer"
         | "draw"

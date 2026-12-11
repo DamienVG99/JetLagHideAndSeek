@@ -79,7 +79,8 @@ export const GameHud = () => {
         <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
             <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">
-                    Round {round.number} ·{" "}
+                    Round {round.number}
+                    {game.size ? ` (${game.size})` : ""} ·{" "}
                     {hider
                         ? "You hide"
                         : `${teamName(game, round.hiderTeamId)} hides`}
@@ -148,6 +149,22 @@ export const GameHud = () => {
                 {hider && round.offer && (
                     <Button size="sm" onClick={() => setDialog("offer")}>
                         Choose cards
+                    </Button>
+                )}
+                {hiding && (hider || host) && (
+                    <Button
+                        size="sm"
+                        onClick={() => {
+                            if (
+                                confirm(
+                                    "End the hiding time now? The seekers can start right away.",
+                                )
+                            ) {
+                                sendAction({ type: "end-hiding" });
+                            }
+                        }}
+                    >
+                        Start seeking now
                     </Button>
                 )}
                 {hider && (
@@ -825,6 +842,7 @@ const CurseList = ({
 
 const LOG_TEXT: Record<string, string> = {
     "round-start": "Round started",
+    "hiding-ended": "ended the hiding time: seeking starts",
     ask: "asked a question",
     answer: "answered",
     draw: "drew",
