@@ -9,6 +9,32 @@ import type { Game } from "./game.ts";
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
 const MAX_IDLE_DAYS = 14;
 
+/**
+ * Vult velden aan die oudere spellen (van voor latere versies) nog niet
+ * hebben, zodat de rest van de server altijd een volledig spel krijgt.
+ */
+export const normalizeGame = (raw: any): Game => ({
+    ...raw,
+    size: raw.size ?? null,
+    disabledExpansions: raw.disabledExpansions ?? [],
+    content: raw.content ?? null,
+    round: raw.round
+        ? {
+              ...raw.round,
+              handLimitBonus: raw.round.handLimitBonus ?? 0,
+              curses: raw.round.curses ?? [],
+          }
+        : null,
+    results: (raw.results ?? []).map((r: any) => ({
+        ...r,
+        bonusMinutes: r.bonusMinutes ?? 0,
+        finalHand: r.finalHand ?? [],
+        scoreMs: r.scoreMs ?? r.seekingMs,
+        asked: r.asked ?? [],
+        log: r.log ?? [],
+    })),
+});
+
 const hash = (token: string) =>
     createHash("sha256").update(token).digest("base64url");
 
@@ -44,7 +70,7 @@ export class Store {
         const row = this.db
             .prepare("SELECT state FROM games WHERE code = ?")
             .get(code) as { state: string } | undefined;
-        return row ? (JSON.parse(row.state) as Game) : null;
+        return row ? normalizeGame(JSON.parse(row.state)) : null;
     }
 
     hasGame(code: string) {
@@ -137,7 +163,7 @@ export class Store {
         const rows = this.db
             .prepare("SELECT state FROM games ORDER BY updated_at DESC")
             .all() as { state: string }[];
-        return rows.map((row) => JSON.parse(row.state) as Game);
+        return rows.map((row) => normalizeGame(JSON.parse(row.state)));
     }
 
     deleteGame(code: string) {

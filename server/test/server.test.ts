@@ -121,3 +121,20 @@ test("zonder geldig token geen toegang; verwijderde speler eruit", async () => {
     );
     assert.equal((await api("/api/games/NOPE99", { token: "x" })).status, 404);
 });
+
+test("oude spellen zonder nieuwere velden laten de server niet vallen", async () => {
+    const { normalizeGame } = await import("../src/store.ts");
+    // Spel uit een oudere versie: ronde zonder curses, resultaat zonder score
+    const old = normalizeGame({
+        code: "OLD123",
+        status: "playing",
+        players: [],
+        teams: [],
+        round: { number: 1, log: [], asked: [], hand: [] },
+        results: [{ seekingMs: 5 }],
+    });
+    assert.deepEqual(old.round!.curses, []);
+    assert.equal(old.round!.handLimitBonus, 0);
+    assert.equal(old.results[0].scoreMs, 5);
+    assert.deepEqual(old.disabledExpansions, []);
+});

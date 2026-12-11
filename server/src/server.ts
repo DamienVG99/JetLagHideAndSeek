@@ -135,24 +135,7 @@ export const createServer = async ({
     const loadGame = (rawCode: string) => {
         const game = store.getGame(normalizeCode(rawCode));
         if (!game) throw new GameError("Spel niet gevonden", 404);
-        // Spellen van voor fase 2 missen deze velden.
-        return {
-            ...game,
-            size: game.size ?? null,
-            disabledExpansions: game.disabledExpansions ?? [],
-            content: game.content ?? null,
-            round: game.round
-                ? { handLimitBonus: 0, curses: [], ...(game.round as any) }
-                : null,
-            results: (game.results ?? []).map((r: any) => ({
-                bonusMinutes: 0,
-                finalHand: [],
-                scoreMs: r.seekingMs,
-                asked: [],
-                log: [],
-                ...r,
-            })),
-        };
+        return game;
     };
 
     const authenticate = (game: Game, token: string | null | undefined) => {
@@ -348,10 +331,15 @@ export const createServer = async ({
     const timers = setInterval(() => {
         const now = Date.now();
         for (const game of store.playingGames()) {
-            for (const event of timerEvents(game, now)) {
-                if (sentTimers.has(event.key)) continue;
-                sentTimers.add(event.key);
-                notify(game, event);
+            try {
+                for (const event of timerEvents(game, now)) {
+                    if (sentTimers.has(event.key)) continue;
+                    sentTimers.add(event.key);
+                    notify(game, event);
+                }
+            } catch (error) {
+                // Eén kapot spel mag de server niet laten vallen.
+                console.warn(`Klokken van ${game.code}:`, error);
             }
         }
         if (sentTimers.size > 10_000) sentTimers.clear();
