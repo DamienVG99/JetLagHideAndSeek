@@ -22,3 +22,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# gekopieerd uit node_modules bij het bouwen
+public/arcgis/

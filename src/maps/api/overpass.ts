@@ -53,10 +53,25 @@ export const isValidOverpassResponse = async (response: Response) => {
     return true;
 };
 
+/** Zonder eigen server: na zoveel ms ook de volgende server proberen. */
+const PUBLIC_HEDGE_MS = 5000;
+/**
+ * Met eigen server: die eerst de tijd geven. Is hij er niet (of nog aan het
+ * importeren), dan antwoordt hij meteen met een fout en gaat de app direct
+ * door naar de publieke servers.
+ */
+const SELF_HOSTED_HEDGE_MS = 20000;
+
 export const getOverpassData = async (
     query: string,
     loadingText?: string,
     cacheType: CacheType = CacheType.CACHE,
+    {
+        selfHostedOnly = false,
+    }: {
+        /** Alleen de eigen server; bij een fout een lege uitkomst, geen melding. */
+        selfHostedOnly?: boolean;
+    } = {},
 ) => {
     const encodedQuery = encodeURIComponent(query);
     const allHostUrls = Object.values(OVERPASS_HOSTS);
@@ -77,7 +92,9 @@ export const getOverpassData = async (
         ),
     );
 
-    const urls = baseUrls.map((base) => `${base}?data=${encodedQuery}`);
+    const urls = (selfHostedOnly ? [SELF_HOSTED_OVERPASS] : baseUrls).map(
+        (base) => `${base}?data=${encodedQuery}`,
+    );
 
     let response: Response;
     try {
@@ -85,17 +102,19 @@ export const getOverpassData = async (
             urls,
             loadingText,
             cacheType,
-            undefined,
+            SELF_HOSTED_OVERPASS ? SELF_HOSTED_HEDGE_MS : PUBLIC_HEDGE_MS,
             isValidOverpassResponse,
         );
     } catch (e) {
         console.log(e);
+        if (selfHostedOnly) return null;
         toast.error("Could not load data from Overpass", {
             toastId: "overpass-error",
         });
         return { elements: [] };
     }
 
+    if (!response.ok && selfHostedOnly) return null;
     if (!response.ok) {
         toast.error(
             `Could not load data from Overpass: ${response.status} ${response.statusText}`,
@@ -162,6 +181,7 @@ const fetchGeoJSONFromNominatim = async (
 const fetchGeoJSONFromOverpass = async (
     osmId: string,
     osmTypeLetter: "W" | "R" | "N",
+    selfHostedOnly = false,
 ): Promise<any> => {
     const osmTypeMap: { [key: string]: string } = {
         W: "way",
@@ -174,7 +194,9 @@ const fetchGeoJSONFromOverpass = async (
         query,
         "Loading map data...",
         CacheType.PERMANENT_CACHE,
+        { selfHostedOnly },
     );
+    if (!data) throw new Error("Own Overpass server did not answer");
     const geo = osmtogeojson(data);
     return {
         ...geo,
@@ -188,6 +210,19 @@ const fetchGeoJSON = async (
     osmId: string,
     osmTypeLetter: "W" | "R" | "N",
 ): Promise<any> => {
+    // Eigen Overpass-server eerst: geen limieten en geen externe dienst.
+    if (SELF_HOSTED_OVERPASS) {
+        try {
+            const geo = await fetchGeoJSONFromOverpass(
+                osmId,
+                osmTypeLetter,
+                true,
+            );
+            if (geo.features.length) return geo;
+        } catch (e) {
+            console.log("Own Overpass failed, trying Nominatim", e);
+        }
+    }
     try {
         return await fetchGeoJSONFromNominatim(osmId, osmTypeLetter);
     } catch (e) {

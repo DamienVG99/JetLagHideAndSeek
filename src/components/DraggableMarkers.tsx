@@ -28,6 +28,9 @@ import { SidebarMenu } from "./ui/sidebar-l";
 
 let isDragging = false;
 
+/** Map met meegeleverde afbeeldingen (public/). */
+const ASSETS = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+
 const ColoredMarker = ({
     latitude,
     longitude,
@@ -55,9 +58,9 @@ const ColoredMarker = ({
                 icon={
                     color
                         ? new Icon({
-                              iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
-                              shadowUrl:
-                                  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png",
+                              // Meegeleverd (public/markers, BSD-licentie) i.p.v. van GitHub/cdnjs
+                              iconUrl: `${ASSETS}markers/marker-icon-2x-${color}.png`,
+                              shadowUrl: `${ASSETS}marker-shadow.png`,
                               iconSize: [25, 41],
                               iconAnchor: [12, 41],
                               popupAnchor: [1, -34],

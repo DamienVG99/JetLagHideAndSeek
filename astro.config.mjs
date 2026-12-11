@@ -1,9 +1,26 @@
 // @ts-check
-import partytown from "@astrojs/partytown";
+import { copyFileSync, mkdirSync } from "node:fs";
+
 import react from "@astrojs/react";
 import tailwind from "@astrojs/tailwind";
 import AstroPWA from "@vite-pwa/astro";
 import { defineConfig } from "astro/config";
+
+/**
+ * De rekenmodule van arcgis (afstanden en buffers) zelf meeleveren in
+ * plaats van hem bij js.arcgis.com op te halen.
+ */
+const copyArcgisAssets = () => ({
+    name: "copy-arcgis-assets",
+    buildStart() {
+        const file = "esri/geometry/support/pe-wasm.wasm";
+        mkdirSync("public/arcgis/esri/geometry/support", { recursive: true });
+        copyFileSync(
+            `node_modules/@arcgis/core/assets/${file}`,
+            `public/arcgis/${file}`,
+        );
+    },
+});
 
 // https://astro.build/config
 export default defineConfig({
@@ -12,12 +29,11 @@ export default defineConfig({
         tailwind({
             applyBaseStyles: false,
         }),
-        partytown({
-            config: {
-                forward: ["dataLayer.push"],
-            },
-        }),
         AstroPWA({
+            workbox: {
+                // Rekenmodule van arcgis (2,8 MB) niet in de precache.
+                globIgnores: ["**/arcgis/**"],
+            },
             manifest: {
                 name: "Jet Lag Hide and Seek Map Generator",
                 short_name: "Map Generator",
@@ -45,6 +61,7 @@ export default defineConfig({
         }),
     ],
     vite: {
+        plugins: [copyArcgisAssets()],
         server: {
             // Lokaal ontwikkelen: spelserver (server/, npm run dev) op :3000
             proxy: {

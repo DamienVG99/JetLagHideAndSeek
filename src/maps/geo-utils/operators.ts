@@ -1,3 +1,4 @@
+import esriConfig from "@arcgis/core/config.js";
 import * as units from "@arcgis/core/core/units.js";
 import * as geodesicBufferOperator from "@arcgis/core/geometry/operators/geodesicBufferOperator.js";
 import * as geodeticDistanceOperator from "@arcgis/core/geometry/operators/geodeticDistanceOperator.js";
@@ -17,6 +18,12 @@ import type {
 import { BLANK_GEOJSON } from "@/maps/api";
 
 export { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
+
+// De rekenmodule (pe-wasm) komt van de eigen site (zie astro.config.mjs),
+// niet van js.arcgis.com.
+if (typeof window !== "undefined") {
+    esriConfig.assetsPath = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/arcgis`;
+}
 
 export const safeUnion = (input: FeatureCollection<Polygon | MultiPolygon>) => {
     if (input.features.length === 1) return input.features[0];
