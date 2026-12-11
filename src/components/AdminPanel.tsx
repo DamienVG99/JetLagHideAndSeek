@@ -1070,6 +1070,40 @@ const GamesTab = ({
     );
 };
 
+// ---------- Fouten van telefoons ----------
+
+const ErrorsTab = ({ errors }: { errors: any[] }) => (
+    <div className="flex flex-col gap-2">
+        <p className="text-sm text-muted-foreground">
+            Unexpected errors from players&apos; phones since the server started
+            (the latest 100). They are also in the server logs.
+        </p>
+        {errors.length === 0 && (
+            <p className="text-sm text-muted-foreground">No errors.</p>
+        )}
+        {errors.map((error, i) => (
+            <details key={i} className="rounded-md border p-2 text-sm">
+                <summary className="cursor-pointer">
+                    <span className="font-semibold">{error.message}</span>
+                    <span className="text-xs text-muted-foreground">
+                        {" "}
+                        · {error.count}× · last{" "}
+                        {new Date(error.last).toLocaleString()}
+                    </span>
+                </summary>
+                <div className="pt-1 text-xs text-muted-foreground">
+                    {error.page} · {error.userAgent}
+                </div>
+                {error.stack && (
+                    <pre className="overflow-x-auto whitespace-pre-wrap pt-1 text-xs">
+                        {error.stack}
+                    </pre>
+                )}
+            </details>
+        ))}
+    </div>
+);
+
 // ---------- Pagina ----------
 
 export const AdminPanel = () => {
@@ -1079,7 +1113,9 @@ export const AdminPanel = () => {
     const [input, setInput] = useState("");
     const [status, setStatus] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
-    const [tab, setTab] = useState<"cards" | "rules" | "games">("cards");
+    const [tab, setTab] = useState<"cards" | "rules" | "games" | "errors">(
+        "cards",
+    );
 
     const refresh = async (pw = password) => {
         if (!pw) return;
@@ -1189,6 +1225,10 @@ export const AdminPanel = () => {
                         ["cards", "Cards"],
                         ["rules", "Rules"],
                         ["games", `Games (${status.games.length})`],
+                        [
+                            "errors",
+                            `Errors (${status.clientErrors?.length ?? 0})`,
+                        ],
                     ] as const
                 ).map(([value, label]) => (
                     <Button
@@ -1206,6 +1246,9 @@ export const AdminPanel = () => {
 
             {tab === "cards" && <CardsTab password={password} />}
             {tab === "rules" && <RulesTab password={password} />}
+            {tab === "errors" && (
+                <ErrorsTab errors={status.clientErrors ?? []} />
+            )}
             {tab === "games" && (
                 <GamesTab
                     password={password}

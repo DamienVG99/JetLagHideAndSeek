@@ -42,6 +42,7 @@ export type AdminOptions = {
     getContent: () => Content;
     reloadContent: () => Promise<Content>;
     onGameDeleted: (code: string) => void;
+    getClientErrors?: () => unknown[];
 };
 
 export const createAdmin = ({
@@ -51,6 +52,7 @@ export const createAdmin = ({
     getContent,
     reloadContent,
     onGameDeleted,
+    getClientErrors = () => [],
 }: AdminOptions) => {
     const failures = new Map<string, { count: number; until: number }>();
 
@@ -166,6 +168,7 @@ export const createAdmin = ({
                 body: {
                     content: summarizeContent(getContent()),
                     games: store.listGames().map(gameSummary),
+                    clientErrors: getClientErrors(),
                 },
             };
         }

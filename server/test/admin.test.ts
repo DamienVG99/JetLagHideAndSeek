@@ -147,3 +147,30 @@ test("na te veel foute pogingen even geblokkeerd", async () => {
     }
     assert.equal((await admin("/api/admin/status")).status, 429);
 });
+
+test("fouten van telefoons komen samengevoegd op de beheerpagina", async () => {
+    const report = (message: string) =>
+        fetch(base + "/api/client-errors", {
+            method: "POST",
+            headers: { "X-Forwarded-For": "198.51.100.9" },
+            body: JSON.stringify({
+                message,
+                stack: "at x (app.js:1:2)",
+                page: "/",
+            }),
+        });
+    assert.equal((await report("Boem")).status, 202);
+    await report("Boem");
+    await report("Iets anders");
+    // Na het blokkeren in de vorige test: ander adres voor beheer
+    const res = await fetch(base + "/api/admin/status", {
+        headers: {
+            "X-Admin-Password": PASSWORD,
+            "X-Forwarded-For": "203.0.113.99",
+        },
+    });
+    const body = (await res.json()) as any;
+    const boem = body.clientErrors.find((e: any) => e.message === "Boem");
+    assert.equal(boem.count, 2);
+    assert.equal(body.clientErrors.length, 2);
+});
