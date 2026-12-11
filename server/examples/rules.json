@@ -3,10 +3,42 @@
     "handLimit": 5,
     "uniqueQuestions": true,
     "categories": {
-        "matching": { "draw": 2, "keep": 1, "answerMinutes": 5 },
-        "measuring": { "draw": 2, "keep": 1, "answerMinutes": 5 },
-        "radius": { "draw": 2, "keep": 1, "answerMinutes": 5 },
-        "thermometer": { "draw": 2, "keep": 1, "answerMinutes": 5 },
-        "tentacles": { "draw": 2, "keep": 1, "answerMinutes": 5 }
+        "matching": {
+            "draw": 2,
+            "keep": 1,
+            "answerMinutes": 5
+        },
+        "measuring": {
+            "draw": 2,
+            "keep": 1,
+            "answerMinutes": 5
+        },
+        "radius": {
+            "draw": 2,
+            "keep": 1,
+            "answerMinutes": 5
+        },
+        "thermometer": {
+            "draw": 2,
+            "keep": 1,
+            "answerMinutes": 5
+        },
+        "tentacles": {
+            "draw": 2,
+            "keep": 1,
+            "answerMinutes": 5
+        }
+    },
+    "sizes": {
+        "small": {
+            "hidingMinutes": 10
+        },
+        "medium": {
+            "hidingMinutes": 20,
+            "handLimit": 6
+        },
+        "large": {
+            "hidingMinutes": 30
+        }
     }
 }

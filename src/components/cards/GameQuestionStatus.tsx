@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { questionModified, questions } from "@/lib/context";
 import {
     currentPosition,
+    curseActive,
     formatDuration,
     gameState,
     pushQuestionsNow,
@@ -43,7 +44,10 @@ export const GameQuestionStatus = ({
                     ? late
                         ? `Waiting for answer: late ${formatDuration(now - asked.deadline)}`
                         : `Waiting for answer: ${formatDuration(asked.deadline - now)}`
-                    : `Answered${late ? " (late)" : ""}`}
+                    : asked.vetoed
+                      ? "Vetoed: no answer"
+                      : `Answered${late ? " (late)" : ""}`}
+                {asked.randomized && " · randomized by the hiders"}
             </div>
         );
     }
@@ -51,11 +55,16 @@ export const GameQuestionStatus = ({
     if (game.role !== "seeker" || round.endedAt !== null) return null;
     const hiding = now < round.hidingEndsAt;
     const busy = round.pendingKey !== null;
+    const cursed = round.curses.some(
+        (c) => c.blocksQuestions && curseActive(c, now),
+    );
     return (
         <div className="mx-2 mt-2 flex flex-col items-stretch gap-1">
             <Button
                 size="sm"
-                disabled={hiding || busy || !!round.foundClaim || asking}
+                disabled={
+                    hiding || busy || cursed || !!round.foundClaim || asking
+                }
                 onClick={async () => {
                     setAsking(true);
                     try {
@@ -92,11 +101,13 @@ export const GameQuestionStatus = ({
             >
                 {asking ? "Asking…" : "Ask from my location"}
             </Button>
-            {(hiding || busy) && (
+            {(hiding || busy || cursed) && (
                 <span className="text-center text-xs text-muted-foreground">
                     {hiding
                         ? "You can ask once the hiding time is over."
-                        : "Wait for the answer to the open question."}
+                        : busy
+                          ? "Wait for the answer to the open question."
+                          : "A curse blocks questions right now."}
                 </span>
             )}
         </div>

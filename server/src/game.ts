@@ -4,11 +4,20 @@ import { randomBytes, randomInt } from "node:crypto";
 
 import { z } from "zod";
 
-import type { Content, Rules } from "./content.ts";
+import {
+    type Content,
+    GAME_SIZES,
+    type GameSize,
+    type Rules,
+    rulesForSize,
+    sizesOf,
+} from "./content.ts";
 import { GameError } from "./errors.ts";
 import {
+    bonusMinutes,
     type GameContent,
     cardIdOf,
+    curseActive,
     handLimit,
     isSeeking,
     log,
@@ -16,6 +25,7 @@ import {
     newRound,
     parseAnswer,
     questionSubject,
+    type LogEntry,
     type Round,
     type RoundResult,
 } from "./round.ts";
@@ -36,6 +46,8 @@ export type Game = {
     players: Player[];
     teams: Team[];
     hiderTeamId: string | null;
+    /** Spelgrootte (als rules.json groottes kent). */
+    size: GameSize | null;
     /** Speelgebied zoals de kaart-app het opslaat (regio's of polygoon). */
     map: unknown;
     /** Vragen zoals de kaart-app ze opslaat. */
@@ -90,6 +102,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         teamId: z.string().nullable(),
     }),
     z.object({ type: z.literal("start") }),
+    z.object({ type: z.literal("set-size"), size: z.enum(GAME_SIZES) }),
+    z.object({ type: z.literal("end-hiding") }),
     z.object({ type: z.literal("back-to-lobby") }),
     z.object({ type: z.literal("set-map"), map: json }),
     z.object({
@@ -114,6 +128,19 @@ export const actionSchema = z.discriminatedUnion("type", [
         type: z.literal("next-round"),
         hiderTeamId: z.string().optional(),
     }),
+    z.object({
+        type: z.literal("play-card"),
+        card: z.string(),
+        /** Kaarten die als kosten of voor "weggooien en trekken" weggaan. */
+        discard: z.array(z.string()).max(20).default([]),
+        /** Doelkaart voor "dupliceren". */
+        target: z.string().optional(),
+        /** Nieuwe vraag bij "willekeurige vraag". */
+        question: json.optional(),
+    }),
+    z.object({ type: z.literal("curse-done"), curseId: z.string() }),
+    z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
+    z.object({ type: z.literal("reject-curse"), curseId: z.string() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 
@@ -133,6 +160,7 @@ export const createGame = (hostName: string, now = Date.now()) => {
         players: [host],
         teams: [],
         hiderTeamId: null,
+        size: null,
         map: null,
         questions: [],
         content: null,
@@ -309,7 +337,17 @@ export const applyAction = (
                     "De kaarten of regels op de server ontbreken of bevatten fouten",
                 );
             }
-            const snapshot = { rules: content.rules, cards: content.cards };
+            const sizes = sizesOf(content.rules);
+            if (sizes.length && (!game.size || !sizes.includes(game.size))) {
+                throw new GameError("Kies eerst de spelgrootte");
+            }
+            const snapshot = {
+                rules: rulesForSize(
+                    content.rules,
+                    sizes.length ? game.size : null,
+                ),
+                cards: content.cards,
+            };
             return touch({
                 ...game,
                 status: "playing",
@@ -328,6 +366,32 @@ export const applyAction = (
                 round: null,
                 questions: [],
             });
+
+        case "set-size":
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            return touch({ ...game, size: action.size });
+
+        case "end-hiding": {
+            // Klaar met verstoppen: het zoeken begint meteen.
+            const round = requireRound(game);
+            if (!isHider(game, me) && game.hostId !== me.id) {
+                throw new GameError(
+                    "Alleen het verstopteam of de spelleider kan dit",
+                    403,
+                );
+            }
+            if (now >= round.hidingEndsAt) {
+                throw new GameError("De verstoptijd is al voorbij");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    { ...round, hidingEndsAt: now },
+                    { at: now, by: me.id, kind: "hiding-ended" },
+                ),
+            });
+        }
 
         case "set-map":
             requireHost(game, me.id);
@@ -373,6 +437,15 @@ export const applyAction = (
             if (round.pendingKey !== null) {
                 throw new GameError(
                     "Er staat nog een vraag open; wacht op het antwoord",
+                );
+            }
+            if (
+                round.curses.some(
+                    (c) => c.blocksQuestions && curseActive(c, now),
+                )
+            ) {
+                throw new GameError(
+                    "Er loopt een curse: vragen stellen kan nu niet",
                 );
             }
             const question = (game.questions as any[]).find(
@@ -519,7 +592,7 @@ export const applyAction = (
                     "Die kaart zat niet bij de getrokken kaarten",
                 );
             }
-            const limit = handLimit(game.content!);
+            const limit = handLimit(game.content!, round);
             const over = round.hand.length + keep.length - limit;
             if (over > 0) {
                 throw new GameError(
@@ -594,21 +667,29 @@ export const applyAction = (
             requireHiderOf(game, me);
             const claim = round.foundClaim;
             if (!claim) throw new GameError("Niemand heeft 'gevonden' gemeld");
+            const seekingMs = Math.max(0, claim.at - round.hidingEndsAt);
+            const bonus = bonusMinutes(game.content!, round.hand);
+            const ended = log(
+                { ...round, endedAt: claim.at, pendingKey: null },
+                { at: now, by: me.id, kind: "round-end" },
+            );
             const result: RoundResult = {
                 number: round.number,
                 hiderTeamId: round.hiderTeamId,
                 startedAt: round.startedAt,
                 hidingEndsAt: round.hidingEndsAt,
                 endedAt: claim.at,
-                seekingMs: Math.max(0, claim.at - round.hidingEndsAt),
+                seekingMs,
+                bonusMinutes: bonus,
+                finalHand: round.hand,
+                scoreMs: seekingMs + bonus * 60_000,
+                asked: round.asked,
+                log: ended.log,
             };
             return touch({
                 ...game,
                 results: [...game.results, result],
-                round: log(
-                    { ...round, endedAt: claim.at, pendingKey: null },
-                    { at: now, by: me.id, kind: "round-end" },
-                ),
+                round: ended,
             });
         }
 
@@ -662,7 +743,285 @@ export const applyAction = (
                 ),
             });
         }
+
+        case "play-card":
+            return touch({
+                ...game,
+                ...playCard(game, me, action, now),
+            });
+
+        case "curse-done": {
+            const round = requireRound(game);
+            if (isHider(game, me)) {
+                throw new GameError("Alleen zoekers voltooien een curse", 403);
+            }
+            const curse = requireCurse(round, action.curseId);
+            if (!curse.requiresCompletion || !curseActive(curse, now)) {
+                throw new GameError("Deze curse hoeft niet voltooid te worden");
+            }
+            if (curse.completionClaim) {
+                throw new GameError("Al gemeld; wacht op de verstoppers");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    updateCurse(round, curse.id, {
+                        completionClaim: { at: now, by: me.id },
+                    }),
+                    { at: now, by: me.id, kind: "curse-done-claim" },
+                ),
+            });
+        }
+
+        case "confirm-curse":
+        case "reject-curse": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const curse = requireCurse(round, action.curseId);
+            if (!curse.completionClaim) {
+                throw new GameError("De zoekers hebben niets gemeld");
+            }
+            const confirm = action.type === "confirm-curse";
+            return touch({
+                ...game,
+                round: log(
+                    updateCurse(
+                        round,
+                        curse.id,
+                        confirm
+                            ? { completedAt: now }
+                            : { completionClaim: null },
+                    ),
+                    {
+                        at: now,
+                        by: me.id,
+                        kind: confirm ? "curse-done" : "curse-done-reject",
+                    },
+                ),
+            });
+        }
     }
+};
+
+const requireCurse = (round: Round, curseId: string) => {
+    const curse = round.curses.find((c) => c.id === curseId);
+    if (!curse) throw new GameError("Curse niet gevonden", 404);
+    return curse;
+};
+
+const updateCurse = (
+    round: Round,
+    curseId: string,
+    changes: Partial<Round["curses"][number]>,
+): Round => ({
+    ...round,
+    curses: round.curses.map((c) =>
+        c.id === curseId ? { ...c, ...changes } : c,
+    ),
+});
+
+type PlayAction = Extract<Action, { type: "play-card" }>;
+
+/**
+ * Een kaart uit de hand spelen. Kosten (weggooien) worden eerst betaald;
+ * daarna doet de server het effect van de kaart.
+ */
+const playCard = (
+    game: Game,
+    me: Player,
+    action: PlayAction,
+    now: number,
+): Partial<Game> => {
+    let round = requireRound(game);
+    requireHiderOf(game, me);
+    const content = game.content!;
+    if (!round.hand.includes(action.card)) {
+        throw new GameError("Die kaart zit niet in je hand");
+    }
+    const card = content.cards.find((c) => c.id === cardIdOf(action.card));
+    if (!card) throw new GameError("Onbekende kaart");
+    const effect = card.effect;
+    if (effect.kind === "time-bonus") {
+        throw new GameError(
+            "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit",
+        );
+    }
+
+    const discard = [...new Set(action.discard)];
+    if (discard.includes(action.card)) {
+        throw new GameError("Je kunt de gespeelde kaart niet ook weggooien");
+    }
+    if (discard.some((c) => !round.hand.includes(c))) {
+        throw new GameError("Je kunt alleen kaarten uit je hand weggooien");
+    }
+    const cost = card.cost?.discard ?? 0;
+    const needed = cost + (effect.kind === "discard-draw" ? effect.discard : 0);
+    if (discard.length !== needed) {
+        throw new GameError(
+            `Kies precies ${needed} kaart${needed === 1 ? "" : "en"} om weg te gooien`,
+        );
+    }
+    if (effect.kind === "duplicate") {
+        if (!action.target || !round.hand.includes(action.target)) {
+            throw new GameError("Kies welke kaart je wilt dupliceren");
+        }
+        if (action.target === action.card || discard.includes(action.target)) {
+            throw new GameError("Die kaart kun je niet dupliceren");
+        }
+    }
+    const pending = round.asked.find((q) => q.key === round.pendingKey);
+    if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
+        throw new GameError("Er staat geen vraag open");
+    }
+
+    // Kaart en kosten uit de hand
+    round = {
+        ...round,
+        hand: round.hand.filter(
+            (c) => c !== action.card && !discard.includes(c),
+        ),
+        discard: [...round.discard, action.card, ...discard],
+    };
+    round = log(round, {
+        at: now,
+        by: me.id,
+        kind: "play",
+        played: action.card,
+        ...(discard.length ? { cards: discard } : {}),
+    });
+    let questions = game.questions as any[];
+
+    switch (effect.kind) {
+        case "veto":
+            round = log(
+                {
+                    ...round,
+                    pendingKey: null,
+                    asked: round.asked.map((q) =>
+                        q.key === pending!.key
+                            ? { ...q, answeredAt: now, vetoed: true }
+                            : q,
+                    ),
+                },
+                {
+                    at: now,
+                    by: me.id,
+                    kind: "veto",
+                    questionKey: pending!.key,
+                },
+            );
+            break;
+
+        case "randomize": {
+            const replacement: any = action.question;
+            const original = questions.find((q) => q?.key === pending!.key);
+            if (
+                !replacement ||
+                replacement.key !== pending!.key ||
+                replacement.id !== original?.id ||
+                typeof replacement.data !== "object"
+            ) {
+                throw new GameError(
+                    "Geen geldige vervangende vraag meegestuurd",
+                );
+            }
+            questions = questions.map((q) =>
+                q?.key === pending!.key
+                    ? {
+                          ...replacement,
+                          data: { ...replacement.data, drag: false },
+                      }
+                    : q,
+            );
+            round = log(
+                {
+                    ...round,
+                    asked: round.asked.map((q) =>
+                        q.key === pending!.key
+                            ? {
+                                  ...q,
+                                  randomized: true,
+                                  subject: questionSubject(replacement),
+                              }
+                            : q,
+                    ),
+                },
+                {
+                    at: now,
+                    by: me.id,
+                    kind: "randomize",
+                    questionKey: pending!.key,
+                },
+            );
+            break;
+        }
+
+        case "duplicate":
+            // De kaart wordt een kopie van de gekozen kaart.
+            round = {
+                ...round,
+                // Gespeelde kaart gaat niet naar de aflegstapel: hij blijft als kopie.
+                discard: round.discard.filter((c) => c !== action.card),
+                hand: [
+                    ...round.hand,
+                    `${cardIdOf(action.target!)}#copy-${action.card.replace("#", "-")}`,
+                ],
+            };
+            break;
+
+        case "discard-draw": {
+            const drawn = round.deck.slice(0, effect.draw);
+            const limit = handLimit(content, round);
+            if (round.hand.length + drawn.length > limit) {
+                throw new GameError(
+                    `Daarna zou je hand te vol zijn (max ${limit}). Gooi eerst kaarten weg.`,
+                );
+            }
+            round = log(
+                {
+                    ...round,
+                    deck: round.deck.slice(drawn.length),
+                    hand: [...round.hand, ...drawn],
+                },
+                { at: now, by: me.id, kind: "draw", cards: drawn },
+            );
+            break;
+        }
+
+        case "expand-hand":
+            round = {
+                ...round,
+                handLimitBonus: round.handLimitBonus + effect.extra,
+            };
+            break;
+
+        case "move":
+            // De zoekers zien in het logboek en de spelbalk dat er verplaatst wordt.
+            break;
+
+        case "curse":
+            round = {
+                ...round,
+                curses: [
+                    ...round.curses,
+                    {
+                        id: newId(),
+                        card: action.card,
+                        playedBy: me.id,
+                        playedAt: now,
+                        endsAt: effect.durationMinutes
+                            ? now + effect.durationMinutes * 60_000
+                            : null,
+                        blocksQuestions: effect.blocksQuestions,
+                        requiresCompletion: effect.requiresCompletion,
+                        completionClaim: null,
+                        completedAt: null,
+                    },
+                ],
+            };
+            break;
+    }
+    return { round, questions };
 };
 
 const isHider = (game: Game, player: Player) =>
@@ -700,6 +1059,18 @@ const cardView = (game: Game, instance: string) => {
         : { instance, id: cardIdOf(instance), type: "unknown", title: "?" };
 };
 
+/** Logregel voor een speler: gespeelde kaarten ziet iedereen, de rest alleen de verstoppers. */
+const logView = (
+    game: Game,
+    { cards, played, ...entry }: LogEntry,
+    showCards: boolean,
+) => ({
+    ...entry,
+    count: cards?.length ?? null,
+    cards: showCards && cards ? cards.map((c) => cardView(game, c)) : null,
+    played: played ? cardView(game, played) : null,
+});
+
 /**
  * Wat een speler van het spel te zien krijgt. Het deck ziet niemand; de hand
  * en de kaarten alleen het verstopteam. Verstoppers zien alleen gestelde
@@ -730,7 +1101,11 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             deckCount: round.deck.length,
             discardCount: round.discard.length,
             handCount: round.hand.length,
-            handLimit: content ? handLimit(content) : null,
+            handLimit: content ? handLimit(content, round) : null,
+            curses: round.curses.map((curse) => ({
+                ...curse,
+                card: cardView(game, curse.card),
+            })),
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
             offer: round.offer && {
                 keep: round.offer.keep,
@@ -740,12 +1115,13 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                     ? round.offer.cards.map((c) => cardView(game, c))
                     : null,
             },
-            log: round.log.map(({ cards, ...entry }) => ({
-                ...entry,
-                count: cards?.length ?? null,
-                cards:
-                    hider && cards ? cards.map((c) => cardView(game, c)) : null,
-            })),
+            log: round.log.map((entry) => logView(game, entry, hider)),
         },
+        // Na een ronde is alles openbaar: hand en hele tijdlijn.
+        results: game.results.map((result) => ({
+            ...result,
+            finalHand: result.finalHand.map((c) => cardView(game, c)),
+            log: result.log.map((entry) => logView(game, entry, true)),
+        })),
     };
 };

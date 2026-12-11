@@ -1,0 +1,309 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { type Content, cardsFileSchema, rulesSchema } from "../src/content.ts";
+import {
+    addPlayer,
+    applyAction,
+    createGame,
+    type Game,
+    GameError,
+    viewFor,
+} from "../src/game.ts";
+
+// Testkaarten: alleen effecten, verzonnen titels.
+const cards = cardsFileSchema.parse({
+    cards: [
+        {
+            id: "bonus",
+            type: "time-bonus",
+            title: "B",
+            effect: { kind: "time-bonus", minutes: 10 },
+        },
+        { id: "veto", type: "powerup", title: "V", effect: { kind: "veto" } },
+        {
+            id: "random",
+            type: "powerup",
+            title: "R",
+            effect: { kind: "randomize" },
+        },
+        {
+            id: "dup",
+            type: "powerup",
+            title: "D",
+            effect: { kind: "duplicate" },
+        },
+        { id: "move", type: "powerup", title: "M", effect: { kind: "move" } },
+        {
+            id: "swap",
+            type: "powerup",
+            title: "S",
+            effect: { kind: "discard-draw", discard: 1, draw: 2 },
+        },
+        {
+            id: "bigger",
+            type: "powerup",
+            title: "E",
+            effect: { kind: "expand-hand", extra: 1 },
+        },
+        {
+            id: "pause",
+            type: "curse",
+            title: "P",
+            effect: {
+                kind: "curse",
+                durationMinutes: 10,
+                blocksQuestions: true,
+            },
+            cost: { discard: 1 },
+        },
+        {
+            id: "task",
+            type: "curse",
+            title: "T",
+            effect: {
+                kind: "curse",
+                blocksQuestions: true,
+                requiresCompletion: true,
+            },
+        },
+    ],
+}).cards;
+const rules = rulesSchema.parse({
+    hidingMinutes: 30,
+    handLimit: 4,
+    categories: Object.fromEntries(
+        ["matching", "measuring", "radius", "thermometer", "tentacles"].map(
+            (c) => [c, { draw: 2, keep: 1, answerMinutes: 5 }],
+        ),
+    ),
+});
+const content: Content = {
+    ok: true,
+    cards,
+    rules,
+    errors: [],
+    loadedAt: 0,
+};
+
+const MIN = 60_000;
+const T0 = 1_000_000;
+
+const fails = (fn: () => unknown, message: RegExp) =>
+    assert.throws(
+        fn,
+        (e: unknown) => e instanceof GameError && message.test(e.message),
+    );
+
+const radius = (key: number, r = 1) => ({
+    id: "radius",
+    key,
+    data: { lat: 51, lng: 5, radius: r, unit: "kilometers", within: true },
+});
+
+/** Zoeker Anna, verstopper Bram, met een vaste hand en een stapel bekende kaarten. */
+const setup = (hand: string[], deck = ["bonus#9", "move#9", "veto#9"]) => {
+    let { game, player: host } = createGame("Host");
+    const a = addPlayer(game, "Anna");
+    const b = addPlayer(a.game, "Bram");
+    game = b.game;
+    const at = (minutes: number) => ({ content, now: T0 + minutes * MIN });
+    game = applyAction(
+        game,
+        host.id,
+        { type: "create-team", name: "Rood" },
+        at(0),
+    );
+    game = applyAction(
+        game,
+        b.player.id,
+        { type: "create-team", name: "Blauw" },
+        at(0),
+    );
+    const [rood, blauw] = game.teams;
+    game = applyAction(
+        game,
+        a.player.id,
+        { type: "join-team", teamId: rood.id },
+        at(0),
+    );
+    game = applyAction(
+        game,
+        host.id,
+        { type: "set-hider-team", teamId: blauw.id },
+        at(0),
+    );
+    game = applyAction(game, host.id, { type: "set-map", map: {} }, at(0));
+    game = applyAction(game, host.id, { type: "start" }, at(0));
+    game = { ...game, round: { ...game.round!, hand, deck } };
+    let current: Game = game;
+    return {
+        anna: a.player.id,
+        bram: b.player.id,
+        get game() {
+            return current;
+        },
+        act(who: string, action: object, minutes: number) {
+            current = applyAction(current, who, action, at(minutes));
+            return current;
+        },
+    };
+};
+
+test("tijdbonus speel je niet; kosten moeten precies betaald worden", () => {
+    const g = setup(["bonus#1", "pause#1", "veto#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "bonus#1" }, 1),
+        /tijdbonus/,
+    );
+    fails(
+        () =>
+            g.act(
+                g.anna,
+                { type: "play-card", card: "pause#1", discard: ["veto#1"] },
+                1,
+            ),
+        /verstopteam/,
+    );
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "pause#1" }, 1),
+        /precies 1/,
+    );
+    fails(
+        () =>
+            g.act(
+                g.bram,
+                { type: "play-card", card: "pause#1", discard: ["nope#1"] },
+                1,
+            ),
+        /uit je hand/,
+    );
+    g.act(
+        g.bram,
+        { type: "play-card", card: "pause#1", discard: ["veto#1"] },
+        1,
+    );
+    assert.deepEqual(g.game.round!.hand, ["bonus#1"]);
+    assert.deepEqual(g.game.round!.discard, ["pause#1", "veto#1"]);
+});
+
+test("veto: open vraag vervalt zonder antwoord en zonder kaarten", () => {
+    const g = setup(["veto#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "veto#1" }, 1),
+        /geen vraag open/,
+    );
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.bram, { type: "play-card", card: "veto#1" }, 32);
+    const round = g.game.round!;
+    assert.equal(round.pendingKey, null);
+    assert.equal(round.asked[0].vetoed, true);
+    assert.equal(round.offer, null);
+    // Zoekers zien welke kaart gespeeld is, maar niet de rest van de hand
+    const seeker = viewFor(g.game, g.anna);
+    const play = seeker.round!.log.find((e) => e.kind === "play")!;
+    assert.equal(play.played?.title, "V");
+});
+
+test("randomize: open vraag wordt vervangen, blijft open", () => {
+    const g = setup(["random#1"]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1, 1)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    fails(
+        () =>
+            g.act(
+                g.bram,
+                {
+                    type: "play-card",
+                    card: "random#1",
+                    question: { id: "matching", key: 1, data: {} },
+                },
+                32,
+            ),
+        /vervangende vraag/,
+    );
+    g.act(
+        g.bram,
+        { type: "play-card", card: "random#1", question: radius(1, 7) },
+        32,
+    );
+    assert.equal((g.game.questions[0] as any).data.radius, 7);
+    assert.equal(g.game.round!.pendingKey, 1);
+    assert.equal(g.game.round!.asked[0].randomized, true);
+});
+
+test("dupliceren maakt een kopie die als tijdbonus meetelt", () => {
+    const g = setup(["dup#1", "bonus#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "dup#1" }, 1),
+        /dupliceren/,
+    );
+    g.act(g.bram, { type: "play-card", card: "dup#1", target: "bonus#1" }, 1);
+    const hand = g.game.round!.hand;
+    assert.equal(hand.length, 2);
+    assert.ok(hand.every((c) => c.startsWith("bonus#")));
+    // Gevonden: zoektijd 20 min + 2x 10 min bonus
+    g.act(g.anna, { type: "claim-found" }, 50);
+    g.act(g.bram, { type: "confirm-found" }, 51);
+    const result = g.game.results[0];
+    assert.equal(result.seekingMs, 20 * MIN);
+    assert.equal(result.bonusMinutes, 20);
+    assert.equal(result.scoreMs, 40 * MIN);
+    // Na de ronde ziet iedereen de eindhand
+    const seeker = viewFor(g.game, g.anna);
+    assert.equal(seeker.results[0].finalHand.length, 2);
+});
+
+test("weggooien en trekken, met handlimiet; grotere hand", () => {
+    const g = setup(["swap#1", "move#1", "bonus#1", "bigger#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "swap#1" }, 1),
+        /precies 1/,
+    );
+    // 4 - swap - 1 weg + 2 = 4: past precies
+    g.act(
+        g.bram,
+        { type: "play-card", card: "swap#1", discard: ["move#1"] },
+        1,
+    );
+    assert.deepEqual(g.game.round!.hand, [
+        "bonus#1",
+        "bigger#1",
+        "bonus#9",
+        "move#9",
+    ]);
+    g.act(g.bram, { type: "play-card", card: "bigger#1" }, 2);
+    assert.equal(viewFor(g.game, g.bram).round!.handLimit, 5);
+});
+
+test("curse met looptijd blokkeert vragen tot hij afloopt", () => {
+    const g = setup(["pause#1", "move#1"]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 1);
+    g.act(
+        g.bram,
+        { type: "play-card", card: "pause#1", discard: ["move#1"] },
+        30,
+    );
+    fails(() => g.act(g.anna, { type: "ask-question", key: 1 }, 35), /curse/);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 41);
+    assert.equal(g.game.round!.pendingKey, 1);
+});
+
+test("opdracht-curse: zoekers melden klaar, verstoppers bevestigen", () => {
+    const g = setup(["task#1"]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 1);
+    g.act(g.bram, { type: "play-card", card: "task#1" }, 31);
+    const curseId = g.game.round!.curses[0].id;
+    fails(() => g.act(g.anna, { type: "ask-question", key: 1 }, 40), /curse/);
+    fails(() => g.act(g.bram, { type: "curse-done", curseId }, 40), /zoekers/);
+    g.act(g.anna, { type: "curse-done", curseId }, 40);
+    g.act(g.bram, { type: "reject-curse", curseId }, 41);
+    fails(() => g.act(g.anna, { type: "ask-question", key: 1 }, 42), /curse/);
+    g.act(g.anna, { type: "curse-done", curseId }, 43);
+    g.act(g.bram, { type: "confirm-curse", curseId }, 44);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 45);
+    // Curse is voor iedereen zichtbaar
+    const seeker = viewFor(g.game, g.anna);
+    assert.equal(seeker.round!.curses[0].card.title, "T");
+});

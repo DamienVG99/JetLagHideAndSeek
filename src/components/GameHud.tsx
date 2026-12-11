@@ -15,15 +15,19 @@ import {
 import { questions } from "@/lib/context";
 import {
     computeAnswer,
+    curseActive,
     formatDuration,
     type GameCard,
+    type GameCurse,
     type GameRound,
     type GameState,
     gameState,
     isHost,
+    type LogEntry,
     sendAction,
     serverNow,
 } from "@/lib/game";
+import { canRandomize, randomizeQuestion } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
 
@@ -53,7 +57,7 @@ export const GameHud = () => {
     const now = useStore(serverNow);
     const host = useStore(isHost);
     const [dialog, setDialog] = useState<
-        null | "answer" | "offer" | "hand" | "log"
+        null | "answer" | "offer" | "hand" | "log" | "scores"
     >(null);
 
     const round = game?.status === "playing" ? game.round : null;
@@ -75,7 +79,8 @@ export const GameHud = () => {
         <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
             <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">
-                    Round {round.number} ·{" "}
+                    Round {round.number}
+                    {game.size ? ` (${game.size})` : ""} ·{" "}
                     {hider
                         ? "You hide"
                         : `${teamName(game, round.hiderTeamId)} hides`}
@@ -117,11 +122,21 @@ export const GameHud = () => {
                 </div>
             )}
 
+            <CurseList game={game} round={round} now={now} />
+
             {ended && (
                 <div className="rounded bg-green-500/20 px-2 py-1">
                     Found after{" "}
                     {formatDuration((round.endedAt ?? 0) - round.hidingEndsAt)}{" "}
                     of seeking.
+                    {(() => {
+                        const result = game.results.find(
+                            (r) => r.number === round.number,
+                        );
+                        return result?.bonusMinutes
+                            ? ` Time bonus +${result.bonusMinutes} min: score ${formatDuration(result.scoreMs)}.`
+                            : "";
+                    })()}
                 </div>
             )}
 
@@ -134,6 +149,22 @@ export const GameHud = () => {
                 {hider && round.offer && (
                     <Button size="sm" onClick={() => setDialog("offer")}>
                         Choose cards
+                    </Button>
+                )}
+                {hiding && (hider || host) && (
+                    <Button
+                        size="sm"
+                        onClick={() => {
+                            if (
+                                confirm(
+                                    "End the hiding time now? The seekers can start right away.",
+                                )
+                            ) {
+                                sendAction({ type: "end-hiding" });
+                            }
+                        }}
+                    >
+                        Start seeking now
                     </Button>
                 )}
                 {hider && (
@@ -200,6 +231,15 @@ export const GameHud = () => {
                 >
                     Log
                 </Button>
+                {game.results.length > 0 && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setDialog("scores")}
+                    >
+                        Scores
+                    </Button>
+                )}
             </div>
 
             <Dialog
@@ -228,6 +268,7 @@ export const GameHud = () => {
                         )}
                         {dialog === "hand" && <HandDialog round={round} />}
                         {dialog === "log" && <LogDialog game={game} />}
+                        {dialog === "scores" && <ScoresDialog game={game} />}
                     </DialogContent>
                 )}
             </Dialog>
@@ -488,12 +529,23 @@ const OfferDialog = ({
     );
 };
 
-const HandList = ({ round }: { round: GameRound }) => (
+const HandList = ({
+    round,
+    onPlay,
+}: {
+    round: GameRound;
+    onPlay?: (card: GameCard) => void;
+}) => (
     <div className="flex flex-col gap-2">
         {round.hand?.length ? (
             round.hand.map((card) => (
                 <CardView key={card.instance} card={card}>
-                    <div className="flex justify-end pt-1">
+                    <div className="flex justify-end gap-1 pt-1">
+                        {onPlay && card.type !== "time-bonus" && (
+                            <Button size="sm" onClick={() => onPlay(card)}>
+                                Play
+                            </Button>
+                        )}
                         <Button
                             size="sm"
                             variant="outline"
@@ -519,23 +571,278 @@ const HandList = ({ round }: { round: GameRound }) => (
     </div>
 );
 
-const HandDialog = ({ round }: { round: GameRound }) => (
-    <>
-        <DialogHeader>
-            <DialogTitle>
-                Your hand ({round.handCount}/{round.handLimit ?? "?"})
-            </DialogTitle>
-            <DialogDescription>
-                Only your team sees these cards. {round.deckCount} cards left in
-                the deck.
-            </DialogDescription>
-        </DialogHeader>
-        <HandList round={round} />
-    </>
-);
+const HandDialog = ({ round }: { round: GameRound }) => {
+    const [playing, setPlaying] = useState<GameCard | null>(null);
+    // Kaart is weg (gespeeld of weggegooid): terug naar de hand.
+    const stillInHand = round.hand?.some(
+        (c) => c.instance === playing?.instance,
+    );
+    if (playing && stillInHand) {
+        return (
+            <PlayCard
+                round={round}
+                card={playing}
+                back={() => setPlaying(null)}
+            />
+        );
+    }
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>
+                    Your hand ({round.handCount}/{round.handLimit ?? "?"})
+                </DialogTitle>
+                <DialogDescription>
+                    Only your team sees these cards. {round.deckCount} cards
+                    left in the deck. Time bonuses count when they are in your
+                    hand at the end of the round.
+                </DialogDescription>
+            </DialogHeader>
+            <HandList round={round} onPlay={setPlaying} />
+        </>
+    );
+};
+
+const EFFECT_HELP: Record<string, string> = {
+    veto: "Refuses the open question: it gets no answer.",
+    randomize:
+        "Replaces the open question with a random one of the same category, at the same place.",
+    duplicate: "Becomes a copy of another card in your hand.",
+    move: "Tells the seekers you are moving.",
+    "discard-draw": "Discard cards from your hand and draw new ones.",
+    "expand-hand": "Makes your hand bigger for the rest of the round.",
+    curse: "Played on the seekers.",
+};
+
+/** Een kaart spelen: kosten kiezen, doelkaart, en dan naar de server. */
+const PlayCard = ({
+    round,
+    card,
+    back,
+}: {
+    round: GameRound;
+    card: GameCard;
+    back: () => void;
+}) => {
+    const $questions = useStore(questions);
+    const effect = card.effect ?? { kind: "unknown" };
+    const others = (round.hand ?? []).filter(
+        (c) => c.instance !== card.instance,
+    );
+    const toDiscard =
+        (card.cost?.discard ?? 0) +
+        (effect.kind === "discard-draw" ? Number(effect.discard) : 0);
+    const [discard, setDiscard] = useState<string[]>([]);
+    const [target, setTarget] = useState<string | null>(null);
+    const pending = round.asked.find((q) => q.key === round.pendingKey);
+
+    let blocked: string | null = null;
+    if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
+        blocked = "There is no open question.";
+    } else if (
+        effect.kind === "randomize" &&
+        pending &&
+        !canRandomize(pending.category)
+    ) {
+        blocked = `${CATEGORY_LABEL[pending.category] ?? pending.category} questions cannot be randomized in the app.`;
+    } else if (others.length < toDiscard) {
+        blocked = `You need ${toDiscard} other card${toDiscard === 1 ? "" : "s"} to discard.`;
+    } else if (effect.kind === "duplicate" && others.length === 0) {
+        blocked = "There is no other card to copy.";
+    }
+
+    const ready =
+        !blocked &&
+        discard.length === toDiscard &&
+        (effect.kind !== "duplicate" ||
+            (target !== null && !discard.includes(target)));
+
+    const play = async () => {
+        const action: Record<string, unknown> = {
+            type: "play-card",
+            card: card.instance,
+            discard,
+        };
+        if (effect.kind === "duplicate") action.target = target;
+        if (effect.kind === "randomize") {
+            const replacement = randomizeQuestion(
+                $questions.find((q) => q.key === pending?.key),
+            );
+            if (!replacement) {
+                return alert("No other question of this kind is available.");
+            }
+            action.question = replacement;
+        }
+        if (await sendAction(action)) back();
+    };
+
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>Play &ldquo;{card.title}&rdquo;</DialogTitle>
+                <DialogDescription>
+                    {EFFECT_HELP[effect.kind] ?? ""} The seekers see which card
+                    you played.
+                </DialogDescription>
+            </DialogHeader>
+            <CardView card={card} />
+            {blocked && <p className="text-sm text-red-500">{blocked}</p>}
+            {!blocked && toDiscard > 0 && (
+                <>
+                    <p className="text-sm">
+                        Choose {toDiscard} card{toDiscard === 1 ? "" : "s"} to
+                        discard ({discard.length}/{toDiscard}):
+                    </p>
+                    {others.map((c) => (
+                        <CardView
+                            key={c.instance}
+                            card={c}
+                            selected={discard.includes(c.instance)}
+                            onClick={() =>
+                                setDiscard((current) =>
+                                    current.includes(c.instance)
+                                        ? current.filter(
+                                              (x) => x !== c.instance,
+                                          )
+                                        : [...current, c.instance].slice(
+                                              -toDiscard,
+                                          ),
+                                )
+                            }
+                        />
+                    ))}
+                </>
+            )}
+            {!blocked && effect.kind === "duplicate" && (
+                <>
+                    <p className="text-sm">Choose the card to copy:</p>
+                    {others
+                        .filter((c) => !discard.includes(c.instance))
+                        .map((c) => (
+                            <CardView
+                                key={c.instance}
+                                card={c}
+                                selected={target === c.instance}
+                                onClick={() => setTarget(c.instance)}
+                            />
+                        ))}
+                </>
+            )}
+            <div className="flex gap-2">
+                <Button variant="outline" onClick={back}>
+                    Back
+                </Button>
+                <Button className="flex-1" disabled={!ready} onClick={play}>
+                    Play card
+                </Button>
+            </div>
+        </>
+    );
+};
+
+/** Lopende curses, voor iedereen zichtbaar. */
+const CurseList = ({
+    game,
+    round,
+    now,
+}: {
+    game: GameState;
+    round: GameRound;
+    now: number;
+}) => {
+    const active = round.curses.filter((c) => curseActive(c, now));
+    if (!active.length || round.endedAt !== null) return null;
+    const hider = game.role === "hider";
+    return (
+        <div className="flex flex-col gap-1">
+            {active.map((curse: GameCurse) => (
+                <div
+                    key={curse.id}
+                    className="rounded bg-purple-500/20 px-2 py-1"
+                >
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">
+                            Curse: {curse.card.title}
+                        </span>
+                        <span className="font-mono tabular-nums">
+                            {curse.endsAt !== null
+                                ? formatDuration(curse.endsAt - now)
+                                : "until done"}
+                        </span>
+                    </div>
+                    {curse.card.text && (
+                        <p className="whitespace-pre-line text-xs">
+                            {curse.card.text}
+                        </p>
+                    )}
+                    {curse.blocksQuestions && (
+                        <p className="text-xs">No questions while it runs.</p>
+                    )}
+                    {curse.requiresCompletion && (
+                        <div className="flex flex-wrap items-center gap-1 pt-1">
+                            {!hider && !curse.completionClaim && (
+                                <Button
+                                    size="sm"
+                                    onClick={() =>
+                                        sendAction({
+                                            type: "curse-done",
+                                            curseId: curse.id,
+                                        })
+                                    }
+                                >
+                                    We did it
+                                </Button>
+                            )}
+                            {!hider && curse.completionClaim && (
+                                <span className="text-xs">
+                                    Waiting for the hiders to confirm…
+                                </span>
+                            )}
+                            {hider && curse.completionClaim && (
+                                <>
+                                    <span className="text-xs">
+                                        {playerName(
+                                            game,
+                                            curse.completionClaim.by,
+                                        )}{" "}
+                                        says it is done.
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        onClick={() =>
+                                            sendAction({
+                                                type: "confirm-curse",
+                                                curseId: curse.id,
+                                            })
+                                        }
+                                    >
+                                        Confirm
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                            sendAction({
+                                                type: "reject-curse",
+                                                curseId: curse.id,
+                                            })
+                                        }
+                                    >
+                                        Not yet
+                                    </Button>
+                                </>
+                            )}
+                        </div>
+                    )}
+                </div>
+            ))}
+        </div>
+    );
+};
 
 const LOG_TEXT: Record<string, string> = {
     "round-start": "Round started",
+    "hiding-ended": "ended the hiding time: seeking starts",
     ask: "asked a question",
     answer: "answered",
     draw: "drew",
@@ -544,48 +851,164 @@ const LOG_TEXT: Record<string, string> = {
     "found-claim": "says the hiders are found",
     "found-reject": "says they were not found",
     "round-end": "confirmed: found",
+    play: "played",
+    veto: "vetoed the question",
+    randomize: "randomized the question",
+    "curse-done-claim": "says the curse is done",
+    "curse-done": "confirmed the curse is done",
+    "curse-done-reject": "says the curse is not done yet",
 };
+
+const time = (at: number) =>
+    new Date(at).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+
+/** Tijdlijn van een ronde: vragen, antwoorden en kaarten. */
+const Timeline = ({
+    game,
+    entries,
+    asked,
+}: {
+    game: GameState;
+    entries: LogEntry[];
+    asked: GameRound["asked"];
+}) => (
+    <ul className="flex flex-col gap-1 text-sm">
+        {[...entries].reverse().map((entry, i) => {
+            const question = asked.find((q) => q.key === entry.questionKey);
+            return (
+                <li key={i} className="flex gap-2">
+                    <span className="font-mono text-muted-foreground">
+                        {time(entry.at)}
+                    </span>
+                    <span>
+                        {entry.by ? `${playerName(game, entry.by)} ` : ""}
+                        {LOG_TEXT[entry.kind] ?? entry.kind}
+                        {entry.played && ` "${entry.played.title}"`}
+                        {question &&
+                            ` (${CATEGORY_LABEL[question.category] ?? question.category})`}
+                        {entry.late && " — late"}
+                        {entry.cards
+                            ? `${entry.played ? ", discarding" : ""}: ${entry.cards.map((c) => c.title).join(", ")}`
+                            : entry.count !== null
+                              ? ` ${entry.played ? "and discarded " : ""}${entry.count} card${entry.count === 1 ? "" : "s"}`
+                              : ""}
+                    </span>
+                </li>
+            );
+        })}
+    </ul>
+);
 
 const LogDialog = ({ game }: { game: GameState }) => {
     const round = game.round!;
-    const time = (at: number) =>
-        new Date(at).toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-        });
     return (
         <>
             <DialogHeader>
                 <DialogTitle>Round {round.number} log</DialogTitle>
             </DialogHeader>
-            <ul className="flex flex-col gap-1 text-sm">
-                {[...round.log].reverse().map((entry, i) => {
-                    const asked = round.asked.find(
-                        (q) => q.key === entry.questionKey,
-                    );
-                    return (
-                        <li key={i} className="flex gap-2">
-                            <span className="font-mono text-muted-foreground">
-                                {time(entry.at)}
+            <Timeline game={game} entries={round.log} asked={round.asked} />
+        </>
+    );
+};
+
+/** Score per ronde en de stand over alle rondes. */
+const ScoresDialog = ({ game }: { game: GameState }) => {
+    const [open, setOpen] = useState<number | null>(null);
+    const teams = game.teams
+        .map((team) => {
+            const rounds = game.results.filter(
+                (r) => r.hiderTeamId === team.id,
+            );
+            return {
+                team,
+                rounds: rounds.length,
+                best: Math.max(0, ...rounds.map((r) => r.scoreMs)),
+                total: rounds.reduce((sum, r) => sum + r.scoreMs, 0),
+            };
+        })
+        .filter((t) => t.rounds > 0)
+        .sort((a, b) => b.best - a.best);
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>Scores</DialogTitle>
+                <DialogDescription>
+                    Score = time hidden after the hiding time + time bonuses in
+                    hand at the end.
+                </DialogDescription>
+            </DialogHeader>
+            <table className="w-full text-sm">
+                <thead>
+                    <tr className="text-left text-muted-foreground">
+                        <th>Team</th>
+                        <th className="text-right">Best</th>
+                        <th className="text-right">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {teams.map((t, i) => (
+                        <tr key={t.team.id}>
+                            <td>
+                                {i === 0 ? "🏆 " : ""}
+                                {t.team.name}
+                            </td>
+                            <td className="text-right font-mono">
+                                {formatDuration(t.best)}
+                            </td>
+                            <td className="text-right font-mono">
+                                {formatDuration(t.total)}
+                            </td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <div className="flex flex-col gap-2">
+                {[...game.results].reverse().map((result) => (
+                    <div key={result.number} className="rounded-md border p-2">
+                        <button
+                            className="flex w-full items-center justify-between gap-2 text-left text-sm"
+                            onClick={() =>
+                                setOpen(
+                                    open === result.number
+                                        ? null
+                                        : result.number,
+                                )
+                            }
+                        >
+                            <span className="font-semibold">
+                                Round {result.number}:{" "}
+                                {teamName(game, result.hiderTeamId)}
                             </span>
-                            <span>
-                                {entry.by
-                                    ? `${playerName(game, entry.by)} `
+                            <span className="font-mono">
+                                {formatDuration(result.seekingMs)}
+                                {result.bonusMinutes
+                                    ? ` + ${result.bonusMinutes} min = ${formatDuration(result.scoreMs)}`
                                     : ""}
-                                {LOG_TEXT[entry.kind] ?? entry.kind}
-                                {asked &&
-                                    ` (${CATEGORY_LABEL[asked.category] ?? asked.category})`}
-                                {entry.late && " — late"}
-                                {entry.cards
-                                    ? `: ${entry.cards.map((c) => c.title).join(", ")}`
-                                    : entry.count !== null
-                                      ? ` ${entry.count} card${entry.count === 1 ? "" : "s"}`
-                                      : ""}
                             </span>
-                        </li>
-                    );
-                })}
-            </ul>
+                        </button>
+                        {open === result.number && (
+                            <div className="pt-2">
+                                {result.finalHand.length > 0 && (
+                                    <p className="pb-1 text-xs">
+                                        Hand at the end:{" "}
+                                        {result.finalHand
+                                            .map((c) => c.title)
+                                            .join(", ")}
+                                    </p>
+                                )}
+                                <Timeline
+                                    game={game}
+                                    entries={result.log}
+                                    asked={result.asked ?? []}
+                                />
+                            </div>
+                        )}
+                    </div>
+                ))}
+            </div>
         </>
     );
 };

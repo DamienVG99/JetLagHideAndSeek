@@ -21,6 +21,25 @@ export type AskedQuestion = {
     deadline: number;
     answeredAt: number | null;
     late: boolean;
+    /** Geweigerd met een kaart: er komt geen antwoord. */
+    vetoed?: boolean;
+    /** Vervangen door een willekeurige vraag uit dezelfde categorie. */
+    randomized?: boolean;
+};
+
+export type Curse = {
+    id: string;
+    /** Gespeelde kaart-instantie. */
+    card: string;
+    playedBy: string;
+    playedAt: number;
+    /** Einde van de looptijd, of null zonder looptijd. */
+    endsAt: number | null;
+    blocksQuestions: boolean;
+    requiresCompletion: boolean;
+    /** Zoekers melden dat de opdracht klaar is; verstoppers bevestigen. */
+    completionClaim: { at: number; by: string } | null;
+    completedAt: number | null;
 };
 
 export type LogEntry = {
@@ -28,6 +47,7 @@ export type LogEntry = {
     by: string | null;
     kind:
         | "round-start"
+        | "hiding-ended"
         | "ask"
         | "answer"
         | "draw"
@@ -35,10 +55,18 @@ export type LogEntry = {
         | "discard"
         | "found-claim"
         | "found-reject"
-        | "round-end";
+        | "round-end"
+        | "play"
+        | "veto"
+        | "randomize"
+        | "curse-done-claim"
+        | "curse-done"
+        | "curse-done-reject";
     questionKey?: number;
     /** Kaart-instanties (alleen zichtbaar voor de verstoppers). */
     cards?: string[];
+    /** Gespeelde kaart: voor iedereen zichtbaar. */
+    played?: string;
     late?: boolean;
 };
 
@@ -57,6 +85,9 @@ export type Round = {
     hand: string[];
     /** Getrokken kaarten waaruit de verstoppers nog moeten kiezen. */
     offer: { cards: string[]; keep: number; questionKey: number } | null;
+    /** Extra handruimte door gespeelde kaarten. */
+    handLimitBonus: number;
+    curses: Curse[];
     log: LogEntry[];
 };
 
@@ -68,6 +99,14 @@ export type RoundResult = {
     endedAt: number;
     /** Tijd vanaf het einde van de verstoptijd tot gevonden. */
     seekingMs: number;
+    /** Tijdbonussen die bij het einde in de hand zaten. */
+    bonusMinutes: number;
+    /** Kaarten in de hand bij het einde (na de ronde zichtbaar voor iedereen). */
+    finalHand: string[];
+    /** Score = zoektijd + tijdbonussen. */
+    scoreMs: number;
+    asked: AskedQuestion[];
+    log: LogEntry[];
 };
 
 const MINUTE = 60_000;
@@ -108,6 +147,8 @@ export const newRound = (
     discard: [],
     hand: [],
     offer: null,
+    handLimitBonus: 0,
+    curses: [],
     log: [{ at: now, by: null, kind: "round-start" }],
 });
 
@@ -197,7 +238,22 @@ export const mergeQuestions = (
 };
 
 /** Handlimiet nu (later kunnen kaarten die verhogen). */
-export const handLimit = (content: GameContent) => content.rules.handLimit;
+export const handLimit = (content: GameContent, round?: Round) =>
+    content.rules.handLimit + (round?.handLimitBonus ?? 0);
+
+/** Loopt deze curse nog? */
+export const curseActive = (curse: Curse, now: number) =>
+    curse.completedAt === null &&
+    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
+
+/** Tijdbonus van de kaarten in een hand, in minuten. */
+export const bonusMinutes = (content: GameContent, hand: string[]) =>
+    hand.reduce((sum, instance) => {
+        const card = content.cards.find((c) => c.id === cardIdOf(instance));
+        return card?.effect.kind === "time-bonus"
+            ? sum + card.effect.minutes
+            : sum;
+    }, 0);
 
 export const log = (round: Round, entry: LogEntry): Round => ({
     ...round,

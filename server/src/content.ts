@@ -146,6 +146,21 @@ const categoryRulesSchema = z
         path: ["keep"],
     });
 
+export const GAME_SIZES = ["small", "medium", "large"] as const;
+export type GameSize = (typeof GAME_SIZES)[number];
+
+/** Wat per spelgrootte anders kan; de rest komt van de algemene regels. */
+const sizeRulesSchema = z
+    .object({
+        hidingMinutes: positive.optional(),
+        handLimit: z.number().int().positive().optional(),
+        uniqueQuestions: z.boolean().optional(),
+        categories: z
+            .record(z.enum(CATEGORIES), categoryRulesSchema)
+            .optional(),
+    })
+    .strict();
+
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
@@ -153,6 +168,8 @@ export const rulesSchema = z
         /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
         uniqueQuestions: z.boolean().default(false),
         categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
+        /** Afwijkingen per spelgrootte; de spelleider kiest de grootte. */
+        sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
     })
     .strict()
     .superRefine((rules, ctx) => {
@@ -167,6 +184,22 @@ export const rulesSchema = z
         }
     });
 export type Rules = z.infer<typeof rulesSchema>;
+
+/** Spelgroottes die in rules.json staan (leeg = geen keuze). */
+export const sizesOf = (rules: Rules) =>
+    GAME_SIZES.filter((size) => rules.sizes?.[size]);
+
+/** De regels voor één spelgrootte: algemene regels met de afwijkingen erover. */
+export const rulesForSize = (rules: Rules, size: GameSize | null): Rules => {
+    const { sizes, ...base } = rules;
+    const extra = size ? sizes?.[size] : undefined;
+    if (!extra) return base;
+    return {
+        ...base,
+        ...extra,
+        categories: { ...base.categories, ...extra.categories },
+    } as Rules;
+};
 
 export type Content =
     | {
@@ -262,5 +295,9 @@ export const summarizeContent = (content: Content) => {
         uniqueCards: content.cards.length,
         byType,
         categories: Object.keys(content.rules.categories),
+        sizes: sizesOf(content.rules).map((size) => ({
+            size,
+            hidingMinutes: rulesForSize(content.rules, size).hidingMinutes,
+        })),
     };
 };

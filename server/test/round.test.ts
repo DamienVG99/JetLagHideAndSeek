@@ -38,6 +38,7 @@ const started = () => {
     act(a.player.id, { type: "join-team", teamId: rood.id });
     act(host.id, { type: "set-hider-team", teamId: blauw.id });
     act(host.id, { type: "set-map", map: { location: 1 } });
+    act(host.id, { type: "set-size", size: "large" });
     act(host.id, { type: "start" });
     return { game, host, anna: a.player, bram: b.player, rood, blauw };
 };
@@ -301,4 +302,41 @@ test("gevonden: zoekers melden, verstoppers bevestigen; dan rollen wisselen", ()
     assert.deepEqual(round.hand, []);
     assert.deepEqual(g.game.questions, []);
     assert.equal(viewFor(g.game, s.anna.id).role, "hider");
+});
+
+test("spelgrootte: verplicht kiezen als rules.json groottes kent", () => {
+    // Zelfde opzet als started(), maar zonder te starten.
+    let { game, player: host } = createGame("Host");
+    const b = addPlayer(game, "Bram");
+    game = b.game;
+    const act = (who: string, action: object) =>
+        (game = applyAction(game, who, action, { content, now: T0 }));
+    act(host.id, { type: "create-team", name: "Rood" });
+    act(b.player.id, { type: "create-team", name: "Blauw" });
+    act(host.id, { type: "set-hider-team", teamId: game.teams[1].id });
+    act(host.id, { type: "set-map", map: {} });
+    fails(() => act(host.id, { type: "start" }), /spelgrootte/);
+    fails(
+        () => act(b.player.id, { type: "set-size", size: "large" }),
+        /spelleider/,
+    );
+    act(host.id, { type: "set-size", size: "medium" });
+    act(host.id, { type: "start" });
+    // Voorbeeld: medium = 20 min verstoppen en hand 6, de rest algemeen
+    assert.equal(game.round!.hidingEndsAt, T0 + 20 * MIN);
+    assert.equal(game.content!.rules.handLimit, 6);
+    assert.equal(game.content!.rules.categories.radius!.draw, 2);
+    assert.ok(!("sizes" in game.content!.rules));
+});
+
+test("verstoptijd overslaan: verstoppers of spelleider, alleen tijdens verstoppen", () => {
+    const s = started();
+    const g = run(s.game);
+    fails(() => g.act(s.anna.id, { type: "end-hiding" }, 5), /verstopteam/);
+    g.act(s.bram.id, { type: "end-hiding" }, 5);
+    assert.equal(g.game.round!.hidingEndsAt, T0 + 5 * MIN);
+    fails(() => g.act(s.bram.id, { type: "end-hiding" }, 6), /al voorbij/);
+    // Zoeken mag nu meteen
+    g.act(s.anna.id, { type: "set-questions", questions: [radius(1)] }, 6);
+    g.act(s.anna.id, { type: "ask-question", key: 1 }, 6);
 });

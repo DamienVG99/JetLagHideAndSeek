@@ -89,6 +89,33 @@ Kaarten en regels staan nooit in de repo of in het image, alleen in het volume v
     docker exec jetlag-server-1 wget -qO- --post-data= http://localhost:3000/api/content/reload
     ```
 
+**Wat een kaart doet** staat in `effect`. De titel en tekst zijn alleen voor de spelers; de app voert het effect uit:
+
+| `effect.kind`  | Velden                                                     | Wat de app doet                                                                                                                                                    |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `time-bonus`   | `minutes`                                                  | Telt bij de score als hij aan het eind van de ronde in de hand zit.                                                                                                |
+| `veto`         |                                                            | De open vraag vervalt zonder antwoord (en zonder kaarten trekken).                                                                                                 |
+| `randomize`    |                                                            | De open vraag wordt een willekeurige andere uit dezelfde categorie, op dezelfde plek.                                                                              |
+| `duplicate`    |                                                            | Wordt een kopie van een andere kaart in de hand.                                                                                                                   |
+| `move`         |                                                            | De zoekers zien dat de verstoppers verplaatsen.                                                                                                                    |
+| `discard-draw` | `discard`, `draw`                                          | Gooi zoveel kaarten weg en trek er zoveel nieuwe.                                                                                                                  |
+| `expand-hand`  | `extra`                                                    | De handlimiet gaat voor de rest van de ronde omhoog.                                                                                                               |
+| `curse`        | `durationMinutes`, `blocksQuestions`, `requiresCompletion` | Loopt de opgegeven tijd, of tot de zoekers de opdracht deden en de verstoppers dat bevestigen. Met `blocksQuestions` kunnen de zoekers zolang geen vragen stellen. |
+
+**Spelgroottes.** Met `sizes` in `rules.json` geef je per grootte (`small`, `medium`, `large`) aan wat anders is dan de algemene regels, bijvoorbeeld de verstoptijd:
+
+```json
+"sizes": {
+    "small": { "hidingMinutes": 10 },
+    "medium": { "hidingMinutes": 20, "handLimit": 6 },
+    "large": { "hidingMinutes": 30 }
+}
+```
+
+Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
+
+Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. In `rules.json` zorgt `"uniqueQuestions": true` ervoor dat dezelfde soort vraag met dezelfde waarde maar één keer per ronde gesteld kan worden.
+
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.
 
 **Back-up:** het volume bevat `games.sqlite`, `cards.json` en `rules.json`. Kopieer vooral de twee JSON-bestanden ergens veilig naartoe; spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd.

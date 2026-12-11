@@ -409,12 +409,41 @@ const ContentStatus = () => {
             .then(setSummary)
             .catch(() => setSummary(null));
     }, []);
+    const game = useStore(gameState)!;
     if (!summary) return null;
     if (summary.ok) {
+        const sizes = summary.sizes ?? [];
         return (
-            <p className="w-full text-xs text-muted-foreground">
-                Deck: {summary.deckSize} cards.
-            </p>
+            <div className="flex w-full flex-col gap-2">
+                {sizes.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                        <span className="text-sm">Game size</span>
+                        <div className="flex gap-1">
+                            {sizes.map(({ size, hidingMinutes }) => (
+                                <Button
+                                    key={size}
+                                    size="sm"
+                                    className="flex-1"
+                                    variant={
+                                        game.size === size
+                                            ? "default"
+                                            : "outline"
+                                    }
+                                    onClick={() =>
+                                        sendAction({ type: "set-size", size })
+                                    }
+                                >
+                                    {size[0].toUpperCase() + size.slice(1)} ·{" "}
+                                    {hidingMinutes} min
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                <p className="text-xs text-muted-foreground">
+                    Deck: {summary.deckSize} cards.
+                </p>
+            </div>
         );
     }
     return (
