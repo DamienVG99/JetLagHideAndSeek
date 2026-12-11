@@ -15,7 +15,8 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
-import { questionsSchema } from "@/maps/schema";
+import { hiderifyQuestion } from "@/maps";
+import { questionSchema, questionsSchema } from "@/maps/schema";
 
 export type GamePlayer = { id: string; name: string; teamId: string | null };
 export type GameTeam = { id: string; name: string };
@@ -261,22 +262,67 @@ export const pushQuestionsNow = async () => {
     return sendAction({ type: "set-questions", questions: questions.get() });
 };
 
-/** Huidige GPS-positie, of null als die er niet is. */
-export const currentPosition = () =>
-    new Promise<{ latitude: number; longitude: number } | null>((resolve) => {
-        if (typeof navigator === "undefined" || !navigator.geolocation) {
-            return resolve(null);
-        }
+// ---------- Live GPS ----------
+// Tijdens een spel houdt de app één GPS-watch bij. Vragen stellen en hider
+// mode gebruiken die positie, zodat er nooit op een nieuwe fix gewacht wordt.
+
+type Position = { latitude: number; longitude: number; at: number };
+let livePosition: Position | null = null;
+let liveWatch: number | null = null;
+const positionListeners = new Set<(position: Position) => void>();
+
+const startLiveGps = () => {
+    if (liveWatch !== null || typeof navigator === "undefined") return;
+    if (!navigator.geolocation) return;
+    liveWatch = navigator.geolocation.watchPosition(
+        ({ coords }) => {
+            livePosition = {
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                at: Date.now(),
+            };
+            positionListeners.forEach((listener) => listener(livePosition!));
+        },
+        () => {},
+        { enableHighAccuracy: true, maximumAge: 10_000 },
+    );
+};
+
+const stopLiveGps = () => {
+    if (liveWatch !== null) navigator.geolocation?.clearWatch(liveWatch);
+    liveWatch = null;
+    livePosition = null;
+};
+
+/** Huidige GPS-positie (de live positie als die recent is), of null. */
+export const currentPosition = async (): Promise<{
+    latitude: number;
+    longitude: number;
+} | null> => {
+    if (livePosition && Date.now() - livePosition.at < 60_000) {
+        return livePosition;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+        return null;
+    }
+    return new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), 10_000);
         navigator.geolocation.getCurrentPosition(
-            ({ coords }) =>
+            ({ coords }) => {
+                clearTimeout(timer);
                 resolve({
                     latitude: coords.latitude,
                     longitude: coords.longitude,
-                }),
-            () => resolve(null),
-            { enableHighAccuracy: true, timeout: 15_000, maximumAge: 15_000 },
+                });
+            },
+            () => {
+                clearTimeout(timer);
+                resolve(null);
+            },
+            { enableHighAccuracy: true, timeout: 10_000, maximumAge: 30_000 },
         );
     });
+};
 
 const pushMap = debounce(() => {
     if (!gameState.get() || !isHost.get()) return;
@@ -310,61 +356,81 @@ const listenForLocalChanges = () => {
 // de app berekent dan de antwoorden. Daarbuiten zet het spel hem weer uit.
 
 let hiderModeByGame = false;
-let gpsWatch: number | null = null;
+/** Er is een echte GPS-positie (niet alleen het midden van de kaart). */
+let hasGpsFix = false;
 
-const stopGps = () => {
-    if (gpsWatch !== null) navigator.geolocation?.clearWatch(gpsWatch);
-    gpsWatch = null;
+const followPosition = ({ latitude, longitude }: Position) => {
+    const current = hiderMode.get();
+    const moved =
+        current === false
+            ? Infinity
+            : turf.distance(
+                  [current.longitude, current.latitude],
+                  [longitude, latitude],
+                  { units: "meters" },
+              );
+    // Alleen bij echte verplaatsing: elke update rekent de kaart opnieuw.
+    if (moved > 25 || !hasGpsFix) hiderMode.set({ latitude, longitude });
+    hasGpsFix = true;
+};
+
+/** Veld met het antwoord, per soort vraag. */
+const ANSWER_FIELD: Record<string, string> = {
+    radius: "within",
+    thermometer: "warmer",
+    matching: "same",
+    measuring: "hiderCloser",
+    tentacles: "location",
+};
+
+/**
+ * Het antwoord op een gestelde vraag, uitgerekend vanaf de locatie van de
+ * verstopper (hider mode). De verstopper verstuurt het zelf, binnen de
+ * antwoordtijd. Null als er geen locatie is of het niet lukt.
+ */
+export const computeAnswer = async (
+    key: number,
+): Promise<{ answer: unknown; fromGps: boolean } | null> => {
+    const game = gameState.get();
+    if (!game || hiderMode.get() === false) return null;
+    const parsed = questionSchema.safeParse(
+        game.questions.find((q: any) => q?.key === key),
+    );
+    if (!parsed.success) {
+        console.warn("Question not understood", parsed.error);
+        return null;
+    }
+    const question = structuredClone(parsed.data);
+    // Gestelde vragen liggen vast; hider mode rekent alleen "losse" vragen door.
+    question.data.drag = true;
+    await hiderifyQuestion(question);
+    const answer = (question.data as any)[ANSWER_FIELD[question.id]];
+    return answer === undefined ? null : { answer, fromGps: hasGpsFix };
 };
 
 const startHiderMode = () => {
     if (hiderModeByGame) return;
     hiderModeByGame = true;
-    if (hiderMode.get() === false) {
+    if (livePosition) {
+        followPosition(livePosition);
+    } else if (hiderMode.get() === false) {
         const center = leafletMapContext.get()?.getCenter();
         hiderMode.set({
             latitude: center?.lat ?? 0,
             longitude: center?.lng ?? 0,
         });
     }
-    if (!navigator.geolocation) {
+    positionListeners.add(followPosition);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
         toast.info("Hider mode is on. Set your location in the options.");
-        return;
     }
-    gpsWatch = navigator.geolocation.watchPosition(
-        ({ coords }) => {
-            const current = hiderMode.get();
-            const moved =
-                current === false
-                    ? Infinity
-                    : turf.distance(
-                          [current.longitude, current.latitude],
-                          [coords.longitude, coords.latitude],
-                          { units: "meters" },
-                      );
-            // Alleen bij echte verplaatsing: elke update rekent de kaart opnieuw.
-            if (moved > 25) {
-                hiderMode.set({
-                    latitude: coords.latitude,
-                    longitude: coords.longitude,
-                });
-            }
-        },
-        () => {
-            toast.info(
-                "Hider mode is on, but your location is unavailable. Set it in the options.",
-                { toastId: "hider-gps" },
-            );
-            stopGps();
-        },
-        { enableHighAccuracy: true, maximumAge: 10_000 },
-    );
 };
 
 const stopHiderMode = () => {
     if (!hiderModeByGame) return;
     hiderModeByGame = false;
-    stopGps();
+    hasGpsFix = false;
+    positionListeners.delete(followPosition);
     hiderMode.set(false);
 };
 
@@ -372,6 +438,8 @@ const stopHiderMode = () => {
 let followMeByGame = false;
 const syncLiveLocation = (game: GameState | null) => {
     const playing = !!game && game.status === "playing";
+    if (playing) startLiveGps();
+    else stopLiveGps();
     if (playing && !followMeByGame && !followMe.get()) {
         followMeByGame = true;
         followMe.set(true);
