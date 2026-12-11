@@ -1,0 +1,24 @@
+{
+    "name": "jlhs-server",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=22.18"
+    },
+    "scripts": {
+        "start": "node src/main.ts",
+        "dev": "DATA_DIR=./data node --watch src/main.ts",
+        "test": "node --test \"test/*.test.ts\"",
+        "typecheck": "tsc --noEmit",
+        "validate": "node src/validate-cli.ts"
+    },
+    "dependencies": {
+        "ws": "^8.18.3",
+        "zod": "^3.25.28"
+    },
+    "devDependencies": {
+        "@types/node": "^22.15.0",
+        "@types/ws": "^8.18.1",
+        "typescript": "^5.8.3"
+    }
+}

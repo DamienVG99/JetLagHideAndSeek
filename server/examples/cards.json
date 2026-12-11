@@ -1,0 +1,49 @@
+{
+    "cards": [
+        {
+            "id": "voorbeeld-tijdbonus",
+            "type": "time-bonus",
+            "title": "Voorbeeld: tijdbonus",
+            "text": "Verzonnen voorbeeldkaart. Vervang door je eigen kaarten.",
+            "count": 2,
+            "effect": { "kind": "time-bonus", "minutes": 5 }
+        },
+        {
+            "id": "voorbeeld-weigeren",
+            "type": "powerup",
+            "title": "Voorbeeld: vraag weigeren",
+            "text": "Verzonnen voorbeeldkaart.",
+            "effect": { "kind": "veto" }
+        },
+        {
+            "id": "voorbeeld-ruilen",
+            "type": "powerup",
+            "title": "Voorbeeld: kaarten ruilen",
+            "text": "Verzonnen voorbeeldkaart.",
+            "effect": { "kind": "discard-draw", "discard": 2, "draw": 2 }
+        },
+        {
+            "id": "voorbeeld-curse-pauze",
+            "type": "curse",
+            "title": "Voorbeeld: pauze",
+            "text": "Verzonnen voorbeeldkaart: de zoekers mogen even niets vragen.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "cost": { "discard": 1 }
+        },
+        {
+            "id": "voorbeeld-curse-opdracht",
+            "type": "curse",
+            "title": "Voorbeeld: opdracht",
+            "text": "Verzonnen voorbeeldkaart: de zoekers moeten eerst een opdracht doen.",
+            "effect": {
+                "kind": "curse",
+                "blocksQuestions": true,
+                "requiresCompletion": true
+            }
+        }
+    ]
+}

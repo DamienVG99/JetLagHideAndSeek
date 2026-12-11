@@ -1,0 +1,11 @@
+{
+    "hidingMinutes": 30,
+    "handLimit": 5,
+    "categories": {
+        "matching": { "draw": 2, "keep": 1, "answerMinutes": 5 },
+        "measuring": { "draw": 2, "keep": 1, "answerMinutes": 5 },
+        "radius": { "draw": 2, "keep": 1, "answerMinutes": 5 },
+        "thermometer": { "draw": 2, "keep": 1, "answerMinutes": 5 },
+        "tentacles": { "draw": 2, "keep": 1, "answerMinutes": 5 }
+    }
+}

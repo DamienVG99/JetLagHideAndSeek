@@ -27,6 +27,31 @@ services:
             - traefik.http.middlewares.jetlag-headers.headers.contentTypeNosniff=true
             - traefik.http.middlewares.jetlag-headers.headers.referrerPolicy=strict-origin-when-cross-origin
 
+    # Spelserver: lobby, teams, gedeelde vragen en (later) de kaarten.
+    # Kaarten en regels staan alleen in het volume (/data), nooit in het image.
+    server:
+        image: ${JLHS_SERVER_IMAGE:-ghcr.io/damienvg99/jetlaghideandseek-server:latest}
+        pull_policy: always
+        restart: unless-stopped
+        volumes:
+            - data:/data
+        networks:
+            - traefik
+        labels:
+            - traefik.enable=true
+            - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+            # Zelfde domein als de app, alleen /api. Hogere prioriteit dan de app-router.
+            - traefik.http.routers.jetlag-api.rule=Host(`${JLHS_DOMAIN:?Zet JLHS_DOMAIN}`) && PathPrefix(`/api`)
+            - traefik.http.routers.jetlag-api.priority=100
+            - traefik.http.routers.jetlag-api.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+            - traefik.http.routers.jetlag-api.tls=true
+            - traefik.http.routers.jetlag-api.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}
+            - traefik.http.services.jetlag-api.loadbalancer.server.port=3000
+            - traefik.http.routers.jetlag-api.middlewares=jetlag-headers
+
+volumes:
+    data:
+
 networks:
     traefik:
         name: ${TRAEFIK_NETWORK:-traefik}

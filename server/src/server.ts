@@ -1,0 +1,263 @@
+// HTTP-API en live verbinding (WebSocket) van de spelserver.
+//
+//   GET  /healthcheck
+//   GET  /api/content                 samenvatting kaarten/regels (zonder teksten)
+//   POST /api/content/reload          bestanden opnieuw inlezen
+//   POST /api/games            {name} nieuw spel; jij bent spelleider
+//   POST /api/games/:code/join {name} meedoen
+//   GET  /api/games/:code             stand (Authorization: Bearer <token>)
+//   POST /api/games/:code/actions {action}
+//   WS   /api/games/:code/ws?token=   stand bij elke wijziging
+import {
+    createServer as createHttpServer,
+    type IncomingMessage,
+    type ServerResponse,
+} from "node:http";
+
+import { WebSocket, WebSocketServer } from "ws";
+
+import { type Content, loadContent, summarizeContent } from "./content.ts";
+import {
+    addPlayer,
+    applyAction,
+    createGame,
+    type Game,
+    GameError,
+    normalizeCode,
+    viewFor,
+} from "./game.ts";
+import { Store } from "./store.ts";
+
+const MAX_BODY_BYTES = 2_000_000;
+
+export type ServerOptions = { dataDir: string };
+
+export const createServer = async ({ dataDir }: ServerOptions) => {
+    const store = new Store(dataDir);
+    let content: Content = await loadContent(dataDir);
+    const reloadContent = async () => {
+        content = await loadContent(dataDir);
+        if (!content.ok) {
+            console.warn("Kaarten/regels bevatten fouten:", content.errors);
+        }
+        return content;
+    };
+    if (!content.ok) console.warn("Kaarten/regels:", content.errors);
+
+    /** Open verbindingen per spel. */
+    const sockets = new Map<string, Set<{ ws: WebSocket; playerId: string }>>();
+
+    const broadcast = (game: Game) => {
+        for (const client of sockets.get(game.code) ?? []) {
+            if (!game.players.some((p) => p.id === client.playerId)) {
+                // Verwijderd uit het spel
+                client.ws.close(4403, "Verwijderd uit het spel");
+                continue;
+            }
+            if (client.ws.readyState === WebSocket.OPEN) {
+                client.ws.send(
+                    JSON.stringify({
+                        type: "state",
+                        game: viewFor(game, client.playerId),
+                    }),
+                );
+            }
+        }
+    };
+
+    const readBody = (req: IncomingMessage) =>
+        new Promise<any>((resolve, reject) => {
+            let size = 0;
+            const chunks: Buffer[] = [];
+            req.on("data", (chunk: Buffer) => {
+                size += chunk.length;
+                if (size > MAX_BODY_BYTES) {
+                    reject(new GameError("Verzoek te groot", 413));
+                    req.destroy();
+                } else chunks.push(chunk);
+            });
+            req.on("end", () => {
+                if (!chunks.length) return resolve({});
+                try {
+                    resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+                } catch {
+                    reject(new GameError("Geen geldige JSON"));
+                }
+            });
+            req.on("error", reject);
+        });
+
+    const send = (res: ServerResponse, status: number, body: unknown) => {
+        res.writeHead(status, {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-store",
+        });
+        res.end(JSON.stringify(body));
+    };
+
+    const loadGame = (rawCode: string) => {
+        const game = store.getGame(normalizeCode(rawCode));
+        if (!game) throw new GameError("Spel niet gevonden", 404);
+        return game;
+    };
+
+    const authenticate = (game: Game, token: string | null | undefined) => {
+        const playerId = token ? store.findSession(game.code, token) : null;
+        if (!playerId || !game.players.some((p) => p.id === playerId)) {
+            throw new GameError("Je zit niet (meer) in dit spel", 401);
+        }
+        return playerId;
+    };
+
+    const bearer = (req: IncomingMessage) =>
+        req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
+
+    const route = async (req: IncomingMessage, res: ServerResponse) => {
+        const url = new URL(req.url ?? "/", "http://localhost");
+        const path = url.pathname.replace(/\/+$/, "");
+        const method = req.method ?? "GET";
+
+        if (path === "/healthcheck") {
+            res.writeHead(200, { "Content-Type": "text/plain" });
+            return res.end("ok\n");
+        }
+        if (path === "/api/content" && method === "GET") {
+            return send(res, 200, summarizeContent(content));
+        }
+        if (path === "/api/content/reload" && method === "POST") {
+            return send(res, 200, summarizeContent(await reloadContent()));
+        }
+        if (path === "/api/games" && method === "POST") {
+            const { name } = await readBody(req);
+            // Nieuw spel = laatste versie van de bestanden
+            await reloadContent();
+            let created = createGame(String(name ?? ""));
+            while (store.hasGame(created.game.code)) {
+                created = createGame(String(name ?? ""));
+            }
+            store.saveGame(created.game);
+            const token = store.createSession(
+                created.game.code,
+                created.player.id,
+            );
+            return send(res, 201, {
+                token,
+                playerId: created.player.id,
+                game: viewFor(created.game, created.player.id),
+            });
+        }
+
+        const match = path.match(
+            /^\/api\/games\/([^/]+)(?:\/(join|actions))?$/,
+        );
+        if (match) {
+            const [, code, sub] = match;
+            if (sub === "join" && method === "POST") {
+                const { name } = await readBody(req);
+                const result = addPlayer(loadGame(code), String(name ?? ""));
+                store.saveGame(result.game);
+                const token = store.createSession(
+                    result.game.code,
+                    result.player.id,
+                );
+                broadcast(result.game);
+                return send(res, 201, {
+                    token,
+                    playerId: result.player.id,
+                    game: viewFor(result.game, result.player.id),
+                });
+            }
+            if (!sub && method === "GET") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                return send(res, 200, {
+                    playerId,
+                    game: viewFor(game, playerId),
+                });
+            }
+            if (sub === "actions" && method === "POST") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const { action } = await readBody(req);
+                const next = applyAction(game, playerId, action);
+                for (const p of game.players) {
+                    if (!next.players.some((q) => q.id === p.id)) {
+                        store.deleteSessions(game.code, p.id);
+                    }
+                }
+                store.saveGame(next);
+                broadcast(next);
+                return send(res, 200, { game: viewFor(next, playerId) });
+            }
+        }
+        throw new GameError("Niet gevonden", 404);
+    };
+
+    const http = createHttpServer((req, res) => {
+        route(req, res).catch((error) => {
+            if (error instanceof GameError) {
+                return send(res, error.status, { error: error.message });
+            }
+            if (error?.name === "ZodError") {
+                return send(res, 400, {
+                    error: error.issues?.[0]?.message ?? "Ongeldige invoer",
+                });
+            }
+            console.error(error);
+            send(res, 500, { error: "Serverfout" });
+        });
+    });
+
+    const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+    http.on("upgrade", (req, socket, head) => {
+        const url = new URL(req.url ?? "/", "http://localhost");
+        const match = url.pathname.match(/^\/api\/games\/([^/]+)\/ws$/);
+        let game: Game;
+        let playerId: string;
+        try {
+            if (!match) throw new GameError("Niet gevonden", 404);
+            game = loadGame(match[1]);
+            playerId = authenticate(game, url.searchParams.get("token"));
+        } catch (error: any) {
+            const status = error instanceof GameError ? error.status : 500;
+            socket.end(`HTTP/1.1 ${status} Error\r\nConnection: close\r\n\r\n`);
+            return;
+        }
+        wss.handleUpgrade(req, socket, head, (ws) => {
+            const client = { ws, playerId };
+            if (!sockets.has(game.code)) sockets.set(game.code, new Set());
+            sockets.get(game.code)!.add(client);
+            const latest = store.getGame(game.code) ?? game;
+            ws.send(
+                JSON.stringify({
+                    type: "state",
+                    game: viewFor(latest, playerId),
+                }),
+            );
+            // Houd de verbinding open achter proxies
+            const ping = setInterval(() => ws.ping(), 25_000);
+            ws.on("close", () => {
+                clearInterval(ping);
+                sockets.get(game.code)?.delete(client);
+            });
+            ws.on("error", () => ws.close());
+        });
+    });
+
+    const purge = setInterval(() => store.purgeIdle(), 60 * 60 * 1000);
+    store.purgeIdle();
+
+    return {
+        http,
+        store,
+        close: async () => {
+            clearInterval(purge);
+            for (const set of sockets.values()) {
+                for (const { ws } of set) ws.terminate();
+            }
+            wss.close();
+            await new Promise<void>((resolve) => http.close(() => resolve()));
+            store.close();
+        },
+    };
+};

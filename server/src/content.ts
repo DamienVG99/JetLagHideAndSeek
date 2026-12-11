@@ -1,0 +1,264 @@
+// Kaarten en spelregels. Die staan als bestanden op het server-volume (DATA_DIR),
+// nooit in de repo: de repo en het Docker-image zijn openbaar.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { z } from "zod";
+
+export const CARDS_FILE = "cards.json";
+export const RULES_FILE = "rules.json";
+
+/** Vraagcategorieën die de kaart-app kent; "photo" is optioneel. */
+export const APP_CATEGORIES = [
+    "matching",
+    "measuring",
+    "radius",
+    "thermometer",
+    "tentacles",
+] as const;
+export const CATEGORIES = [...APP_CATEGORIES, "photo"] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+const count = z.number().int().min(0);
+const positive = z.number().positive();
+
+/**
+ * Wat een kaart doet. De server voert alleen deze effecten uit; de titel en
+ * tekst van een kaart zijn voor de spelers.
+ */
+export const effectSchema = z.discriminatedUnion("kind", [
+    z
+        .object({
+            kind: z.literal("time-bonus"),
+            /** Minuten die bij de eindtijd opgeteld worden. */
+            minutes: positive,
+        })
+        .strict(),
+    /** Weiger de openstaande vraag. */
+    z.object({ kind: z.literal("veto") }).strict(),
+    /** Vervang de openstaande vraag door een willekeurige uit dezelfde categorie. */
+    z.object({ kind: z.literal("randomize") }).strict(),
+    /** Kopie van een andere kaart in je hand. */
+    z.object({ kind: z.literal("duplicate") }).strict(),
+    /** Verplaats je verstopplek. */
+    z.object({ kind: z.literal("move") }).strict(),
+    /** Gooi kaarten weg en trek nieuwe. */
+    z
+        .object({
+            kind: z.literal("discard-draw"),
+            discard: count,
+            draw: count,
+        })
+        .strict(),
+    /** Vergroot de handlimiet. */
+    z
+        .object({
+            kind: z.literal("expand-hand"),
+            extra: z.number().int().positive(),
+        })
+        .strict(),
+    z
+        .object({
+            kind: z.literal("curse"),
+            /** Hoe lang de curse loopt; leeg = tot hij voltooid is. */
+            durationMinutes: positive.optional(),
+            /** Zoekers mogen geen vragen stellen zolang hij loopt. */
+            blocksQuestions: z.boolean().default(false),
+            /** Zoekers moeten een opdracht voltooien (verstopper bevestigt). */
+            requiresCompletion: z.boolean().default(false),
+        })
+        .strict(),
+]);
+export type Effect = z.infer<typeof effectSchema>;
+
+const CARD_TYPES = ["time-bonus", "powerup", "curse"] as const;
+
+export const cardSchema = z
+    .object({
+        id: z
+            .string()
+            .regex(
+                /^[a-z0-9][a-z0-9-]*$/,
+                "alleen kleine letters, cijfers en streepjes",
+            ),
+        type: z.enum(CARD_TYPES),
+        title: z.string().trim().min(1),
+        text: z.string().default(""),
+        /** Hoe vaak deze kaart in het deck zit. */
+        count: z.number().int().min(1).default(1),
+        effect: effectSchema,
+        /** Wat het kost om de kaart te spelen. */
+        cost: z
+            .object({ discard: count.default(0) })
+            .strict()
+            .optional(),
+    })
+    .strict()
+    .superRefine((card, ctx) => {
+        const kind = card.effect.kind;
+        const expected =
+            kind === "time-bonus"
+                ? "time-bonus"
+                : kind === "curse"
+                  ? "curse"
+                  : "powerup";
+        if (card.type !== expected) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["type"],
+                message: `effect "${kind}" hoort bij type "${expected}", niet "${card.type}"`,
+            });
+        }
+    });
+export type Card = z.infer<typeof cardSchema>;
+
+export const cardsFileSchema = z
+    .object({ cards: z.array(cardSchema).min(1) })
+    .strict()
+    .superRefine(({ cards }, ctx) => {
+        const seen = new Map<string, number>();
+        cards.forEach((card, i) => {
+            const first = seen.get(card.id);
+            if (first !== undefined) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["cards", i, "id"],
+                    message: `id "${card.id}" komt al voor bij cards[${first}]`,
+                });
+            } else {
+                seen.set(card.id, i);
+            }
+        });
+    });
+
+const categoryRulesSchema = z
+    .object({
+        /** Kaarten die de verstopper trekt na deze vraag. */
+        draw: count,
+        /** Waarvan hij er zoveel mag houden. */
+        keep: count,
+        /** Tijd om te antwoorden. */
+        answerMinutes: positive,
+    })
+    .strict()
+    .refine((r) => r.keep <= r.draw, {
+        message: "keep mag niet groter zijn dan draw",
+        path: ["keep"],
+    });
+
+export const rulesSchema = z
+    .object({
+        hidingMinutes: positive,
+        handLimit: z.number().int().positive(),
+        categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
+    })
+    .strict()
+    .superRefine((rules, ctx) => {
+        for (const category of APP_CATEGORIES) {
+            if (!rules.categories[category]) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["categories", category],
+                    message: "ontbreekt",
+                });
+            }
+        }
+    });
+export type Rules = z.infer<typeof rulesSchema>;
+
+export type Content =
+    | {
+          ok: true;
+          cards: Card[];
+          rules: Rules;
+          errors: [];
+          loadedAt: number;
+      }
+    | { ok: false; errors: string[]; loadedAt: number };
+
+const formatPath = (path: (string | number)[]) =>
+    path
+        .map((p, i) =>
+            typeof p === "number" ? `[${p}]` : i === 0 ? p : `.${p}`,
+        )
+        .join("");
+
+/** Zod-fouten als leesbare regels, bijv. `cards.json: cards[3].effect.minutes: ...` */
+export const formatIssues = (file: string, error: z.ZodError) =>
+    error.issues.map((issue) => {
+        const where = formatPath(issue.path);
+        return `${file}: ${where ? `${where}: ` : ""}${issue.message}`;
+    });
+
+const readJson = async (dir: string, file: string) => {
+    let text: string;
+    try {
+        text = await readFile(join(dir, file), "utf8");
+    } catch (e: any) {
+        if (e?.code === "ENOENT") {
+            return { error: `${file}: bestand ontbreekt in ${dir}` };
+        }
+        return { error: `${file}: kan niet gelezen worden (${e?.message})` };
+    }
+    try {
+        return { data: JSON.parse(text) as unknown };
+    } catch (e: any) {
+        return { error: `${file}: geen geldige JSON (${e?.message})` };
+    }
+};
+
+/** Leest en controleert cards.json en rules.json uit `dir`. */
+export const loadContent = async (dir: string): Promise<Content> => {
+    const errors: string[] = [];
+    const loadedAt = Date.now();
+
+    const cardsJson = await readJson(dir, CARDS_FILE);
+    const rulesJson = await readJson(dir, RULES_FILE);
+
+    let cards: Card[] | undefined;
+    if ("error" in cardsJson) {
+        errors.push(cardsJson.error!);
+    } else {
+        const parsed = cardsFileSchema.safeParse(cardsJson.data);
+        if (parsed.success) cards = parsed.data.cards;
+        else errors.push(...formatIssues(CARDS_FILE, parsed.error));
+    }
+
+    let rules: Rules | undefined;
+    if ("error" in rulesJson) {
+        errors.push(rulesJson.error!);
+    } else {
+        const parsed = rulesSchema.safeParse(rulesJson.data);
+        if (parsed.success) rules = parsed.data;
+        else errors.push(...formatIssues(RULES_FILE, parsed.error));
+    }
+
+    if (errors.length || !cards || !rules) {
+        return { ok: false, errors, loadedAt };
+    }
+    return { ok: true, cards, rules, errors: [], loadedAt };
+};
+
+/** Samenvatting zonder kaartteksten, voor de app en de beheerpagina. */
+export const summarizeContent = (content: Content) => {
+    if (!content.ok) {
+        return {
+            ok: false,
+            errors: content.errors,
+            loadedAt: content.loadedAt,
+        };
+    }
+    const byType: Record<string, number> = {};
+    for (const card of content.cards) {
+        byType[card.type] = (byType[card.type] ?? 0) + card.count;
+    }
+    return {
+        ok: true,
+        errors: [],
+        loadedAt: content.loadedAt,
+        deckSize: content.cards.reduce((n, c) => n + c.count, 0),
+        uniqueCards: content.cards.length,
+        byType,
+        categories: Object.keys(content.rules.categories),
+    };
+};
