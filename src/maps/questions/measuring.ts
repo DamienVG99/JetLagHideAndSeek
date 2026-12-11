@@ -14,6 +14,7 @@ import {
 import {
     fetchCoastline,
     findAdminBoundary,
+    findCommercialAirportsInZone,
     findPlacesInZone,
     findPlacesSpecificInZone,
     LOCATION_FIRST_TAG,
@@ -195,20 +196,7 @@ export const determineMeasuringBoundary = async (
             return [
                 turf.combine(
                     turf.featureCollection(
-                        _.uniqBy(
-                            (
-                                await findPlacesInZone(
-                                    '["aeroway"="aerodrome"]["iata"]', // Only commercial airports have IATA codes,
-                                    "Finding airports...",
-                                )
-                            ).elements,
-                            (feature: any) => feature.tags.iata,
-                        ).map((x: any) =>
-                            turf.point([
-                                x.center ? x.center.lon : x.lon,
-                                x.center ? x.center.lat : x.lat,
-                            ]),
-                        ),
+                        await findCommercialAirportsInZone(),
                     ),
                 ).features[0],
             ];
