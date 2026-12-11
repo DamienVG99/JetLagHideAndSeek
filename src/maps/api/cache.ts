@@ -77,6 +77,107 @@ export const cacheFetch = async (
     }
 };
 
+/**
+ * Fetch the same resource from several mirrors, returning the first successful
+ * response. The first URL is tried immediately; every `hedgeDelayMs` (or as
+ * soon as the current attempt fails) the next mirror is started in parallel.
+ * Once one succeeds the others are aborted. The winning response is cached
+ * under the first URL so later lookups hit the cache regardless of which
+ * mirror answered.
+ */
+export const cacheFetchFirst = async (
+    urls: string[],
+    loadingText?: string,
+    cacheType: CacheType = CacheType.CACHE,
+    hedgeDelayMs: number = 5000,
+): Promise<Response> => {
+    const [primaryUrl] = urls;
+    let cache: Cache | null = null;
+    try {
+        cache = await determineCache(cacheType);
+        for (const url of urls) {
+            const cached = await cache.match(url);
+            if (cached?.ok) return cached.clone();
+            if (cached) await cache.delete(url);
+        }
+    } catch (e) {
+        console.log(e); // Probably a caches not supported error
+        cache = null;
+    }
+
+    const inflightKey = `${cacheType}:race:${primaryUrl}`;
+    const existingFetch = inFlightFetches.get(inflightKey);
+    if (existingFetch) return (await existingFetch).clone();
+
+    const race = new Promise<Response>((resolve) => {
+        const controllers: AbortController[] = [];
+        let started = 0;
+        let failed = 0;
+        let settled = false;
+        let lastFailure: Response | null = null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const finish = (response: Response) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            controllers.forEach((c) => c.abort());
+            resolve(response);
+        };
+
+        const startNext = () => {
+            if (settled || started >= urls.length) return;
+            const url = urls[started++];
+            const controller = new AbortController();
+            controllers.push(controller);
+            clearTimeout(timer);
+            timer = setTimeout(startNext, hedgeDelayMs);
+
+            fetch(url, { signal: controller.signal })
+                .then((response) => {
+                    if (response.ok) {
+                        controllers.splice(controllers.indexOf(controller), 1);
+                        return finish(response);
+                    }
+                    lastFailure = response;
+                    throw new Error(`${response.status}`);
+                })
+                .catch(() => {
+                    if (settled) return;
+                    failed++;
+                    if (failed >= urls.length) {
+                        finish(
+                            lastFailure ??
+                                new Response(null, {
+                                    status: 503,
+                                    statusText: "All Overpass servers failed",
+                                }),
+                        );
+                    } else {
+                        startNext();
+                    }
+                });
+        };
+
+        startNext();
+    }).then(async (response) => {
+        if (response.ok && cache) {
+            await cache.put(primaryUrl, response.clone());
+        }
+        return response;
+    });
+
+    inFlightFetches.set(inflightKey, race);
+    try {
+        const response = await (loadingText
+            ? toast.promise(race, { pending: loadingText })
+            : race);
+        return response.clone();
+    } finally {
+        inFlightFetches.delete(inflightKey);
+    }
+};
+
 export const clearCache = async (cacheType: CacheType = CacheType.CACHE) => {
     try {
         const cache = await determineCache(cacheType);

@@ -1,5 +1,5 @@
 import * as turf from "@turf/turf";
-import type { FeatureCollection, MultiPolygon } from "geojson";
+import type { FeatureCollection, GeoJSON, MultiPolygon } from "geojson";
 import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
@@ -13,7 +13,7 @@ import {
 } from "@/lib/context";
 import { safeUnion } from "@/maps/geo-utils";
 
-import { cacheFetch, determineCache } from "./cache";
+import { cacheFetch, cacheFetchFirst, determineCache } from "./cache";
 import { LOCATION_FIRST_TAG, OVERPASS_HOSTS } from "./constants";
 import type {
     EncompassingTentacleQuestionSchema,
@@ -44,31 +44,19 @@ export const getOverpassData = async (
             : selectedHost || allHostUrls[0];
     const fallbackBaseUrls = allHostUrls.filter((h) => h !== primaryBaseUrl);
 
-    const primaryUrl = `${primaryBaseUrl}?data=${encodedQuery}`;
-    let response = await cacheFetch(primaryUrl, loadingText, cacheType);
+    const urls = [primaryBaseUrl, ...fallbackBaseUrls].map(
+        (base) => `${base}?data=${encodedQuery}`,
+    );
 
-    if (!response.ok) {
-        for (const fallbackBase of fallbackBaseUrls) {
-            try {
-                const fallbackResponse = await cacheFetch(
-                    `${fallbackBase}?data=${encodedQuery}`,
-                    loadingText,
-                    cacheType,
-                );
-                if (fallbackResponse.ok) {
-                    const cache = await determineCache(cacheType);
-                    await cache.put(primaryUrl, fallbackResponse.clone());
-                    response = fallbackResponse;
-                    break;
-                }
-            } catch {
-                toast.error(
-                    `Could not load data from Overpass: ${response.status} ${response.statusText}`,
-                    { toastId: "overpass-error" },
-                );
-                return { elements: [] };
-            }
-        }
+    let response: Response;
+    try {
+        response = await cacheFetchFirst(urls, loadingText, cacheType);
+    } catch (e) {
+        console.log(e);
+        toast.error("Could not load data from Overpass", {
+            toastId: "overpass-error",
+        });
+        return { elements: [] };
     }
 
     if (!response.ok) {
@@ -83,7 +71,9 @@ export const getOverpassData = async (
     return data;
 };
 
-export const determineGeoJSON = async (
+const geoJSONMemo = new Map<string, Promise<any>>();
+
+const fetchGeoJSON = async (
     osmId: string,
     osmTypeLetter: "W" | "R" | "N",
 ): Promise<any> => {
@@ -106,6 +96,29 @@ export const determineGeoJSON = async (
             (feature: any) => feature.geometry.type !== "Point",
         ),
     };
+};
+
+/**
+ * Returns the boundary of an OSM object as GeoJSON. Results are memoized in
+ * memory so repeated lookups skip the cache read, JSON parse and osmtogeojson
+ * conversion. Callers must not mutate the returned object.
+ */
+export const determineGeoJSON = (
+    osmId: string,
+    osmTypeLetter: "W" | "R" | "N",
+): Promise<any> => {
+    const key = `${osmTypeLetter}${osmId}`;
+    let promise = geoJSONMemo.get(key);
+    if (!promise) {
+        promise = fetchGeoJSON(osmId, osmTypeLetter).then((geo) => {
+            // Don't remember failed/empty lookups so they can be retried
+            if (!geo.features.length) geoJSONMemo.delete(key);
+            return geo;
+        });
+        promise.catch(() => geoJSONMemo.delete(key));
+        geoJSONMemo.set(key, promise);
+    }
+    return promise;
 };
 
 export const findTentacleLocations = async (
@@ -396,7 +409,25 @@ export const nearestToQuestion = async (
     return turf.nearestPoint(questionPoint, instances as any);
 };
 
-export const determineMapBoundaries = async () => {
+const MAX_BOUNDARY_COORDS = 10000;
+const BOUNDARY_CACHE_VERSION = 1;
+
+const simplifyIfLarge = <T extends GeoJSON>(geo: T): T => {
+    if (turf.coordAll(geo as any).length <= MAX_BOUNDARY_COORDS) return geo;
+    return turf.simplify(geo as any, {
+        tolerance: 0.0005,
+        highQuality: true,
+        mutate: false,
+    }) as T;
+};
+
+const boundaryCacheUrl = (key: string) =>
+    new URL(
+        `/__boundary-cache__/v${BOUNDARY_CACHE_VERSION}/${encodeURIComponent(key)}`,
+        location.origin,
+    ).toString();
+
+const computeMapBoundaries = async () => {
     const mapGeoDatum = await Promise.all(
         [
             {
@@ -407,9 +438,12 @@ export const determineMapBoundaries = async () => {
             ...additionalMapGeoLocations.get(),
         ].map(async (location) => ({
             added: location.added,
-            data: await determineGeoJSON(
-                location.location.properties.osm_id.toString(),
-                location.location.properties.osm_type,
+            // Simplify each region before the (expensive) union/difference
+            data: simplifyIfLarge(
+                await determineGeoJSON(
+                    location.location.properties.osm_id.toString(),
+                    location.location.properties.osm_type,
+                ),
             ),
         })),
     );
@@ -437,13 +471,56 @@ export const determineMapBoundaries = async () => {
         ]);
     }
 
-    if (turf.coordAll(mapGeoData).length > 10000) {
-        turf.simplify(mapGeoData, {
-            tolerance: 0.0005,
-            highQuality: true,
-            mutate: true,
-        });
+    return turf.combine(
+        simplifyIfLarge(mapGeoData),
+    ) as FeatureCollection<MultiPolygon>;
+};
+
+/**
+ * Builds the playing area from the selected regions. The result is cached
+ * (keyed on the selected regions) so reloading the page doesn't have to redo
+ * the union/simplify work.
+ */
+export const determineMapBoundaries = async () => {
+    const key = JSON.stringify([
+        [
+            mapGeoLocation.get().properties.osm_type,
+            mapGeoLocation.get().properties.osm_id,
+        ],
+        ...additionalMapGeoLocations
+            .get()
+            .map((x) => [
+                x.location.properties.osm_type,
+                x.location.properties.osm_id,
+                x.added,
+            ]),
+    ]);
+
+    let cache: Cache | null = null;
+    try {
+        cache = await determineCache(CacheType.PERMANENT_CACHE);
+        const cached = await cache.match(boundaryCacheUrl(key));
+        if (cached?.ok) {
+            return (await cached.json()) as FeatureCollection<MultiPolygon>;
+        }
+    } catch (e) {
+        console.log(e); // Probably a caches not supported error
     }
 
-    return turf.combine(mapGeoData) as FeatureCollection<MultiPolygon>;
+    const result = await computeMapBoundaries();
+
+    if (cache && result.features.length > 0) {
+        try {
+            await cache.put(
+                boundaryCacheUrl(key),
+                new Response(JSON.stringify(result), {
+                    headers: { "Content-Type": "application/json" },
+                }),
+            );
+        } catch (e) {
+            console.log(e);
+        }
+    }
+
+    return result;
 };
