@@ -245,6 +245,8 @@ export const Map = ({ className }: { className?: string }) => {
             <MapContainer
                 center={$mapGeoLocation.geometry.coordinates}
                 zoom={5}
+                // Canvas is much lighter than SVG for large polygons (mobile)
+                preferCanvas={true}
                 className={cn("w-[500px] h-[500px]", className)}
                 ref={leafletMapContext.set}
                 // @ts-expect-error Typing doesn't update from react-contextmenu
@@ -397,7 +399,10 @@ export const Map = ({ className }: { className?: string }) => {
     useEffect(() => {
         if (!map) return;
 
-        refreshQuestions(true);
+        // Bundle quick successive changes (dragging a marker, server
+        // updates, GPS steps) into one recalculation.
+        const timer = setTimeout(() => refreshQuestions(true), 250);
+        return () => clearTimeout(timer);
     }, [$questions, map, $hiderMode]);
 
     useEffect(() => {

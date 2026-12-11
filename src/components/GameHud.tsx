@@ -12,8 +12,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { hiderMode, questions, triggerLocalRefresh } from "@/lib/context";
+import { questions } from "@/lib/context";
 import {
+    computeAnswer,
     formatDuration,
     type GameCard,
     type GameRound,
@@ -40,13 +41,6 @@ const BOOLEAN_ANSWERS: Record<string, [string, string]> = {
     thermometer: ["Warmer", "Colder"],
     matching: ["Same", "Different"],
     measuring: ["Closer", "Further"],
-};
-
-const ANSWER_FIELD: Record<string, string> = {
-    radius: "within",
-    thermometer: "warmer",
-    matching: "same",
-    measuring: "hiderCloser",
 };
 
 const teamName = (game: GameState, teamId: string | null | undefined) =>
@@ -250,6 +244,24 @@ const AnswerDialog = ({
     category: string;
     close: () => void;
 }) => {
+    // De app rekent het antwoord uit; de verstopper verstuurt het zelf.
+    const [computed, setComputed] = useState<
+        "loading" | "failed" | null | { answer: unknown; fromGps: boolean }
+    >("loading");
+    const [manual, setManual] = useState(false);
+    useEffect(() => {
+        let cancelled = false;
+        computeAnswer(questionKey)
+            .then((result) => !cancelled && setComputed(result))
+            .catch((error) => {
+                console.warn("Could not work out the answer", error);
+                if (!cancelled) setComputed("failed");
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [questionKey]);
+
     const answer = async (value: unknown) => {
         if (
             await sendAction({
@@ -262,16 +274,13 @@ const AnswerDialog = ({
         }
     };
     const labels = BOOLEAN_ANSWERS[category];
-    // In hider mode heeft de app het antwoord al berekend op deze telefoon.
-    const $hiderMode = useStore(hiderMode);
-    useStore(triggerLocalRefresh);
-    const $questions = useStore(questions);
-    const local: any = $questions.find((q) => q.key === questionKey)?.data;
-    const field = ANSWER_FIELD[category];
-    const suggested =
-        $hiderMode !== false && local && typeof local[field] === "boolean"
-            ? (local[field] as boolean)
-            : null;
+    const describe = (value: unknown) =>
+        labels
+            ? labels[value ? 0 : 1]
+            : value === false
+              ? "Not within range"
+              : ((value as any)?.properties?.name ?? "A place");
+
     return (
         <>
             <DialogHeader>
@@ -279,45 +288,65 @@ const AnswerDialog = ({
                     Answer the {CATEGORY_LABEL[category] ?? category} question
                 </DialogTitle>
                 <DialogDescription>
-                    The question is shown on your map. Your answer is put on
-                    everyone&apos;s map right away.
+                    The app works out the answer from your location. You send it
+                    yourself, within the answer time.
                 </DialogDescription>
             </DialogHeader>
-            {labels ? (
-                <>
-                    {suggested !== null && (
-                        <p className="text-sm">
-                            Based on your location the answer is{" "}
-                            <strong>{suggested ? labels[0] : labels[1]}</strong>
-                            .
+            {computed === "loading" && <p>Working out the answer…</p>}
+            {typeof computed === "object" && computed && !manual && (
+                <div className="flex flex-col gap-2">
+                    <p>
+                        Your answer:{" "}
+                        <strong>{describe(computed.answer)}</strong>
+                    </p>
+                    {!computed.fromGps && (
+                        <p className="text-xs text-muted-foreground">
+                            Based on the location set in hider mode (no GPS
+                            yet).
                         </p>
                     )}
+                    <Button onClick={() => answer(computed.answer)}>
+                        Send answer
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setManual(true)}
+                    >
+                        Answer manually instead
+                    </Button>
+                </div>
+            )}
+            {(computed === null || computed === "failed") && (
+                <p className="text-sm">
+                    {computed === null
+                        ? "Your location is unknown, so choose the answer yourself."
+                        : "The answer could not be worked out, so choose it yourself."}
+                </p>
+            )}
+            {(computed === null || computed === "failed" || manual) &&
+                (labels ? (
                     <div className="flex gap-2">
                         <Button
                             className="flex-1"
-                            variant={
-                                suggested === false ? "outline" : "default"
-                            }
+                            variant="outline"
                             onClick={() => answer(true)}
                         >
                             {labels[0]}
                         </Button>
                         <Button
                             className="flex-1"
-                            variant={
-                                suggested === false ? "default" : "outline"
-                            }
+                            variant="outline"
                             onClick={() => answer(false)}
                         >
                             {labels[1]}
                         </Button>
                     </div>
-                </>
-            ) : category === "tentacles" ? (
-                <TentacleAnswer questionKey={questionKey} answer={answer} />
-            ) : (
-                <p>This kind of question cannot be answered in the app.</p>
-            )}
+                ) : category === "tentacles" ? (
+                    <TentacleAnswer questionKey={questionKey} answer={answer} />
+                ) : (
+                    <p>This kind of question cannot be answered in the app.</p>
+                ))}
         </>
     );
 };
@@ -357,39 +386,15 @@ const TentacleAnswer = ({
         };
     }, [question]);
 
-    const $hiderMode = useStore(hiderMode);
-    useStore(triggerLocalRefresh);
-    const local: any = question?.data;
-    const suggestedName =
-        $hiderMode !== false && local
-            ? local.location === false
-                ? false
-                : (local.location?.properties?.name ?? null)
-            : null;
-
     if (!places) return <p>Loading places…</p>;
     return (
         <div className="flex flex-col gap-2">
-            {suggestedName !== null && (
-                <p className="text-sm">
-                    Based on your location the answer is{" "}
-                    <strong>
-                        {suggestedName === false
-                            ? "not within range"
-                            : suggestedName}
-                    </strong>
-                    .
-                </p>
-            )}
             {places.map((place: any, i: number) => (
                 <Button key={i} variant="outline" onClick={() => answer(place)}>
                     {place.properties?.name ?? `Place ${i + 1}`}
                 </Button>
             ))}
-            <Button
-                variant={suggestedName === false ? "default" : "outline"}
-                onClick={() => answer(false)}
-            >
+            <Button onClick={() => answer(false)}>
                 I&apos;m not within range
             </Button>
         </div>

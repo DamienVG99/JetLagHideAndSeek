@@ -501,17 +501,27 @@ export const nearestToQuestion = async (
     return turf.nearestPoint(questionPoint, instances as any);
 };
 
-const MAX_BOUNDARY_COORDS = 10000;
+// Enough detail for street level, light enough for phones: every question
+// and every redraw works on these coordinates.
+const MAX_BOUNDARY_COORDS = 5000;
 // Bump to discard playing areas cached by an older algorithm.
-const BOUNDARY_CACHE_VERSION = 2;
+const BOUNDARY_CACHE_VERSION = 3;
 
 const simplifyIfLarge = <T extends GeoJSON>(geo: T): T => {
     if (turf.coordAll(geo as any).length <= MAX_BOUNDARY_COORDS) return geo;
-    return turf.simplify(geo as any, {
-        tolerance: 0.0005,
-        highQuality: true,
-        mutate: false,
-    }) as T;
+    // Start at ~10 m and coarsen until it fits (at most ~320 m).
+    let simplified = geo;
+    for (let tolerance = 0.0001; tolerance <= 0.0032; tolerance *= 2) {
+        simplified = turf.simplify(geo as any, {
+            tolerance,
+            highQuality: true,
+            mutate: false,
+        }) as T;
+        if (turf.coordAll(simplified as any).length <= MAX_BOUNDARY_COORDS) {
+            break;
+        }
+    }
+    return simplified;
 };
 
 const boundaryCacheUrl = (key: string) =>
