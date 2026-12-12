@@ -1,13 +1,14 @@
 // Kaartlagen voor het spel: teamgenoten (als posities delen aan staat), voor
 // het verstopteam altijd de zoekers, en de tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
-import { gameState, replayRound, teamPositions } from "@/lib/game";
+import { gameState, hiderLock, replayRound, teamPositions } from "@/lib/game";
 import { simulatedLocation, stopTestMode, testMode } from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
@@ -47,6 +48,7 @@ export const TeamLayers = () => {
     const replay = useStore(replayRound);
     const testing = useStore(testMode);
     const simulated = useStore(simulatedLocation);
+    const lock = useStore(hiderLock);
 
     // Testmodus: gesimuleerde locatie als versleepbare marker
     useEffect(() => {
@@ -74,6 +76,36 @@ export const TeamLayers = () => {
             marker.remove();
         };
     }, [map, testing, simulated]);
+    // Verstopgebied rond de vastgezette halte, alleen voor het verstopteam.
+    // Puur een herinnering: een losse cirkel zonder vlaggen, dus de kaart-
+    // berekeningen (uitsluiting, vragen) zien hem niet.
+    const zone = game?.rules?.hidingZone;
+    const stop =
+        game?.role === "hider" &&
+        game.round &&
+        game.round.endedAt === null &&
+        lock?.code === game.code &&
+        lock.round === game.round.number
+            ? lock.stop
+            : null;
+    const zoneMeters = zone
+        ? turf.convertLength(zone.radius, zone.unit, "meters")
+        : null;
+    useEffect(() => {
+        if (!map || !stop || !zoneMeters) return;
+        const circle = L.circle([stop.lat, stop.lng], {
+            radius: zoneMeters,
+            color: "#0ea5e9",
+            weight: 2,
+            dashArray: "6 6",
+            fillOpacity: 0.05,
+            interactive: false,
+        }).addTo(map);
+        return () => {
+            circle.remove();
+        };
+    }, [map, stop?.lat, stop?.lng, zoneMeters]);
+
     // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
     const [tick, setTick] = useState(0);
     useEffect(() => {
