@@ -1,0 +1,177 @@
+// Types van de spelstand, zoals de spelserver ze stuurt.
+
+export type GamePlayer = { id: string; name: string; teamId: string | null };
+export type GameTeam = { id: string; name: string };
+export type GameCard = {
+    instance: string;
+    id: string;
+    type: "time-bonus" | "powerup" | "curse" | "unknown";
+    title: string;
+    text?: string;
+    effect?: { kind: string; [key: string]: unknown };
+    cost?: { discard: number } | null;
+};
+export type AskedQuestion = {
+    key: number;
+    category: string;
+    subject: string | null;
+    askedBy: string;
+    askedAt: number;
+    deadline: number;
+    answeredAt: number | null;
+    late: boolean;
+    vetoed?: boolean;
+    randomized?: boolean;
+    /** Foto-vraag: waar de foto van moet zijn. */
+    text?: string;
+    /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
+    photo?: { id: string; type: string };
+};
+export type GameCurse = {
+    id: string;
+    card: GameCard;
+    playedBy: string;
+    playedAt: number;
+    endsAt: number | null;
+    blocksQuestions: boolean;
+    requiresCompletion: boolean;
+    completionClaim: { at: number; by: string } | null;
+    completedAt: number | null;
+};
+/** Loopt deze curse nog? (zelfde regel als de server) */
+export const curseActive = (curse: GameCurse, now: number) =>
+    curse.completedAt === null &&
+    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
+export type LogEntry = {
+    at: number;
+    by: string | null;
+    kind:
+        | "round-start"
+        | "hiding-ended"
+        | "ask"
+        | "answer"
+        | "draw"
+        | "keep"
+        | "discard"
+        | "found-claim"
+        | "found-reject"
+        | "round-end"
+        | "play"
+        | "veto"
+        | "randomize"
+        | "curse-done-claim"
+        | "curse-done"
+        | "curse-done-reject";
+    questionKey?: number;
+    late?: boolean;
+    count: number | null;
+    cards: GameCard[] | null;
+    /** Gespeelde kaart: voor iedereen zichtbaar. */
+    played: GameCard | null;
+};
+export type GameRound = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number | null;
+    foundClaim: { at: number; by: string } | null;
+    pendingKey: number | null;
+    /** Vaste verstopplek: alleen voor het verstopteam, zoekers zien hem na de ronde. */
+    hiderStop?: { lat: number; lng: number; name: string } | null;
+    asked: AskedQuestion[];
+    deckCount: number;
+    discardCount: number;
+    handCount: number;
+    handLimit: number | null;
+    curses: GameCurse[];
+    /** Alleen voor het verstopteam. */
+    hand: GameCard[] | null;
+    offer: {
+        keep: number;
+        count: number;
+        questionKey: number;
+        cards: GameCard[] | null;
+    } | null;
+    log: LogEntry[];
+};
+export type RoundResult = {
+    number: number;
+    hiderTeamId: string;
+    startedAt: number;
+    hidingEndsAt: number;
+    endedAt: number;
+    seekingMs: number;
+    bonusMinutes: number;
+    finalHand: GameCard[];
+    scoreMs: number;
+    asked: AskedQuestion[];
+    /** Gestelde vragen van die ronde (voor de tijdlijn op de kaart). */
+    questions?: unknown[];
+    hiderLocation?: { lat: number; lng: number } | null;
+    log: LogEntry[];
+};
+export type GameMessage = {
+    id: string;
+    at: number;
+    from: string;
+    to: "all" | "team";
+    teamId: string | null;
+    text: string;
+};
+export type TeamPosition = {
+    playerId: string;
+    lat: number;
+    lng: number;
+    at: number;
+};
+export type GameSize = "small" | "medium" | "large";
+export type HidingZone = {
+    radius: number;
+    unit: "miles" | "kilometers" | "meters";
+};
+export type GameState = {
+    code: string;
+    version: number;
+    status: "lobby" | "playing";
+    hostId: string;
+    players: GamePlayer[];
+    teams: GameTeam[];
+    hiderTeamId: string | null;
+    size: GameSize | null;
+    /** Speelgroep (code) voor de eindstand over meerdere spellen. */
+    groupCode?: string | null;
+    /** Uitbreidingen die uit staan in dit spel. */
+    disabledExpansions?: string[];
+    map: GameMap | null;
+    questions: unknown[];
+    serverNow: number;
+    role: "hider" | "seeker" | null;
+    rules: {
+        hidingMinutes: number;
+        /** Uit de spelinstellingen (of de standaard), vastgelegd bij de start. */
+        hidingZone?: HidingZone;
+        handLimit: number;
+        uniqueQuestions: boolean;
+        categories: Record<
+            string,
+            { draw: number; keep: number; answerMinutes: number }
+        >;
+    } | null;
+    round: GameRound | null;
+    results: RoundResult[];
+    options?: {
+        shareLocations: boolean;
+        chat: boolean;
+        stopFilters?: string[];
+        /** Straal van het verstopgebied voor dit spel; null = standaard. */
+        hidingZone?: HidingZone | null;
+    };
+    messages?: GameMessage[];
+};
+export type GameMap = {
+    location: unknown;
+    additional: unknown;
+    poly: unknown;
+};
+export type Session = { code: string; token: string; playerId: string };

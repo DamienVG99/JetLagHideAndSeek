@@ -1,0 +1,256 @@
+// Vragen stellen en beantwoorden.
+
+import type { ActionEnv } from "../game-state.ts";
+import { type Game, type Player } from "../game-state.ts";
+import { type Action } from "../game-schema.ts";
+import {
+    touch,
+    requirePlayer,
+    requireCanAsk,
+    isHider,
+    requireRound,
+    requireHiderOf,
+    requireOpenQuestion,
+} from "../game-helpers.ts";
+import {
+    log,
+    mergeQuestions,
+    parseAnswer,
+    questionSubject,
+    type AskedQuestion,
+    type Round,
+} from "../round.ts";
+import { type Rules } from "../content.ts";
+import { GameError } from "../errors.ts";
+
+/**
+ * Rondt een antwoord af: antwoordtijd, kaarten trekken en loggen. `patch` past
+ * de vraag in de kaart-app aan (niet bij foto-vragen); `photo` bewaart de foto.
+ */
+const finishAnswer = (
+    game: Game,
+    me: Player,
+    asked: AskedQuestion,
+    now: number,
+    patch: ((question: any) => any) | null,
+    photo?: AskedQuestion["photo"],
+): Game => {
+    const round = game.round!;
+    const late = now > asked.deadline;
+    const categoryRules =
+        game.content!.rules.categories[
+            asked.category as keyof Rules["categories"]
+        ]!;
+    const drawn = round.deck.slice(0, categoryRules.draw);
+    let next: Round = {
+        ...round,
+        pendingKey: null,
+        asked: round.asked.map((q) =>
+            q.key === asked.key
+                ? { ...q, answeredAt: now, late, ...(photo ? { photo } : {}) }
+                : q,
+        ),
+        deck: round.deck.slice(drawn.length),
+        offer: drawn.length
+            ? {
+                  cards: drawn,
+                  keep: Math.min(categoryRules.keep, drawn.length),
+                  questionKey: asked.key,
+              }
+            : null,
+    };
+    next = log(next, {
+        at: now,
+        by: me.id,
+        kind: "answer",
+        questionKey: asked.key,
+        late,
+    });
+    if (drawn.length) {
+        next = log(next, { at: now, by: me.id, kind: "draw", cards: drawn });
+    }
+    return touch({
+        ...game,
+        questions: patch
+            ? (game.questions as any[]).map((q) =>
+                  q?.key === asked.key ? patch(q) : q,
+              )
+            : game.questions,
+        round: next,
+    });
+};
+
+/**
+ * Beantwoordt de openstaande foto-vraag met een geüploade foto. Alleen de
+ * server roept dit aan (na een geslaagde upload), niet via `applyAction`.
+ */
+export const answerPhoto = (
+    game: Game,
+    playerId: string,
+    key: number,
+    photo: NonNullable<AskedQuestion["photo"]>,
+    now = Date.now(),
+): Game => {
+    const me = requirePlayer(game, playerId);
+    const round = requireRound(game);
+    requireHiderOf(game, me);
+    const asked = requireOpenQuestion(round, key);
+    if (asked.category !== "photo") {
+        throw new GameError("Dit is geen foto-vraag");
+    }
+    return finishAnswer(game, me, asked, now, null, photo);
+};
+
+export type QuestionAction = Extract<
+    Action,
+    { type: "set-questions" | "ask-question" | "ask-photo" | "answer-question" }
+>;
+
+/** Vragen stellen en beantwoorden. */
+export const questionAction = (
+    game: Game,
+    me: Player,
+    action: QuestionAction,
+    ctx: ActionEnv,
+): Game => {
+    const { now } = ctx;
+    switch (action.type) {
+        case "set-questions": {
+            const round = requireRound(game);
+            if (isHider(game, me)) {
+                throw new GameError(
+                    "Verstoppers passen de vragen niet aan",
+                    403,
+                );
+            }
+            return touch({
+                ...game,
+                questions: mergeQuestions(
+                    game.questions as any[],
+                    action.questions as any[],
+                    round,
+                ),
+            });
+        }
+
+        case "ask-question": {
+            const round = requireRound(game);
+            const content = game.content!;
+            requireCanAsk(game, round, me, now);
+            const question = (game.questions as any[]).find(
+                (q) => q?.key === action.key,
+            );
+            if (!question) throw new GameError("Vraag niet gevonden", 404);
+            if (round.asked.some((q) => q.key === action.key)) {
+                throw new GameError("Deze vraag is al gesteld");
+            }
+            const category = String(question.id);
+            if (category === "photo") {
+                throw new GameError("Foto-vragen stel je met 'ask-photo'");
+            }
+            const categoryRules =
+                content.rules.categories[
+                    category as keyof typeof content.rules.categories
+                ];
+            if (!categoryRules) {
+                throw new GameError("Geen regels voor {category}-vragen", 400, {
+                    category,
+                });
+            }
+            const subject = questionSubject(question);
+            if (
+                content.rules.uniqueQuestions &&
+                subject &&
+                round.asked.some((q) => q.subject === subject)
+            ) {
+                throw new GameError(
+                    "Deze vraag (zelfde soort en waarde) is deze ronde al gesteld",
+                );
+            }
+            const asked = {
+                key: action.key,
+                category,
+                subject,
+                askedBy: me.id,
+                askedAt: now,
+                deadline: now + categoryRules.answerMinutes * 60_000,
+                answeredAt: null,
+                late: false,
+            };
+            return touch({
+                ...game,
+                // Een gestelde vraag ligt vast.
+                questions: (game.questions as any[]).map((q) =>
+                    q?.key === action.key
+                        ? { ...q, data: { ...q.data, drag: false } }
+                        : q,
+                ),
+                round: log(
+                    {
+                        ...round,
+                        pendingKey: action.key,
+                        asked: [...round.asked, asked],
+                    },
+                    {
+                        at: now,
+                        by: me.id,
+                        kind: "ask",
+                        questionKey: action.key,
+                    },
+                ),
+            });
+        }
+
+        case "ask-photo": {
+            const round = requireRound(game);
+            requireCanAsk(game, round, me, now);
+            const categoryRules = game.content!.rules.categories.photo;
+            if (!categoryRules) {
+                throw new GameError("Foto-vragen staan niet in de regels");
+            }
+            // Foto-vragen staan niet in de kaart-app; ze krijgen een eigen
+            // (negatieve) sleutel, zodat ze nooit botsen met kaartvragen.
+            const key = -(
+                round.asked.filter((q) => q.category === "photo").length + 1
+            );
+            const asked: AskedQuestion = {
+                key,
+                category: "photo",
+                subject: null,
+                text: action.text,
+                askedBy: me.id,
+                askedAt: now,
+                deadline: now + categoryRules.answerMinutes * 60_000,
+                answeredAt: null,
+                late: false,
+            };
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        pendingKey: key,
+                        asked: [...round.asked, asked],
+                    },
+                    { at: now, by: me.id, kind: "ask", questionKey: key },
+                ),
+            });
+        }
+
+        case "answer-question": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const asked = requireOpenQuestion(round, action.key);
+            if (asked.category === "photo") {
+                throw new GameError(
+                    "Een foto-vraag beantwoord je met een foto",
+                );
+            }
+            const { field, value } = parseAnswer(asked.category, action.answer);
+            return finishAnswer(game, me, asked, now, (q) => ({
+                ...q,
+                data: { ...q.data, [field]: value, hidden: false, drag: false },
+            }));
+        }
+    }
+};

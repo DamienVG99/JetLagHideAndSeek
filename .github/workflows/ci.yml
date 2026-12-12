@@ -1,5 +1,5 @@
 # Controleert de app bij elke push en pull request: lint, opmaak, types en tests.
-# (De spelserver wordt getest in image.yml, job "server".)
+# (De spelserver wordt getest in image.yml, job "server"; e2e hieronder.)
 name: CI
 
 on:
@@ -34,3 +34,22 @@ jobs:
             - run: pnpm exec astro sync
             - run: pnpm exec tsc --noEmit
             - run: pnpm exec vitest run
+
+    # Echte spelserver + app in de browser (twee telefoons, verzonnen kaarten).
+    e2e:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/action-setup@v4
+              with:
+                  version: 10
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - run: npm ci
+              working-directory: server
+            - run: pnpm exec astro sync
+            - run: pnpm exec playwright install --with-deps chromium
+            - run: pnpm exec playwright test

@@ -2,7 +2,7 @@
 // speelgebied en vragen tussen telefoons. Zonder spel werkt de app zoals altijd.
 import { persistentAtom } from "@nanostores/persistent";
 import * as turf from "@turf/turf";
-import { atom, computed } from "nanostores";
+import { atom } from "nanostores";
 import { toast } from "react-toastify";
 
 import { locale, t } from "@/i18n";
@@ -23,211 +23,35 @@ import { hiderifyQuestion } from "@/maps";
 import { getOverpassData } from "@/maps/api";
 import { questionSchema, questionsSchema } from "@/maps/schema";
 
-export type GamePlayer = { id: string; name: string; teamId: string | null };
-export type GameTeam = { id: string; name: string };
-export type GameCard = {
-    instance: string;
-    id: string;
-    type: "time-bonus" | "powerup" | "curse" | "unknown";
-    title: string;
-    text?: string;
-    effect?: { kind: string; [key: string]: unknown };
-    cost?: { discard: number } | null;
-};
-export type AskedQuestion = {
-    key: number;
-    category: string;
-    subject: string | null;
-    askedBy: string;
-    askedAt: number;
-    deadline: number;
-    answeredAt: number | null;
-    late: boolean;
-    vetoed?: boolean;
-    randomized?: boolean;
-    /** Foto-vraag: waar de foto van moet zijn. */
-    text?: string;
-    /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
-    photo?: { id: string; type: string };
-};
-export type GameCurse = {
-    id: string;
-    card: GameCard;
-    playedBy: string;
-    playedAt: number;
-    endsAt: number | null;
-    blocksQuestions: boolean;
-    requiresCompletion: boolean;
-    completionClaim: { at: number; by: string } | null;
-    completedAt: number | null;
-};
-/** Loopt deze curse nog? (zelfde regel als de server) */
-export const curseActive = (curse: GameCurse, now: number) =>
-    curse.completedAt === null &&
-    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
-export type LogEntry = {
-    at: number;
-    by: string | null;
-    kind:
-        | "round-start"
-        | "hiding-ended"
-        | "ask"
-        | "answer"
-        | "draw"
-        | "keep"
-        | "discard"
-        | "found-claim"
-        | "found-reject"
-        | "round-end"
-        | "play"
-        | "veto"
-        | "randomize"
-        | "curse-done-claim"
-        | "curse-done"
-        | "curse-done-reject";
-    questionKey?: number;
-    late?: boolean;
-    count: number | null;
-    cards: GameCard[] | null;
-    /** Gespeelde kaart: voor iedereen zichtbaar. */
-    played: GameCard | null;
-};
-export type GameRound = {
-    number: number;
-    hiderTeamId: string;
-    startedAt: number;
-    hidingEndsAt: number;
-    endedAt: number | null;
-    foundClaim: { at: number; by: string } | null;
-    pendingKey: number | null;
-    /** Vaste verstopplek: alleen voor het verstopteam, zoekers zien hem na de ronde. */
-    hiderStop?: { lat: number; lng: number; name: string } | null;
-    asked: AskedQuestion[];
-    deckCount: number;
-    discardCount: number;
-    handCount: number;
-    handLimit: number | null;
-    curses: GameCurse[];
-    /** Alleen voor het verstopteam. */
-    hand: GameCard[] | null;
-    offer: {
-        keep: number;
-        count: number;
-        questionKey: number;
-        cards: GameCard[] | null;
-    } | null;
-    log: LogEntry[];
-};
-export type RoundResult = {
-    number: number;
-    hiderTeamId: string;
-    startedAt: number;
-    hidingEndsAt: number;
-    endedAt: number;
-    seekingMs: number;
-    bonusMinutes: number;
-    finalHand: GameCard[];
-    scoreMs: number;
-    asked: AskedQuestion[];
-    /** Gestelde vragen van die ronde (voor de tijdlijn op de kaart). */
-    questions?: unknown[];
-    hiderLocation?: { lat: number; lng: number } | null;
-    log: LogEntry[];
-};
-export type GameMessage = {
-    id: string;
-    at: number;
-    from: string;
-    to: "all" | "team";
-    teamId: string | null;
-    text: string;
-};
-export type TeamPosition = {
-    playerId: string;
-    lat: number;
-    lng: number;
-    at: number;
-};
-export type GameSize = "small" | "medium" | "large";
-export type HidingZone = {
-    radius: number;
-    unit: "miles" | "kilometers" | "meters";
-};
-export type GameState = {
-    code: string;
-    version: number;
-    status: "lobby" | "playing";
-    hostId: string;
-    players: GamePlayer[];
-    teams: GameTeam[];
-    hiderTeamId: string | null;
-    size: GameSize | null;
-    /** Speelgroep (code) voor de eindstand over meerdere spellen. */
-    groupCode?: string | null;
-    /** Uitbreidingen die uit staan in dit spel. */
-    disabledExpansions?: string[];
-    map: GameMap | null;
-    questions: unknown[];
-    serverNow: number;
-    role: "hider" | "seeker" | null;
-    rules: {
-        hidingMinutes: number;
-        /** Uit de spelinstellingen (of de standaard), vastgelegd bij de start. */
-        hidingZone?: HidingZone;
-        handLimit: number;
-        uniqueQuestions: boolean;
-        categories: Record<
-            string,
-            { draw: number; keep: number; answerMinutes: number }
-        >;
-    } | null;
-    round: GameRound | null;
-    results: RoundResult[];
-    options?: {
-        shareLocations: boolean;
-        chat: boolean;
-        stopFilters?: string[];
-        /** Straal van het verstopgebied voor dit spel; null = standaard. */
-        hidingZone?: HidingZone | null;
-    };
-    messages?: GameMessage[];
-};
-type GameMap = {
-    location: unknown;
-    additional: unknown;
-    poly: unknown;
-};
-type Session = { code: string; token: string; playerId: string };
+import {
+    API,
+    ApiError,
+    gameConnection,
+    gameSession,
+    gameState,
+    isHost,
+    request,
+    serverNow,
+    setClockOffset,
+} from "./game-core";
+import { cleanCode } from "./game-groups";
+import { resumeNotifications } from "./game-notifications";
+import type {
+    GameMap,
+    GameSize,
+    GameState,
+    HidingZone,
+    RoundResult,
+    Session,
+    TeamPosition,
+} from "./game-types";
 
-export const gameSession = persistentAtom<Session | null>("gameSession", null, {
-    encode: JSON.stringify,
-    decode: JSON.parse,
-});
-export const gameState = atom<GameState | null>(null);
-export const gameConnection = atom<"offline" | "connecting" | "connected">(
-    "offline",
-);
-
-export const me = computed([gameState, gameSession], (game, session) =>
-    game && session
-        ? game.players.find((p) => p.id === session.playerId)
-        : null,
-);
-/** Verschil tussen de klok van de server en die van deze telefoon. */
-let clockOffset = 0;
-/** Servertijd, elke seconde bijgewerkt (voor aftelklokken). */
-export const serverNow = atom(Date.now());
-if (typeof window !== "undefined") {
-    setInterval(() => serverNow.set(Date.now() + clockOffset), 1000);
-}
-
-export const formatDuration = (ms: number) => {
-    const total = Math.max(0, Math.round(ms / 1000));
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const sec = String(total % 60).padStart(2, "0");
-    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
-};
+// Alles wat andere bestanden uit "@/lib/game" halen, blijft hier beschikbaar.
+export * from "./game-core";
+export * from "./game-groups";
+export * from "./game-notifications";
+export * from "./game-photos";
+export * from "./game-types";
 
 /** Ronde loopt en ik zoek: ik mag vragen aanpassen. */
 const canEditQuestions = (game: GameState | null) =>
@@ -236,44 +60,6 @@ const canEditQuestions = (game: GameState | null) =>
     game.role === "seeker" &&
     !!game.round &&
     game.round.endedAt === null;
-
-export const isHost = computed(
-    [gameState, gameSession],
-    (game, session) => !!game && !!session && game.hostId === session.playerId,
-);
-
-const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
-
-class ApiError extends Error {
-    status: number;
-    constructor(message: string, status: number) {
-        super(message);
-        this.status = status;
-    }
-}
-
-const request = async (
-    path: string,
-    body?: unknown,
-    token?: string,
-    method?: string,
-): Promise<any> => {
-    const res = await fetch(API + path, {
-        method: method ?? (body === undefined ? "GET" : "POST"),
-        headers: {
-            "Content-Type": "application/json",
-            // De server antwoordt in de taal van de app (keuze in Opties)
-            "Accept-Language": locale,
-            ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-        throw new ApiError(data.error ?? `Fout ${res.status}`, res.status);
-    }
-    return data;
-};
 
 // ---------- Synchroniseren ----------
 
@@ -890,7 +676,7 @@ const setState = (game: GameState) => {
     announceMessages(previous, game);
     releaseOnMove(previous, game);
     if (typeof game.serverNow === "number") {
-        clockOffset = game.serverNow - Date.now();
+        setClockOffset(game.serverNow);
         serverNow.set(game.serverNow);
     }
     gameState.set(game);
@@ -964,7 +750,7 @@ const connect = () => {
             teamPositions.set(message.positions ?? []);
         }
         if (message.type === "ping" && typeof message.serverNow === "number") {
-            clockOffset = message.serverNow - Date.now();
+            setClockOffset(message.serverNow);
         }
     };
     ws.onclose = (event) => {
@@ -996,139 +782,6 @@ const connect = () => {
 
 // ---------- Meldingen (Web Push) ----------
 
-/** Deze telefoon wil meldingen van het spel. */
-export const notificationsOn = persistentAtom<boolean>(
-    "gameNotifications",
-    false,
-    { encode: JSON.stringify, decode: JSON.parse },
-);
-
-export const pushSupported = () =>
-    typeof window !== "undefined" &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window &&
-    "Notification" in window;
-
-const isIos = () =>
-    typeof navigator !== "undefined" &&
-    /iPad|iPhone|iPod/.test(navigator.userAgent);
-
-const base64ToBytes = (value: string) => {
-    const padded = (value + "=".repeat((4 - (value.length % 4)) % 4))
-        .replace(/-/g, "+")
-        .replace(/_/g, "/");
-    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-};
-
-/**
- * De service worker van de app (sw.js, met de meldingen uit push-sw.js).
- * Zonder die worker (bijv. tijdens ontwikkelen) alleen push-sw.js.
- */
-const serviceWorker = async () => {
-    const ready = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
-    ]);
-    if (ready) return ready;
-    const registration = await navigator.serviceWorker.register(
-        `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}push-sw.js`,
-    );
-    if (registration.active) return registration;
-    const worker = registration.installing ?? registration.waiting;
-    await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
-            () => reject(new Error("service worker not ready")),
-            10_000,
-        );
-        worker?.addEventListener("statechange", () => {
-            if (worker.state === "activated") {
-                clearTimeout(timer);
-                resolve();
-            }
-        });
-    });
-    return registration;
-};
-
-/** Meldt deze telefoon aan voor meldingen van het huidige spel. */
-const subscribePush = async () => {
-    const session = gameSession.get();
-    if (!session) return;
-    const registration = await serviceWorker();
-    const { key } = await request("/push/key");
-    const subscription =
-        (await registration.pushManager.getSubscription()) ??
-        (await registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: base64ToBytes(key),
-        }));
-    await request(
-        `/games/${session.code}/push`,
-        { subscription: subscription.toJSON(), lang: locale },
-        session.token,
-    );
-};
-
-export const enableNotifications = async () => {
-    if (!pushSupported()) {
-        toast.info(
-            isIos()
-                ? "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there."
-                : "This browser cannot show notifications.",
-        );
-        return false;
-    }
-    if ((await Notification.requestPermission()) !== "granted") {
-        toast.info(
-            t(
-                "Notifications are blocked. Allow them for this site in your browser settings.",
-            ),
-        );
-        return false;
-    }
-    try {
-        await subscribePush();
-        notificationsOn.set(true);
-        toast.success(t("Notifications are on for this phone."));
-        return true;
-    } catch (error) {
-        console.warn(error);
-        toast.error(t("Could not turn on notifications."));
-        return false;
-    }
-};
-
-export const disableNotifications = async () => {
-    notificationsOn.set(false);
-    try {
-        const registration = await serviceWorker();
-        const subscription = await registration.pushManager.getSubscription();
-        const session = gameSession.get();
-        if (subscription && session) {
-            await request(
-                `/games/${session.code}/push`,
-                { endpoint: subscription.endpoint },
-                session.token,
-                "DELETE",
-            );
-        }
-        await subscription?.unsubscribe();
-    } catch (error) {
-        console.warn(error);
-    }
-};
-
-/** Bij een (ander) spel: aanmelding meenemen als meldingen aanstaan. */
-const resumeNotifications = () => {
-    if (
-        notificationsOn.get() &&
-        pushSupported() &&
-        Notification.permission === "granted"
-    ) {
-        subscribePush().catch((error) => console.warn(error));
-    }
-};
-
 const start = (session: Session, game: GameState) => {
     gameSession.set(session);
     resumeNotifications();
@@ -1140,47 +793,6 @@ const start = (session: Session, game: GameState) => {
     connect();
 };
 
-export type GroupStanding = {
-    group: { code: string; name: string };
-    teams: {
-        names: string[];
-        members: string[];
-        rounds: number;
-        bestMs: number;
-        totalMs: number;
-    }[];
-    players: {
-        name: string;
-        rounds: number;
-        bestMs: number;
-        totalMs: number;
-    }[];
-    games: {
-        code: string;
-        startedAt: number;
-        results: {
-            round: number;
-            teamName: string;
-            members: string[];
-            scoreMs: number;
-        }[];
-    }[];
-};
-
-const cleanCode = (code: string) =>
-    code.toUpperCase().replace(/[^A-Z0-9]/g, "");
-
-/** Maakt een nieuwe speelgroep; geeft zijn naam en code. */
-export const createGroup = async (
-    name: string,
-): Promise<{ code: string; name: string }> =>
-    (await request("/groups", { name })).group;
-
-/** Eindstand van een speelgroep over alle gekoppelde spellen. */
-export const fetchStanding = (code: string): Promise<GroupStanding> =>
-    request(`/groups/${cleanCode(code)}`);
-
-/** Spelleider: koppelt dit spel aan een speelgroep (null = losmaken). */
 export const setGameGroup = async (groupCode: string | null) => {
     const session = gameSession.get();
     if (!session) return;
@@ -1293,29 +905,6 @@ export const uploadPhoto = async (
         );
         return false;
     }
-};
-
-const photoUrls = new Map<string, Promise<string>>();
-
-/** Haalt een foto op (met je token) en geeft een adres voor <img>. */
-export const fetchPhoto = (id: string): Promise<string> => {
-    const session = gameSession.get();
-    if (!session) return Promise.reject(new Error("No game"));
-    const cacheKey = `${session.code}/${id}`;
-    if (!photoUrls.has(cacheKey)) {
-        photoUrls.set(
-            cacheKey,
-            fetch(`${API}/games/${session.code}/photos/${id}`, {
-                headers: { Authorization: `Bearer ${session.token}` },
-            }).then(async (res) => {
-                if (!res.ok) throw new Error(String(res.status));
-                return URL.createObjectURL(await res.blob());
-            }),
-        );
-        // Mislukt (bijv. al opgeruimd): later opnieuw proberen mag.
-        photoUrls.get(cacheKey)!.catch(() => photoUrls.delete(cacheKey));
-    }
-    return photoUrls.get(cacheKey)!;
 };
 
 /** Bij het openen van de app: terug in het spel waar deze telefoon in zat. */

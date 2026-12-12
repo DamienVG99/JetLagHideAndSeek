@@ -25,3 +25,7 @@ pnpm-debug.log*
 
 # gekopieerd uit node_modules bij het bouwen
 public/arcgis/
+
+# Playwright
+test-results/
+playwright-report/
