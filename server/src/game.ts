@@ -49,6 +49,8 @@ export type Game = {
     players: Player[];
     teams: Team[];
     hiderTeamId: string | null;
+    /** Speelgroep (code) waar dit spel bij hoort, voor de eindstand. */
+    groupCode: string | null;
     /** Spelgrootte (als rules.json groottes kent). */
     size: GameSize | null;
     /** Uitbreidingen die uit staan (de rest doet mee). */
@@ -267,6 +269,7 @@ export const createGame = (hostName: string, now = Date.now()) => {
         players: [host],
         teams: [],
         hiderTeamId: null,
+        groupCode: null,
         size: null,
         disabledExpansions: [],
         map: null,
