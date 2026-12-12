@@ -256,9 +256,9 @@ test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", asy
     bramWs.ws.close();
 });
 
-test("verstopgebied: straal uit de spelinstellingen, niet uit de spelgrootte", () => {
+test("verstopgebied: straal per spelgrootte, lobby-keuze gaat voor", () => {
     assert.ok(content.ok);
-    // Standaard 1 km; de grootte "large" probeert er 9 mijl van te maken.
+    // Standaard 1 km; de grootte "large" heeft 9 mijl.
     const withZone = {
         ...content,
         rules: {
@@ -273,8 +273,9 @@ test("verstopgebied: straal uit de spelinstellingen, niet uit de spelgrootte", (
             },
         },
     };
-    const start = (zone?: object | null) => {
+    const start = (zone?: object | null, size = "medium") => {
         const s = setup();
+        s.act(s.host, { type: "set-size", size });
         if (zone !== undefined) {
             s.act(s.host, { type: "set-hiding-zone", zone });
         }
@@ -285,11 +286,22 @@ test("verstopgebied: straal uit de spelinstellingen, niet uit de spelgrootte", (
             { content: withZone, now: 1_000_000 },
         );
     };
-    // Niets gekozen: de standaard, ook bij een grootte met een eigen straal.
+    // Niets gekozen, grootte zonder eigen straal: de standaard.
     assert.deepEqual(start().content?.rules.hidingZone, {
         radius: 1,
         unit: "kilometers",
     });
+    // Grootte met een eigen straal: die geldt.
+    assert.deepEqual(start(undefined, "large").content?.rules.hidingZone, {
+        radius: 9,
+        unit: "miles",
+    });
+    // Lobby-keuze gaat voor op de straal van de grootte.
+    assert.deepEqual(
+        start({ radius: 300, unit: "meters" }, "large").content?.rules
+            .hidingZone,
+        { radius: 300, unit: "meters" },
+    );
     // Gekozen in de lobby: die geldt.
     assert.deepEqual(
         start({ radius: 300, unit: "meters" }).content?.rules.hidingZone,

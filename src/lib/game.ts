@@ -981,7 +981,11 @@ export type ContentSummary = {
     errors: string[];
     deckSize?: number;
     byType?: Record<string, number>;
-    sizes?: { size: GameSize; hidingMinutes: number }[];
+    sizes?: {
+        size: GameSize;
+        hidingMinutes: number;
+        hidingZone?: HidingZone | null;
+    }[];
     /** Standaardstraal van het verstopgebied (beheerpagina). */
     hidingZone?: HidingZone | null;
     baseDeckSize?: number;

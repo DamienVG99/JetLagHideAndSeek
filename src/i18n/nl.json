@@ -86,7 +86,6 @@
     "Appears when auto-save is disabled, allowing manual saves": "Verschijnt als automatisch opslaan uit staat, zodat je zelf opslaat",
     "Appears when custom polygons exist, allowing you to return to the preset location mode": "Verschijnt als je eigen polygonen hebt, zodat je terug kunt naar bestaande gebieden",
     "Applied preset \"{0}\"": "Preset \"{0}\" toegepast",
-    "Applies to every game size. Leave empty for the default from the admin page.": "Geldt voor elke spelgrootte. Laat leeg voor de standaard van de beheerpagina.",
     "Apply from clipboard": "Toepassen vanaf klembord",
     "Aquarium Question": "Aquariumvraag",
     "Aquarium Question (Small+Medium Games)": "Aquariumvraag (klein+middel)",
@@ -201,7 +200,6 @@
     "Deck:": "Deck:",
     "Default Unit": "Standaardeenheid",
     "Default Unit:": "Standaardeenheid:",
-    "Default for new games. The game leader can change it in the lobby; it does not depend on the game size.": "Standaard voor nieuwe spellen. De spelleider kan hem in de lobby aanpassen; hij hangt niet af van de spelgrootte.",
     "Default to custom questions?": "Standaard eigen vragen?",
     "Default: {radius} {unit}": "Standaard: {radius} {unit}",
     "Define your own point categories": "Bepaal zelf de soorten punten",
@@ -1057,5 +1055,7 @@
     "The endgame ended: seekers left the hiding zone": "De endgame is afgelopen: de zoekers zijn uit het verstopgebied",
     "Endgame: a seeker is in the hiding zone. A move is no longer possible.": "Endgame: een zoeker is in het verstopgebied. Verhuizen kan nu niet.",
     "Makes your hand bigger for the rest of the round, and may draw cards right away.": "Maakt je hand voor de rest van de ronde groter en trekt eventueel meteen kaarten.",
-    "+{n} hand, draw {draw}": "+{n} hand, trek {draw}"
+    "+{n} hand, draw {draw}": "+{n} hand, trek {draw}",
+    "Leave empty for the default of the chosen game size from the admin page.": "Laat leeg voor de standaard van de gekozen spelgrootte op de beheerpagina.",
+    "Default for new games; each game size can have its own radius below. The game leader can still change it in the lobby.": "Standaard voor nieuwe spellen; elke spelgrootte kan hieronder een eigen straal hebben. De spelleider kan hem in de lobby nog aanpassen."
 }
