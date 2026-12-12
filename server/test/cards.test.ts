@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { bonusMinutes } from "../src/round.ts";
 import { type Content, cardsFileSchema, rulesSchema } from "../src/content.ts";
 import {
     addPlayer,
@@ -361,4 +362,25 @@ test("confirm-found gebruikt de vaste plek voor de tijdlijn en toont hem aan zoe
         viewFor(g.game, g.anna, T0 + 42 * MIN).round!.hiderStop!.name,
         "Halte X",
     );
+});
+
+test("tijdbonus per spelgrootte telt de waarde van de gekozen grootte", () => {
+    const content = {
+        rules: {} as never,
+        cards: cardsFileSchema.parse({
+            cards: [
+                {
+                    id: "bonus",
+                    type: "time-bonus",
+                    title: "B",
+                    effect: {
+                        kind: "time-bonus",
+                        minutes: { small: 2, medium: 5, large: 9 },
+                    },
+                },
+            ],
+        }).cards,
+    };
+    assert.equal(bonusMinutes(content, ["bonus#1", "bonus#2"], "small"), 4);
+    assert.equal(bonusMinutes(content, ["bonus#1"], "large"), 9);
 });

@@ -25,6 +25,35 @@ export type Category = (typeof CATEGORIES)[number];
 const count = z.number().int().min(0);
 const positive = z.number().positive();
 
+export const GAME_SIZES = ["small", "medium", "large"] as const;
+export type GameSize = (typeof GAME_SIZES)[number];
+
+/**
+ * Een waarde die per spelgrootte kan verschillen: één getal (geldt voor alle
+ * groottes, de oude notatie) of een getal per grootte. Bruikbaar voor elk
+ * veld dat van de spelgrootte afhangt; lees het uit met `valueForSize`.
+ */
+export const perSize = <T extends z.ZodTypeAny>(value: T) =>
+    z.union([
+        value,
+        z
+            .object({
+                small: value,
+                medium: value,
+                large: value,
+            })
+            .strict(),
+    ]);
+
+/** De waarde voor een spelgrootte; zonder grootte (spel zonder groottes) geldt "medium". */
+export const valueForSize = <T>(
+    value: T | Record<GameSize, T>,
+    size: GameSize | null,
+): T =>
+    typeof value === "object" && value !== null && "medium" in value
+        ? (value as Record<GameSize, T>)[size ?? "medium"]
+        : (value as T);
+
 /**
  * Wat een kaart doet. De server voert alleen deze effecten uit; de titel en
  * tekst van een kaart zijn voor de spelers.
@@ -33,8 +62,8 @@ export const effectSchema = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("time-bonus"),
-            /** Minuten die bij de eindtijd opgeteld worden. */
-            minutes: positive,
+            /** Minuten die bij de eindtijd opgeteld worden; per spelgrootte of voor alle groottes. */
+            minutes: perSize(positive),
         })
         .strict(),
     /** Weiger de openstaande vraag. */
@@ -192,9 +221,6 @@ const categoryRulesSchema = z
         message: "keep mag niet groter zijn dan draw",
         path: ["keep"],
     });
-
-export const GAME_SIZES = ["small", "medium", "large"] as const;
-export type GameSize = (typeof GAME_SIZES)[number];
 
 /** Straal van het verstopgebied rond een station of halte. */
 export const hidingZoneSchema = z

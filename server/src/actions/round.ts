@@ -146,7 +146,7 @@ export const roundAction = (
             const claim = round.foundClaim;
             if (!claim) throw new GameError("Niemand heeft 'gevonden' gemeld");
             const seekingMs = Math.max(0, claim.at - round.hidingEndsAt);
-            const bonus = bonusMinutes(game.content!, round.hand);
+            const bonus = bonusMinutes(game.content!, round.hand, game.size);
             const ended = log(
                 { ...round, endedAt: claim.at, pendingKey: null },
                 { at: now, by: me.id, kind: "round-end" },
