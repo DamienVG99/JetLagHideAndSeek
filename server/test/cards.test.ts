@@ -49,6 +49,12 @@ const cards = cardsFileSchema.parse({
             effect: { kind: "expand-hand", extra: 1 },
         },
         {
+            id: "grow",
+            type: "powerup",
+            title: "G",
+            effect: { kind: "expand-hand", extra: 1, draw: 1 },
+        },
+        {
             id: "pause",
             type: "curse",
             title: "P",
@@ -647,4 +653,29 @@ test("zoekers zien de endgame niet, verstoppers wel", () => {
     assert.ok(!seeker.round!.log.some((e) => e.kind.startsWith("endgame")));
     assert.equal(hider.round!.endgameAt, T0 + 34 * MIN);
     assert.ok(hider.round!.log.some((e) => e.kind === "endgame"));
+});
+
+test("uitbreiden met trekken: limiet +1 (stapelbaar) en meteen een kaart erbij", () => {
+    // Handlimiet 4: een volle hand van 4 kaarten, waarvan 2 uitbreidingen
+    const g = setup(["grow#1", "grow#2", "bonus#1", "bonus#2"]);
+    g.act(g.bram, { type: "play-card", card: "grow#1" }, 31);
+    let round = g.game.round!;
+    assert.equal(round.handLimitBonus, 1);
+    assert.equal(round.hand.length, 4);
+    assert.ok(round.hand.includes("bonus#9"));
+    assert.equal(round.deck.includes("bonus#9"), false);
+    assert.equal(round.log.at(-1)!.kind, "draw");
+    // Stapelbaar: de tweede maakt de limiet 6 (hand blijft binnen de limiet)
+    g.act(g.bram, { type: "play-card", card: "grow#2" }, 32);
+    round = g.game.round!;
+    assert.equal(round.handLimitBonus, 2);
+    assert.equal(round.hand.length, 4);
+    assert.equal(viewFor(g.game, g.bram).round!.handLimit, 6);
+});
+
+test("uitbreiden zonder trekken (oude kaart) blijft werken", () => {
+    const g = setup(["bigger#1"]);
+    g.act(g.bram, { type: "play-card", card: "bigger#1" }, 31);
+    assert.equal(g.game.round!.handLimitBonus, 1);
+    assert.equal(g.game.round!.hand.length, 0);
 });

@@ -129,11 +129,13 @@ export const effectSchema = z.discriminatedUnion("kind", [
             draw: count,
         })
         .strict(),
-    /** Vergroot de handlimiet. */
+    /** Vergroot de handlimiet voor de rest van de ronde (stapelbaar), met eventueel nieuwe kaarten erbij. */
     z
         .object({
             kind: z.literal("expand-hand"),
             extra: z.number().int().positive(),
+            /** Aantal kaarten dat je er meteen bij trekt (0 = geen). */
+            draw: count.default(0),
         })
         .strict(),
     z
