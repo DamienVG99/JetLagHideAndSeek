@@ -8,6 +8,12 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameState, replayRound, teamPositions } from "@/lib/game";
+import {
+    applyTestModeFromUrl,
+    hideSeekers,
+    stopTestMode,
+    testMode,
+} from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
     radius: "Radius",
@@ -41,9 +47,17 @@ const escape = (text: string) =>
 
 export const TeamLayers = () => {
     const map = useStore(leafletMapContext);
-    const positions = useStore(teamPositions);
+    const allPositions = useStore(teamPositions);
     const game = useStore(gameState);
     const replay = useStore(replayRound);
+    const testing = useStore(testMode);
+    const seekersHidden = useStore(hideSeekers);
+    useEffect(applyTestModeFromUrl, []);
+    // Alleen in de testmodus kunnen de zoekers verborgen worden.
+    const positions =
+        testing && seekersHidden
+            ? allPositions.filter((p) => !p.seeker)
+            : allPositions;
     // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
     const [tick, setTick] = useState(0);
     useEffect(() => {
@@ -149,23 +163,45 @@ export const TeamLayers = () => {
         };
     }, [map, replay]);
 
-    if (!replay) return null;
+    const testPanel =
+        testing && game ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md">
+                <span className="font-semibold">{t("Test mode")}</span>
+                {game.role === "hider" && (
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => hideSeekers.set(!seekersHidden)}
+                    >
+                        {seekersHidden ? t("Show seekers") : t("Hide seekers")}
+                    </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={stopTestMode}>
+                    {t("Turn off")}
+                </Button>
+            </div>
+        ) : null;
+
+    if (!replay) return testPanel;
     return (
-        <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
-            <span>
-                {t("Round {n}: {count} questions", {
-                    n: replay.number,
-                    count: (replay.asked ?? []).length,
-                })}
-                {replay.hiderLocation ? t(" and the hiding spot (⭐)") : ""}
-            </span>
-            <Button
-                size="sm"
-                variant="outline"
-                onClick={() => replayRound.set(null)}
-            >
-                {t("Close")}
-            </Button>
-        </div>
+        <>
+            {testPanel}
+            <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
+                <span>
+                    {t("Round {n}: {count} questions", {
+                        n: replay.number,
+                        count: (replay.asked ?? []).length,
+                    })}
+                    {replay.hiderLocation ? t(" and the hiding spot (⭐)") : ""}
+                </span>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => replayRound.set(null)}
+                >
+                    {t("Close")}
+                </Button>
+            </div>
+        </>
     );
 };
