@@ -51,6 +51,7 @@ export type AdminOptions = {
     getClientErrors?: () => unknown[];
     /** Aantal automatische back-ups dat bewaard blijft. */
     backupKeep?: number;
+    getOverpassStatus?: () => Promise<unknown>;
 };
 
 export const createAdmin = ({
@@ -62,6 +63,7 @@ export const createAdmin = ({
     onGameDeleted,
     getClientErrors = () => [],
     backupKeep = 7,
+    getOverpassStatus = async () => null,
 }: AdminOptions) => {
     const failures = new Map<string, { count: number; until: number }>();
 
@@ -178,6 +180,7 @@ export const createAdmin = ({
                     content: summarizeContent(getContent()),
                     games: store.listGames().map(gameSummary),
                     clientErrors: getClientErrors(),
+                    overpass: await getOverpassStatus(),
                 },
             };
         }

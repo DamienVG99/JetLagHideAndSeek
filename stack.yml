@@ -43,6 +43,11 @@ services:
             # Dagelijkse back-up: hoeveel bewaren (0 = uit) en om welk uur.
             BACKUP_KEEP: ${JLHS_BACKUP_KEEP:-7}
             BACKUP_HOUR: ${JLHS_BACKUP_HOUR:-4}
+            # Status van de eigen Overpass-server op de beheerpagina.
+            OVERPASS_URL: http://overpass
+            # Optioneel: webhook (bijv. https://ntfy.sh/jouw-onderwerp) voor
+            # meldingen bij nieuwe fouten van telefoons; leeg = uit.
+            ALERT_WEBHOOK_URL: ${JLHS_ALERT_WEBHOOK_URL:-}
         networks:
             - traefik
         labels:

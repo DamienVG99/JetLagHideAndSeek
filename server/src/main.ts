@@ -15,6 +15,8 @@ const server = await createServer({
     pushSubject: process.env.PUSH_SUBJECT,
     backupKeep: Number.isFinite(backupKeep) ? backupKeep : 7,
     backupHour: Number.isFinite(backupHour) ? backupHour : 4,
+    overpassUrl: process.env.OVERPASS_URL || undefined,
+    alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
 });
 server.http.listen(port, () => {
     console.log(`Spelserver luistert op :${port} (data: ${dataDir})`);
