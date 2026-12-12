@@ -956,7 +956,9 @@ const EFFECT_HELP: Record<string, string> = {
         "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.",
     ),
     "discard-draw": t("Discard cards from your hand and draw new ones."),
-    "expand-hand": t("Makes your hand bigger for the rest of the round."),
+    "expand-hand": t(
+        "Makes your hand bigger for the rest of the round, and may draw cards right away.",
+    ),
     curse: t("Played on the seekers."),
 };
 

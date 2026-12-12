@@ -104,7 +104,7 @@ const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
         case "discard-draw":
             return { kind, discard: 1, draw: 1 };
         case "expand-hand":
-            return { kind, extra: 1 };
+            return { kind, extra: 1, draw: 0 };
         case "curse":
             return { kind, blocksQuestions: false, requiresCompletion: false };
         default:
@@ -568,12 +568,19 @@ const CardEditor = ({
                 </div>
             )}
             {kind === "expand-hand" && (
-                <NumberField
-                    label={t("Extra cards in hand")}
-                    min={1}
-                    value={card.effect.extra as number}
-                    onChange={(extra) => setEffect({ extra })}
-                />
+                <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                        label={t("Extra cards in hand")}
+                        min={1}
+                        value={card.effect.extra as number}
+                        onChange={(extra) => setEffect({ extra })}
+                    />
+                    <NumberField
+                        label={t("Draw")}
+                        value={(card.effect.draw as number) ?? 0}
+                        onChange={(draw) => setEffect({ draw })}
+                    />
+                </div>
             )}
             {kind === "curse" && (
                 <>
@@ -672,7 +679,12 @@ const effectSummary = (card: CardForm) => {
                 draw: String(e.draw),
             });
         case "expand-hand":
-            return t("+{n} hand", { n: String(e.extra) });
+            return e.draw
+                ? t("+{n} hand, draw {draw}", {
+                      n: String(e.extra),
+                      draw: String(e.draw),
+                  })
+                : t("+{n} hand", { n: String(e.extra) });
         case "curse":
             return [
                 e.durationMinutes ? `${e.durationMinutes} min` : null,

@@ -441,7 +441,6 @@
     "Major City (1,000,000+ people) Question": "Vraag grote stad (1.000.000+ inwoners)",
     "Make a backup now": "Nu een back-up maken",
     "Make map available offline ({size})": "Kaart offline beschikbaar maken ({size})",
-    "Makes your hand bigger for the rest of the round.": "Maakt je hand groter voor de rest van de ronde.",
     "Map": "Kaart",
     "Master the Five Question Types:": "De vijf soorten vragen:",
     "Matching Type": "Soort matching",
@@ -1056,5 +1055,7 @@
     "Radii for a random radius question": "Stralen voor een willekeurige radiusvraag",
     "The endgame started: seekers are in the hiding zone": "De endgame is begonnen: zoekers zijn in het verstopgebied",
     "The endgame ended: seekers left the hiding zone": "De endgame is afgelopen: de zoekers zijn uit het verstopgebied",
-    "Endgame: a seeker is in the hiding zone. A move is no longer possible.": "Endgame: een zoeker is in het verstopgebied. Verhuizen kan nu niet."
+    "Endgame: a seeker is in the hiding zone. A move is no longer possible.": "Endgame: een zoeker is in het verstopgebied. Verhuizen kan nu niet.",
+    "Makes your hand bigger for the rest of the round, and may draw cards right away.": "Maakt je hand voor de rest van de ronde groter en trekt eventueel meteen kaarten.",
+    "+{n} hand, draw {draw}": "+{n} hand, trek {draw}"
 }

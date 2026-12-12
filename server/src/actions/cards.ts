@@ -349,12 +349,33 @@ const playCard = (
             break;
         }
 
-        case "expand-hand":
+        case "expand-hand": {
+            // Eerst de limiet omhoog, dan trekken: de nieuwe kaart past erbij.
             round = {
                 ...round,
                 handLimitBonus: round.handLimitBonus + effect.extra,
             };
+            const drawn = round.deck.slice(0, effect.draw);
+            if (drawn.length) {
+                const limit = handLimit(content, round);
+                if (round.hand.length + drawn.length > limit) {
+                    throw new GameError(
+                        "Daarna zou je hand te vol zijn (max {max}). Gooi eerst kaarten weg.",
+                        400,
+                        { max: limit },
+                    );
+                }
+                round = log(
+                    {
+                        ...round,
+                        deck: round.deck.slice(drawn.length),
+                        hand: [...round.hand, ...drawn],
+                    },
+                    { at: now, by: me.id, kind: "draw", cards: drawn },
+                );
+            }
             break;
+        }
 
         case "move": {
             // Verstoptijd staat stil en de zoekers wachten tot de klok om is.
