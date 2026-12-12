@@ -170,6 +170,10 @@ Terugzetten (stop eerst de stack):
 docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/jetlag-data.tgz -C /data
 ```
 
+## Speelgroepen en eindstand
+
+Een speelgroep (naam + code) koppelt spellen aan elkaar, bijvoorbeeld voor een spelavond of een vaste groep spelers. De spelleider maakt of kiest een groep in de lobby (of vult de code in bij "Nieuw spel"); iedereen in het spel ziet daarna de **Eindstand**: per team (spelers met dezelfde namen tellen samen, ook als het team per spel anders heet), per speler en per spel. De rondes staan in `games.sqlite` bij de groep en blijven dus bestaan als het spel wordt opgeruimd. Op `/admin` (tab Spellen) zie en verwijder je groepen.
+
 ## Meldingen op de telefoon
 
 In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de eigen telefoon. Ze komen ook als de app op de achtergrond staat. Je krijgt dan een melding bij:

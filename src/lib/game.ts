@@ -158,6 +158,8 @@ export type GameState = {
     teams: GameTeam[];
     hiderTeamId: string | null;
     size: GameSize | null;
+    /** Speelgroep (code) voor de eindstand over meerdere spellen. */
+    groupCode?: string | null;
     /** Uitbreidingen die uit staan in dit spel. */
     disabledExpansions?: string[];
     map: GameMap | null;
@@ -1132,8 +1134,63 @@ const start = (session: Session, game: GameState) => {
     connect();
 };
 
-export const createGame = async (name: string) => {
-    const { token, playerId, game } = await request("/games", { name });
+export type GroupStanding = {
+    group: { code: string; name: string };
+    teams: {
+        names: string[];
+        members: string[];
+        rounds: number;
+        bestMs: number;
+        totalMs: number;
+    }[];
+    players: {
+        name: string;
+        rounds: number;
+        bestMs: number;
+        totalMs: number;
+    }[];
+    games: {
+        code: string;
+        startedAt: number;
+        results: {
+            round: number;
+            teamName: string;
+            members: string[];
+            scoreMs: number;
+        }[];
+    }[];
+};
+
+const cleanCode = (code: string) =>
+    code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** Maakt een nieuwe speelgroep; geeft zijn naam en code. */
+export const createGroup = async (
+    name: string,
+): Promise<{ code: string; name: string }> =>
+    (await request("/groups", { name })).group;
+
+/** Eindstand van een speelgroep over alle gekoppelde spellen. */
+export const fetchStanding = (code: string): Promise<GroupStanding> =>
+    request(`/groups/${cleanCode(code)}`);
+
+/** Spelleider: koppelt dit spel aan een speelgroep (null = losmaken). */
+export const setGameGroup = async (groupCode: string | null) => {
+    const session = gameSession.get();
+    if (!session) return;
+    const { game } = await request(
+        `/games/${session.code}/group`,
+        { groupCode: groupCode ? cleanCode(groupCode) : null },
+        session.token,
+    );
+    setState(game);
+};
+
+export const createGame = async (name: string, groupCode?: string) => {
+    const { token, playerId, game } = await request("/games", {
+        name,
+        groupCode: groupCode ? cleanCode(groupCode) : undefined,
+    });
     start({ code: game.code, token, playerId }, game);
 };
 

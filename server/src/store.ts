@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { DEFAULT_OPTIONS, type Game } from "./game.ts";
+import type { Group, GroupResult } from "./groups.ts";
 
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
 const MAX_IDLE_DAYS = 14;
@@ -16,6 +17,7 @@ const MAX_IDLE_DAYS = 14;
 export const normalizeGame = (raw: any): Game => ({
     ...raw,
     size: raw.size ?? null,
+    groupCode: raw.groupCode ?? null,
     disabledExpansions: raw.disabledExpansions ?? [],
     content: raw.content ?? null,
     round: raw.round
@@ -66,6 +68,19 @@ export class Store {
                 player_id TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS sessions_game ON sessions (game_code);
+            CREATE TABLE IF NOT EXISTS groups (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS group_results (
+                group_code TEXT NOT NULL,
+                game_code TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                result TEXT NOT NULL,
+                PRIMARY KEY (game_code, started_at)
+            );
+            CREATE INDEX IF NOT EXISTS group_results_group ON group_results (group_code);
             CREATE TABLE IF NOT EXISTS push_subscriptions (
                 endpoint TEXT PRIMARY KEY,
                 game_code TEXT NOT NULL,
@@ -225,6 +240,98 @@ export class Store {
             ...JSON.parse(row.subscription),
             lang: row.lang === "nl" ? "nl" : "en",
         }));
+    }
+
+    // ---------- Speelgroepen ----------
+
+    createGroup(group: Group) {
+        this.db
+            .prepare(
+                "INSERT INTO groups (code, name, created_at) VALUES (?, ?, ?)",
+            )
+            .run(group.code, group.name, group.createdAt);
+    }
+
+    getGroup(code: string): Group | null {
+        const row = this.db
+            .prepare(
+                "SELECT code, name, created_at AS createdAt FROM groups WHERE code = ?",
+            )
+            .get(code) as Group | undefined;
+        return row ? { ...row } : null;
+    }
+
+    listGroups(): (Group & { games: number; rounds: number })[] {
+        const rows = this.db
+            .prepare(
+                `SELECT g.code, g.name, g.created_at AS createdAt,
+                    COUNT(DISTINCT r.game_code) AS games, COUNT(r.game_code) AS rounds
+                 FROM groups g LEFT JOIN group_results r ON r.group_code = g.code
+                 GROUP BY g.code ORDER BY g.created_at DESC`,
+            )
+            .all() as any[];
+        return rows.map((row) => ({
+            code: row.code,
+            name: row.name,
+            createdAt: Number(row.createdAt),
+            games: Number(row.games),
+            rounds: Number(row.rounds),
+        }));
+    }
+
+    /** Verwijdert de groep en zijn stand; spellen worden losgekoppeld. */
+    deleteGroup(code: string) {
+        for (const game of this.listGames()) {
+            if (game.groupCode === code) {
+                this.saveGame({ ...game, groupCode: null });
+            }
+        }
+        this.db
+            .prepare("DELETE FROM group_results WHERE group_code = ?")
+            .run(code);
+        return (
+            Number(
+                this.db.prepare("DELETE FROM groups WHERE code = ?").run(code)
+                    .changes,
+            ) > 0
+        );
+    }
+
+    /** Bewaart de rondes van een spel bij zijn groep (of haalt ze weg bij null). */
+    syncGroupResults(game: Game, results: GroupResult[]) {
+        if (!game.groupCode) {
+            this.db
+                .prepare("DELETE FROM group_results WHERE game_code = ?")
+                .run(game.code);
+            return;
+        }
+        const upsert = this.db.prepare(
+            `INSERT INTO group_results (group_code, game_code, started_at, result)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (game_code, started_at) DO UPDATE SET
+               group_code = excluded.group_code, result = excluded.result`,
+        );
+        for (const result of results) {
+            upsert.run(
+                game.groupCode,
+                game.code,
+                result.startedAt,
+                JSON.stringify(result),
+            );
+        }
+    }
+
+    groupResults(code: string): GroupResult[] {
+        const rows = this.db
+            .prepare("SELECT result FROM group_results WHERE group_code = ?")
+            .all(code) as { result: string }[];
+        return rows.map((row) => JSON.parse(row.result));
+    }
+
+    deleteGameResults(gameCode: string) {
+        this.db
+            .prepare("DELETE FROM group_results WHERE game_code = ?")
+            .run(gameCode);
     }
 
     /** Spellen die nu lopen (voor de klokken). */

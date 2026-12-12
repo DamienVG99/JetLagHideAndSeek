@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { GameGuideButton } from "@/components/GameGuide";
+import { GroupBlock } from "@/components/GroupStanding";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -107,6 +108,7 @@ const Join = ({ initialCode }: { initialCode: string }) => {
         () => localStorage.getItem(NAME_KEY) ?? "",
     );
     const [code, setCode] = useState(initialCode);
+    const [groupCode, setGroupCode] = useState("");
     const [busy, setBusy] = useState(false);
     useEffect(() => setCode(initialCode), [initialCode]);
 
@@ -167,10 +169,22 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                         </Button>
                     </div>
                 </div>
+                <label className="flex flex-col gap-1 text-sm">
+                    {t("Play group code (optional)")}
+                    <RawInput
+                        value={groupCode}
+                        onChange={(e) =>
+                            setGroupCode(e.target.value.toUpperCase())
+                        }
+                        placeholder={t("CODE")}
+                        className="font-mono uppercase tracking-widest"
+                        maxLength={8}
+                    />
+                </label>
                 <Button
                     variant="secondary"
                     disabled={busy}
-                    onClick={() => run(() => createGame(name))}
+                    onClick={() => run(() => createGame(name, groupCode))}
                 >
                     {t("Create new game")}
                 </Button>
@@ -388,6 +402,8 @@ const Lobby = () => {
                     </form>
                 )}
             </div>
+
+            <GroupBlock />
 
             <div className="flex flex-wrap justify-between gap-2">
                 <NotificationButton />
