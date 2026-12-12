@@ -275,7 +275,7 @@ export const cardsFileSchema = z
         });
     });
 
-const categoryRulesSchema = z
+const categoryRulesObject = z
     .object({
         /** Kaarten die de verstopper trekt na deze vraag. */
         draw: count,
@@ -284,11 +284,14 @@ const categoryRulesSchema = z
         /** Tijd om te antwoorden. */
         answerMinutes: positive,
     })
-    .strict()
-    .refine((r) => r.keep <= r.draw, {
+    .strict();
+const categoryRulesSchema = categoryRulesObject.refine(
+    (r) => r.keep <= r.draw,
+    {
         message: "keep mag niet groter zijn dan draw",
         path: ["keep"],
-    });
+    },
+);
 
 /** Straal van het verstopgebied rond een station of halte. */
 export const hidingZoneSchema = z
@@ -306,8 +309,9 @@ const sizeRulesSchema = z
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive().optional(),
         uniqueQuestions: z.boolean().optional(),
+        /** Per categorie alleen wat afwijkt, bijv. alleen de antwoordtijd. */
         categories: z
-            .record(z.enum(CATEGORIES), categoryRulesSchema)
+            .record(z.enum(CATEGORIES), categoryRulesObject.partial())
             .optional(),
     })
     .strict();
@@ -352,6 +356,115 @@ export const randomizeRulesSchema = z
     })
     .strict();
 
+const unit = z.enum(["miles", "kilometers", "meters"]);
+/** Alleen bij deze spelgroottes (leeg = altijd). */
+const presetSizes = z.array(z.enum(GAME_SIZES)).optional();
+
+/** Een vooraf ingestelde foto-vraag. */
+export const photoQuestionSchema = z
+    .object({
+        /** Vaste sleutel, zodat de server weet welke vraag al gesteld is. */
+        id: z
+            .string()
+            .trim()
+            .min(1)
+            .max(60)
+            .regex(/^[a-zA-Z0-9_-]+$/, "alleen letters, cijfers, - en _"),
+        /** Waar de foto van moet zijn. */
+        text: z.string().trim().min(1).max(200),
+        sizes: presetSizes,
+        /** Eigen antwoordtijd; anders die van de categorie "photo". */
+        answerMinutes: perSize(positive).optional(),
+    })
+    .strict();
+export type PhotoQuestion = z.infer<typeof photoQuestionSchema>;
+
+/**
+ * Het vragenmenu: vaste vragen per categorie, die de zoekers in de app met
+ * één tik toevoegen. Soorten (matching, measuring, tentacles) zijn de namen
+ * uit de kaart-app; de beheerpagina biedt ze als keuzelijst aan.
+ */
+export const questionMenuSchema = z
+    .object({
+        radius: z
+            .array(
+                z
+                    .object({ radius: positive, unit, sizes: presetSizes })
+                    .strict(),
+            )
+            .max(100)
+            .default([]),
+        thermometer: z
+            .array(
+                z
+                    .object({ distance: positive, unit, sizes: presetSizes })
+                    .strict(),
+            )
+            .max(100)
+            .default([]),
+        tentacles: z
+            .array(
+                z
+                    .object({
+                        locationType: z.string().min(1).max(60),
+                        radius: positive,
+                        unit,
+                        sizes: presetSizes,
+                    })
+                    .strict(),
+            )
+            .max(100)
+            .default([]),
+        matching: z
+            .array(
+                z
+                    .object({
+                        type: z.string().min(1).max(60),
+                        sizes: presetSizes,
+                    })
+                    .strict(),
+            )
+            .max(100)
+            .default([]),
+        measuring: z
+            .array(
+                z
+                    .object({
+                        type: z.string().min(1).max(60),
+                        sizes: presetSizes,
+                    })
+                    .strict(),
+            )
+            .max(100)
+            .default([]),
+        photo: z.array(photoQuestionSchema).max(200).default([]),
+        /** Zoekers mogen ook zelf een foto-vraag intypen. */
+        customPhoto: z.boolean().default(true),
+    })
+    .strict()
+    .superRefine((menu, ctx) => {
+        const seen = new Set<string>();
+        menu.photo.forEach((q, i) => {
+            if (seen.has(q.id)) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["photo", i, "id"],
+                    message: "dubbel",
+                });
+            }
+            seen.add(q.id);
+        });
+    });
+export type QuestionMenu = z.infer<typeof questionMenuSchema>;
+const MENU_LISTS = [
+    "radius",
+    "thermometer",
+    "tentacles",
+    "matching",
+    "measuring",
+    "photo",
+] as const;
+
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
@@ -371,6 +484,8 @@ export const rulesSchema = z
         /** Instellingen voor de willekeurige-vraagkaart. */
         randomize: randomizeRulesSchema.optional(),
         categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
+        /** Vaste vragen in het vragenmenu van de zoekers. */
+        questionMenu: questionMenuSchema.optional(),
         /** Afwijkingen per spelgrootte; de spelleider kiest de grootte. */
         sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
     })
@@ -385,6 +500,37 @@ export const rulesSchema = z
                 });
             }
         }
+        for (const [size, sizeRules] of Object.entries(rules.sizes ?? {})) {
+            for (const [name, changes] of Object.entries(
+                sizeRules.categories ?? {},
+            )) {
+                const general = rules.categories[name as Category];
+                const path = ["sizes", size, "categories", name];
+                if (!general) {
+                    ctx.addIssue({
+                        code: "custom",
+                        path,
+                        message: "staat niet in de algemene categorieën",
+                    });
+                } else if (
+                    (changes.keep ?? general.keep) >
+                    (changes.draw ?? general.draw)
+                ) {
+                    ctx.addIssue({
+                        code: "custom",
+                        path: [...path, "keep"],
+                        message: "keep mag niet groter zijn dan draw",
+                    });
+                }
+            }
+        }
+        if (rules.questionMenu?.photo.length && !rules.categories.photo) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["categories", "photo"],
+                message: "nodig voor foto-vragen",
+            });
+        }
     });
 export type Rules = z.infer<typeof rulesSchema>;
 
@@ -396,12 +542,24 @@ export const sizesOf = (rules: Rules) =>
 export const rulesForSize = (rules: Rules, size: GameSize | null): Rules => {
     const { sizes, ...base } = rules;
     const found = size ? sizes?.[size] : undefined;
+    // Vaste vragen die niet bij deze spelgrootte horen, vallen weg.
+    if (size && base.questionMenu) {
+        const menu = { ...base.questionMenu };
+        for (const list of MENU_LISTS) {
+            (menu as any)[list] = (
+                menu[list] as { sizes?: GameSize[] }[]
+            ).filter((q) => !q.sizes?.length || q.sizes.includes(size));
+        }
+        base.questionMenu = menu;
+    }
     if (!found) return base;
-    return {
-        ...base,
-        ...found,
-        categories: { ...base.categories, ...found.categories },
-    } as Rules;
+    const categories = { ...base.categories };
+    for (const [name, changes] of Object.entries(found.categories ?? {})) {
+        const category = name as Category;
+        if (!categories[category]) continue;
+        categories[category] = { ...categories[category]!, ...changes };
+    }
+    return { ...base, ...found, categories } as Rules;
 };
 
 export type Content =
@@ -567,6 +725,13 @@ export const summarizeContent = (content: Content, lang: Lang = "nl") => {
         uniqueCards: content.cards.length,
         byType,
         categories: Object.keys(content.rules.categories),
+        /** Aantal vaste vragen in het vragenmenu, per categorie. */
+        questionMenu: Object.fromEntries(
+            MENU_LISTS.map((list) => [
+                list,
+                content.rules.questionMenu?.[list].length ?? 0,
+            ]),
+        ),
         /** Standaardstraal voor nieuwe spellen (de lobby toont hem). */
         hidingZone: content.rules.hidingZone ?? null,
         sizes: sizesOf(content.rules).map((size) => {

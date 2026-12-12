@@ -56,7 +56,9 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("ask-photo"),
         /** Waar de foto van moet zijn (vrije tekst). */
-        text: z.string().trim().min(1).max(200),
+        text: z.string().trim().min(1).max(200).optional(),
+        /** Of: de id van een vooraf ingestelde foto-vraag uit rules.json. */
+        question: z.string().max(60).optional(),
     }),
     z.object({
         type: z.literal("answer-question"),

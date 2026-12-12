@@ -1,4 +1,5 @@
 // Types van de spelstand, zoals de spelserver ze stuurt.
+import type { QuestionMenu } from "./question-menu";
 
 export type GamePlayer = { id: string; name: string; teamId: string | null };
 export type GameTeam = { id: string; name: string };
@@ -202,6 +203,8 @@ export type GameState = {
             string,
             { draw: number; keep: number; answerMinutes: number }
         >;
+        /** Vaste vragen in het vragenmenu (al gefilterd op de spelgrootte). */
+        questionMenu?: QuestionMenu;
     } | null;
     round: GameRound | null;
     results: RoundResult[];

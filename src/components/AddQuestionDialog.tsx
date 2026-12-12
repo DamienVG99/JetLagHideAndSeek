@@ -18,6 +18,23 @@ import {
     isLoading,
     leafletMapContext,
 } from "@/lib/context";
+import { gameState } from "@/lib/game-core";
+import {
+    addPresetQuestion,
+    MAP_MENU_CATEGORIES,
+    presetLabel,
+    presetSubject,
+} from "@/lib/question-menu";
+
+import { PhotoQuestionPicker, photoQuestionsEnabled } from "./PhotoQuestions";
+
+const CATEGORY_TITLE: Record<string, string> = {
+    radius: "Radius",
+    thermometer: "Thermometer",
+    tentacles: "Tentacles",
+    matching: "Matching",
+    measuring: "Measuring",
+};
 
 export const AddQuestionDialog = ({
     children,
@@ -25,7 +42,17 @@ export const AddQuestionDialog = ({
     children: React.ReactNode;
 }) => {
     const $isLoading = useStore(isLoading);
+    const $game = useStore(gameState);
     const [open, setOpen] = React.useState(false);
+    const menu = $game?.status === "playing" ? $game.rules?.questionMenu : null;
+    const asked = new Set($game?.round?.asked.map((q) => q.subject) ?? []);
+    const presetGroups = MAP_MENU_CATEGORIES.map(
+        (category) => [category, menu?.[category] ?? []] as const,
+    ).filter(([, presets]) => presets.length > 0);
+    const showPhoto =
+        $game?.status === "playing" &&
+        $game.role === "seeker" &&
+        photoQuestionsEnabled($game);
 
     const runAddRadius = () => {
         const map = leafletMapContext.get();
@@ -139,13 +166,65 @@ export const AddQuestionDialog = ({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>{children}</DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogTitle>{t("Add Question")}</DialogTitle>
                 <DialogDescription>
                     {t("Select which question type you would like to add.")}
                 </DialogDescription>
 
-                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {presetGroups.map(([category, presets]) => (
+                    <div key={category} className="flex flex-col gap-1">
+                        <div className="text-sm font-semibold">
+                            {t(CATEGORY_TITLE[category])}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1">
+                            {presets.map((preset, i) => {
+                                const subject = presetSubject(category, preset);
+                                const done = !!subject && asked.has(subject);
+                                return (
+                                    <SidebarMenuButton
+                                        key={i}
+                                        className="h-auto min-h-8 whitespace-normal border"
+                                        disabled={$isLoading}
+                                        onClick={() => {
+                                            if (
+                                                addPresetQuestion(
+                                                    category,
+                                                    preset,
+                                                )
+                                            ) {
+                                                setOpen(false);
+                                            }
+                                        }}
+                                    >
+                                        <span
+                                            className={done ? "opacity-50" : ""}
+                                        >
+                                            {presetLabel(category, preset)}
+                                            {done && ` · ${t("already asked")}`}
+                                        </span>
+                                    </SidebarMenuButton>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ))}
+
+                {showPhoto && (
+                    <div className="flex flex-col gap-1">
+                        <div className="text-sm font-semibold">
+                            {t("Photo")}
+                        </div>
+                        <PhotoQuestionPicker onAsked={() => setOpen(false)} />
+                    </div>
+                )}
+
+                {(presetGroups.length > 0 || showPhoto) && (
+                    <div className="text-sm font-semibold">
+                        {t("Other question")}
+                    </div>
+                )}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <SidebarMenuButton
                         onClick={() => {
                             if (runAddRadius()) setOpen(false);

@@ -43,9 +43,9 @@ const VARIANT: Record<string, { field: string; schema: any }> = {
     tentacles: { field: "locationType", schema: tentacleQuestionSchema },
 };
 
-/** Radius en thermometer: de server kiest de vervangende vraag zelf. */
+/** Radius, thermometer en foto: de server kiest de vervangende vraag zelf. */
 export const serverPicks = (category: string) =>
-    category === "radius" || category === "thermometer";
+    category === "radius" || category === "thermometer" || category === "photo";
 
 export const canRandomize = (category: string) =>
     category in VARIANT || serverPicks(category);

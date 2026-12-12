@@ -197,13 +197,13 @@ Kaarten zonder `expansion` horen bij het basisspel. In de lobby zet de spelleide
 }
 ```
 
-Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
+Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. Bij `categories` hoef je alleen in te vullen wat afwijkt, bijvoorbeeld `"large": { "categories": { "photo": { "answerMinutes": 30 } } }` voor een andere antwoordtijd (op de beheerpagina: "Antwoordtijd bij deze grootte"). De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
 
 Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. In `rules.json` zorgt `"uniqueQuestions": true` ervoor dat dezelfde soort vraag met dezelfde waarde maar één keer per ronde gesteld kan worden.
 
 Het gevolg van een te laat antwoord stel je in met `"lateAnswer": { "pauseHiderTime": true, "noCards": true }`: met `pauseHiderTime` staat de verstoptijd (de zoektijd die de score vormt) stil van de deadline tot het antwoord er is, en met `noCards` krijgen de verstoppers geen kaarten voor dat antwoord. Laat je het blok weg, dan gelden beide als aan; zet een waarde op `false` om dat gevolg uit te zetten. Ook op de beheerpagina in te stellen.
 
-**Move en randomize.** Een move-kaart (`"effect": { "kind": "move" }`) werkt zo: de verstoptijd staat stil, de zoekers mogen geen vragen stellen tot de move-klok om is, de verstoppers gooien meteen hun hele hand weg en de zoekers zien de oorspronkelijke halte. Daarna moeten de verstoppers zich opnieuw op een halte vastzetten voordat er weer gevraagd kan worden. De duur stel je in `rules.json` in met `"move": { "minutes": 10 }` of per spelgrootte (`{ "small": .., "medium": .., "large": .. }`); zonder dit blok kan een move-kaart niet gespeeld worden. In de endgame kan een move niet meer. De endgame begint vanzelf zodra een zoeker binnen het verstopgebied komt (straal rond de vastgezette halte van de verstoppers: de straal uit de lobby, anders die van de spelgrootte of de algemene `hidingZone`) en stopt weer als alle zoekers eruit zijn; alleen het verstopteam ziet dat (de zoekers krijgen geen endgame-status en geen logregel). De server baseert dat op de GPS-positie die de telefoons van de zoekers sturen (ook als live delen uit staat; die positie wordt dan alleen door de server gebruikt) en negeert posities ouder dan 5 minuten; zonder vastgezette halte of zonder GPS is er geen endgame. Een willekeurige-vraagkaart (`randomize`) werkt in het antwoordvenster van elke vraag: de vervangende vraag is een andere, nog niet gestelde vraag uit dezelfde categorie en wordt meteen gesteld (antwoordtijd begint opnieuw); de oorspronkelijke vraag telt niet als gesteld. Voor radiusvragen kiest de server uit `"randomize": { "radii": [{ "radius": 1, "unit": "kilometers" }, ...] }` in `rules.json`; voor thermometervragen uit een andere nog niet gestelde thermometervraag van de zoekers.
+**Move en randomize.** Een move-kaart (`"effect": { "kind": "move" }`) werkt zo: de verstoptijd staat stil, de zoekers mogen geen vragen stellen tot de move-klok om is, de verstoppers gooien meteen hun hele hand weg en de zoekers zien de oorspronkelijke halte. Daarna moeten de verstoppers zich opnieuw op een halte vastzetten voordat er weer gevraagd kan worden. De duur stel je in `rules.json` in met `"move": { "minutes": 10 }` of per spelgrootte (`{ "small": .., "medium": .., "large": .. }`); zonder dit blok kan een move-kaart niet gespeeld worden. In de endgame kan een move niet meer. De endgame begint vanzelf zodra een zoeker binnen het verstopgebied komt (straal rond de vastgezette halte van de verstoppers: de straal uit de lobby, anders die van de spelgrootte of de algemene `hidingZone`) en stopt weer als alle zoekers eruit zijn; alleen het verstopteam ziet dat (de zoekers krijgen geen endgame-status en geen logregel). De server baseert dat op de GPS-positie die de telefoons van de zoekers sturen (ook als live delen uit staat; die positie wordt dan alleen door de server gebruikt) en negeert posities ouder dan 5 minuten; zonder vastgezette halte of zonder GPS is er geen endgame. Een willekeurige-vraagkaart (`randomize`) werkt in het antwoordvenster van elke vraag: de vervangende vraag is een andere, nog niet gestelde vraag uit dezelfde categorie en wordt meteen gesteld (antwoordtijd begint opnieuw); de oorspronkelijke vraag telt niet als gesteld. Voor radiusvragen kiest de server uit `"randomize": { "radii": [{ "radius": 1, "unit": "kilometers" }, ...] }` in `rules.json`, of als die lijst leeg is uit de stralen van het vragenmenu; voor foto-vragen uit de andere, nog niet gestelde foto-vragen van het vragenmenu; voor thermometervragen uit een andere nog niet gestelde thermometervraag van de zoekers.
 
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.
 
@@ -234,7 +234,30 @@ docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/je
 
 ## Foto-vragen
 
-Zoekers kunnen een foto-vraag stellen (vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit.
+Zoekers kunnen een foto-vraag stellen (uit het vragenmenu of vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit. Op de beheerpagina staat `photo` als optionele categorie onder "Per vraagcategorie".
+
+## Vragenmenu
+
+In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per categorie vaste vragen. De zoekers zien ze in het vragenmenu ("Vraag toevoegen") als knoppen; een tik zet de vraag met die waarden op het midden van de kaart. Vragen die deze ronde al gesteld zijn, staan erbij als "al gesteld".
+
+```json
+"questionMenu": {
+    "radius": [{ "radius": 1, "unit": "kilometers" }],
+    "thermometer": [{ "distance": 2, "unit": "kilometers" }],
+    "tentacles": [{ "locationType": "museum", "radius": 2, "unit": "kilometers" }],
+    "matching": [{ "type": "zone" }],
+    "measuring": [{ "type": "rail-measure", "sizes": ["large"] }],
+    "photo": [{ "id": "deur", "text": "Een rode deur" }],
+    "customPhoto": true
+}
+```
+
+- `sizes` (optioneel, bij elke vraag): alleen bij die spelgroottes; zonder `sizes` altijd.
+- `type` en `locationType` zijn de soorten uit de kaart-app; de beheerpagina biedt ze als keuzelijst.
+- Foto-vragen hebben een vaste `id` (de beheerpagina maakt die zelf) zodat de server weet welke al gesteld is: elke foto-vraag kan één keer per ronde. Een eigen antwoordtijd kan met `answerMinutes` (ook per spelgrootte); anders geldt die van de categorie `photo`.
+- `customPhoto: false`: zoekers kunnen alleen foto-vragen uit de lijst stellen, niet zelf typen.
+
+Kaarten en regels worden vastgelegd bij de start van een spel: wijzigingen gelden pas in een nieuw spel.
 
 De foto's staan in `/data/photos/<spelcode>/`. Ze worden verwijderd zodra het spel terug naar de lobby gaat of verwijderd wordt, en uiterlijk 7 dagen na het uploaden.
 

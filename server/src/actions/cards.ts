@@ -14,7 +14,11 @@ import {
     questionSubject,
     type Round,
 } from "../round.ts";
-import { pickRandomQuestion, serverPicks } from "../randomize.ts";
+import {
+    pickPhotoQuestion,
+    pickRandomQuestion,
+    serverPicks,
+} from "../randomize.ts";
 import { GameError } from "../errors.ts";
 import type { CurseCost } from "../round.ts";
 
@@ -188,6 +192,19 @@ const playCard = (
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
         throw new GameError("Er staat geen vraag open");
     }
+    // Foto-vraag: een andere, nog niet gestelde vaste foto-vraag (vooraf
+    // kiezen, zodat een mislukte keuze geen kaarten kost).
+    const photoPick =
+        effect.kind === "randomize" && pending!.category === "photo"
+            ? pickPhotoQuestion(content.rules, round, pending!.subject)
+            : null;
+    if (effect.kind === "randomize" && pending!.category === "photo") {
+        if (!photoPick) {
+            throw new GameError(
+                "Er is geen andere, nog niet gestelde foto-vraag",
+            );
+        }
+    }
 
     // Kaart en kosten uit de hand
     round = {
@@ -228,6 +245,36 @@ const playCard = (
             break;
 
         case "randomize": {
+            if (photoPick) {
+                const answerMinutes =
+                    photoPick.answerMinutes !== undefined
+                        ? valueForSize(photoPick.answerMinutes, game.size)
+                        : content.rules.categories.photo!.answerMinutes;
+                round = log(
+                    {
+                        ...round,
+                        asked: round.asked.map((q) =>
+                            q.key === pending!.key
+                                ? {
+                                      ...q,
+                                      randomized: true,
+                                      subject: `photo:${photoPick.id}`,
+                                      text: photoPick.text,
+                                      askedAt: now,
+                                      deadline: now + answerMinutes * 60_000,
+                                  }
+                                : q,
+                        ),
+                    },
+                    {
+                        at: now,
+                        by: me.id,
+                        kind: "randomize",
+                        questionKey: pending!.key,
+                    },
+                );
+                break;
+            }
             const original = questions.find((q) => q?.key === pending!.key);
             // Radius en thermometer kiest de server; de rest stuurt de app mee.
             let consumed: number | undefined;
