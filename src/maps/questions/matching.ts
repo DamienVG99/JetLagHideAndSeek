@@ -22,6 +22,7 @@ import {
     findAdminBoundary,
     findCommercialAirportsInZone,
     findPlacesInZone,
+    getOverpassData,
     LOCATION_FIRST_TAG,
     nearestToQuestion,
     prettifyLocation,
@@ -108,6 +109,109 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
     }
 };
 
+/** Hoe ver van de straat je nog "op" die straat of dat pad bent (km). */
+export const STREET_WIDTH_KM = 0.03;
+
+const isArea = (x: Feature): x is Feature<Polygon | MultiPolygon> =>
+    !!x.geometry &&
+    (x.geometry.type === "Polygon" || x.geometry.type === "MultiPolygon");
+
+/** Overpass-tekst tussen aanhalingstekens veilig maken. */
+const quote = (text: string) =>
+    text.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+/**
+ * Zelfde straat of pad: de dichtstbijzijnde straat met een naam bij de
+ * zoekers, en daarvan alle stukken met dezelfde naam in het speelgebied,
+ * met een strook van STREET_WIDTH_KM eromheen.
+ */
+export const sameStreetArea = async (lat: number, lng: number) => {
+    const near = osmtogeojson(
+        await getOverpassData(
+            `[out:json][timeout:25];way(around:100,${lat},${lng})[highway][name];out geom;`,
+            "Finding the nearest street...",
+        ),
+    ).features.filter((f: any) => f.geometry?.type === "LineString");
+    if (!near.length) {
+        toast.error(t("No street or path with a name found here"));
+        throw new Error("No street found");
+    }
+    const point = turf.point([lng, lat]);
+    const nearest = _.minBy(near, (f: any) =>
+        turf.pointToLineDistance(point, f),
+    ) as any;
+    const name: string = nearest.properties.name;
+    const ways = osmtogeojson(
+        await findPlacesInZone(
+            `[highway][name="${quote(name)}"]`,
+            `Finding ${name}...`,
+            "way",
+            "geom",
+        ),
+    ).features.filter((f: any) => f.geometry?.type === "LineString");
+    return streetArea(ways.length ? ways : [nearest]);
+};
+
+/** Strook rond de stukken van een straat (los te testen). */
+export const streetArea = (ways: Feature[]) =>
+    safeUnion(
+        turf.featureCollection(
+            ways
+                .map((way) =>
+                    turf.buffer(way as any, STREET_WIDTH_KM, {
+                        units: "kilometers",
+                    }),
+                )
+                .filter((x): x is Feature<Polygon | MultiPolygon> => !!x),
+        ),
+    );
+
+/**
+ * Zelfde landmassa: het kleinste eiland (place=island/islet) waar de zoekers
+ * op staan, of anders het vasteland, dat is het speelgebied zonder eilanden.
+ */
+export const sameLandmassArea = async (lat: number, lng: number) => {
+    const islands = osmtogeojson(
+        await findPlacesInZone(
+            '[place~"^(island|islet)$"]',
+            "Finding islands...",
+            "wr",
+            "geom",
+            [],
+            60,
+        ),
+    ).features.filter(isArea);
+    const $mapGeoJSON = mapGeoJSON.get();
+    const bbox = $mapGeoJSON
+        ? turf.bbox($mapGeoJSON)
+        : turf.bbox(turf.point([lng, lat]));
+    return landmassArea(islands, lat, lng, bbox);
+};
+
+/** Het eiland onder het punt, of het gebied zonder eilanden (los te testen). */
+export const landmassArea = (
+    islands: Feature<Polygon | MultiPolygon>[],
+    lat: number,
+    lng: number,
+    bbox: number[],
+) => {
+    const point = turf.point([lng, lat]);
+    const on = islands.filter((island) =>
+        turf.booleanPointInPolygon(point, island),
+    );
+    if (on.length) return _.minBy(on, (island) => turf.area(island))!;
+    const everything = turf.bboxPolygon(bbox as any);
+    if (!islands.length) return everything;
+    return (
+        turf.difference(
+            turf.featureCollection([
+                everything,
+                safeUnion(turf.featureCollection(islands)),
+            ]),
+        ) ?? everything
+    );
+};
+
 export const determineMatchingBoundary = _.memoize(
     async (question: MatchingQuestion) => {
         let boundary;
@@ -131,6 +235,14 @@ export const determineMatchingBoundary = _.memoize(
             }
             case "custom-zone": {
                 boundary = question.geo;
+                break;
+            }
+            case "same-street": {
+                boundary = await sameStreetArea(question.lat, question.lng);
+                break;
+            }
+            case "same-landmass": {
+                boundary = await sameLandmassArea(question.lat, question.lng);
                 break;
             }
             case "zone": {

@@ -57,6 +57,12 @@ describe("vragenmenu: vrije straal, niveau en metro", () => {
             presetSubject("measuring", { type: "coastline", adminLevel: 4 }),
         ).toBe("measuring:coastline");
     });
+    it("nieuwe soorten staan in het menu", () => {
+        expect(MENU_TYPES.matching()).toHaveProperty("same-street");
+        expect(MENU_TYPES.matching()).toHaveProperty("same-landmass");
+        expect(MENU_TYPES.measuring()).toHaveProperty("water");
+        expect(MENU_TYPES.measuring()).toHaveProperty("sea-level");
+    });
     it("metrolijnen staan in de tentacles-soorten", () => {
         expect(MENU_TYPES.tentacles()).toHaveProperty("metro_line");
     });

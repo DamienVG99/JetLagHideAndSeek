@@ -24,6 +24,7 @@ import {
     prettifyLocation,
     QuestionSpecificLocation,
 } from "@/maps/api";
+import { areaBelow, loadElevation } from "@/maps/api/elevation";
 import {
     arcBufferToPoint,
     arcDistance,
@@ -275,6 +276,31 @@ export const determineMeasuringBoundary = async (
                 ).features[0],
             ];
         }
+        case "water": {
+            // Waterlichamen met een naam: anders telt elke sloot en vijver mee.
+            const water = osmtogeojson(
+                await findPlacesInZone(
+                    "[natural=water][name]",
+                    "Finding bodies of water...",
+                    "wr",
+                    "geom",
+                    [],
+                    60,
+                ),
+            ).features.filter(
+                (x: any) =>
+                    x.geometry?.type === "Polygon" ||
+                    x.geometry?.type === "MultiPolygon",
+            );
+            if (!water.length) {
+                toast.error(t("No bodies of water found in the play area"));
+                return [turf.multiPolygon([])];
+            }
+            return water;
+        }
+        case "sea-level":
+            // Geen afstand: bufferedDeterminer rekent met de hoogte.
+            return false;
         case "custom-measure":
             return turf.combine(
                 turf.featureCollection((question as any).geo.features),
@@ -297,8 +323,21 @@ export const determineMeasuringBoundary = async (
     }
 };
 
+/** Zeeniveau: het deel van het speelgebied dat lager ligt dan de zoekers. */
+const seaLevelArea = async (question: MeasuringQuestion) => {
+    const bBox = turf.bbox(mapGeoJSON.get()!);
+    const elevation = await loadElevation(bBox);
+    const height = elevation(question.lat, question.lng);
+    if (Number.isNaN(height)) {
+        toast.error(t("No elevation data for this location"));
+        return false;
+    }
+    return areaBelow(bBox, elevation, height);
+};
+
 const bufferedDeterminer = _.memoize(
     async (question: MeasuringQuestion) => {
+        if (question.type === "sea-level") return seaLevelArea(question);
         const placeData = await determineMeasuringBoundary(question);
 
         if (placeData === false || placeData === undefined) return false;

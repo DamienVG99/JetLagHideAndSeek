@@ -69,6 +69,8 @@ const BOOLEAN_ANSWERS: Record<string, [string, string]> = {
     matching: [t("Same"), t("Different")],
     measuring: [t("Closer"), t("Further")],
 };
+/** Zeeniveau: "dichterbij" betekent hier lager. */
+const SEA_LEVEL_ANSWERS: [string, string] = [t("Lower"), t("Higher")];
 
 const teamName = (game: GameState, teamId: string | null | undefined) =>
     game.teams.find((team) => team.id === teamId)?.name ?? "?";
@@ -491,7 +493,13 @@ const AnswerDialog = ({
             close();
         }
     };
-    const labels = BOOLEAN_ANSWERS[category];
+    const questionType = (
+        questions.get().find((q) => q.key === questionKey)?.data as any
+    )?.type;
+    const labels =
+        category === "measuring" && questionType === "sea-level"
+            ? SEA_LEVEL_ANSWERS
+            : BOOLEAN_ANSWERS[category];
     const describe = (value: unknown) =>
         labels
             ? labels[value ? 0 : 1]
