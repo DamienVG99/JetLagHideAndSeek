@@ -446,7 +446,12 @@ const RulesEditor = ({
     const setSize = (size: string, changes: Record<string, unknown> | null) => {
         const sizes = { ...(rules.sizes ?? {}) };
         if (changes === null) delete sizes[size];
-        else sizes[size] = { ...sizes[size], ...changes };
+        else {
+            // Een straal per grootte telt niet meer (keuze in de lobby): weg ermee.
+            const next = { ...sizes[size], ...changes };
+            delete next.hidingZone;
+            sizes[size] = next;
+        }
         set({ sizes: Object.keys(sizes).length ? sizes : undefined });
     };
     return (
@@ -469,6 +474,11 @@ const RulesEditor = ({
                 value={rules.hidingZone}
                 onChange={(hidingZone) => set({ hidingZone })}
             />
+            <p className="text-xs text-muted-foreground">
+                {t(
+                    "Default for new games. The game leader can change it in the lobby; it does not depend on the game size.",
+                )}
+            </p>
             <CheckField
                 label={t(
                     "The same question (kind and value) only once per round",
@@ -563,14 +573,6 @@ const RulesEditor = ({
                                             setSize(size, { handLimit })
                                         }
                                     />
-                                    <div className="col-span-2">
-                                        <ZoneRadiusField
-                                            value={s.hidingZone}
-                                            onChange={(hidingZone) =>
-                                                setSize(size, { hidingZone })
-                                            }
-                                        />
-                                    </div>
                                 </div>
                             )}
                         </div>

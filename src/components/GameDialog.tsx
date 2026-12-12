@@ -448,6 +448,7 @@ const GameOptionsBlock = () => {
             )}
             {toggle("chat", t("Messages between players"))}
             {game.status === "lobby" && <StopFilters />}
+            {game.status === "lobby" && <HidingZoneSetting />}
         </div>
     );
 };
@@ -494,6 +495,103 @@ const StopFilters = () => {
                     );
                 })}
             </div>
+        </div>
+    );
+};
+
+type ZoneUnit = "meters" | "kilometers" | "miles";
+const ZONE_UNITS: [ZoneUnit, string][] = [
+    ["meters", t("Meters")],
+    ["kilometers", t("Kilometers")],
+    ["miles", t("Miles")],
+];
+
+/**
+ * Straal van het verstopgebied voor dit spel. Leeg = de standaard van de
+ * beheerpagina. Hangt niet van de spelgrootte af.
+ */
+const HidingZoneSetting = () => {
+    const game = useStore(gameState)!;
+    const chosen = game.options?.hidingZone ?? null;
+    const [fallback, setFallback] = useState<ContentSummary["hidingZone"]>();
+    useEffect(() => {
+        fetchContentSummary()
+            .then((summary) => setFallback(summary.hidingZone ?? null))
+            .catch(() => setFallback(null));
+    }, []);
+    const [radius, setRadius] = useState(chosen ? String(chosen.radius) : "");
+    const [unit, setUnit] = useState<ZoneUnit>(
+        chosen?.unit ?? fallback?.unit ?? "meters",
+    );
+    // Bijwerken als de keuze via de server binnenkomt (of terug naar standaard).
+    useEffect(() => {
+        setRadius(chosen ? String(chosen.radius) : "");
+        if (chosen) setUnit(chosen.unit);
+        else if (fallback) setUnit(fallback.unit);
+    }, [chosen?.radius, chosen?.unit, fallback?.unit]);
+
+    const save = (nextRadius: string, nextUnit: ZoneUnit) => {
+        const value = Number(nextRadius.replace(",", "."));
+        if (nextRadius.trim() === "") {
+            if (chosen) sendAction({ type: "set-hiding-zone", zone: null });
+            return;
+        }
+        if (!Number.isFinite(value) || value <= 0) {
+            toast.warn(t("Enter a radius greater than 0."));
+            return;
+        }
+        if (chosen?.radius === value && chosen.unit === nextUnit) return;
+        sendAction({
+            type: "set-hiding-zone",
+            zone: { radius: value, unit: nextUnit },
+        });
+    };
+    const unitLabel = (u: ZoneUnit) =>
+        ZONE_UNITS.find(([id]) => id === u)?.[1] ?? u;
+
+    return (
+        <div className="flex flex-col gap-1 pt-1">
+            <span className="text-sm">{t("Hiding zone radius")}</span>
+            <div className="flex gap-1">
+                <RawInput
+                    inputMode="decimal"
+                    className="flex-1"
+                    value={radius}
+                    placeholder={
+                        fallback
+                            ? t("Default: {radius} {unit}", {
+                                  radius: fallback.radius,
+                                  unit: unitLabel(fallback.unit),
+                              })
+                            : t("Players set it themselves")
+                    }
+                    onChange={(e) => setRadius(e.target.value)}
+                    onBlur={() => save(radius, unit)}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") save(radius, unit);
+                    }}
+                />
+                <select
+                    className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                    value={unit}
+                    onChange={(e) => {
+                        const next = e.target.value as ZoneUnit;
+                        setUnit(next);
+                        save(radius, next);
+                    }}
+                >
+                    {ZONE_UNITS.map(([id, label]) => (
+                        <option key={id} value={id}>
+                            {label}
+                        </option>
+                    ))}
+                </select>
+            </div>
+            <span className="text-xs text-muted-foreground">
+                {t(
+                    "Applies to every game size. Leave empty for the default from the admin page.",
+                )}
+            </span>
         </div>
     );
 };
