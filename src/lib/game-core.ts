@@ -1,0 +1,78 @@
+// Basis van de spelverbinding: sessie, spelstand, servertijd en REST-verzoeken.
+import { persistentAtom } from "@nanostores/persistent";
+import { atom, computed } from "nanostores";
+
+import { locale } from "@/i18n";
+
+import type { GameState, Session } from "./game-types";
+
+export const gameSession = persistentAtom<Session | null>("gameSession", null, {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+export const gameState = atom<GameState | null>(null);
+export const gameConnection = atom<"offline" | "connecting" | "connected">(
+    "offline",
+);
+
+export const me = computed([gameState, gameSession], (game, session) =>
+    game && session
+        ? game.players.find((p) => p.id === session.playerId)
+        : null,
+);
+/** Verschil tussen de klok van de server en die van deze telefoon. */
+let clockOffset = 0;
+export const setClockOffset = (serverNow: number) => {
+    clockOffset = serverNow - Date.now();
+};
+/** Servertijd, elke seconde bijgewerkt (voor aftelklokken). */
+export const serverNow = atom(Date.now());
+if (typeof window !== "undefined") {
+    setInterval(() => serverNow.set(Date.now() + clockOffset), 1000);
+}
+
+export const formatDuration = (ms: number) => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = String(total % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+};
+
+export const isHost = computed(
+    [gameState, gameSession],
+    (game, session) => !!game && !!session && game.hostId === session.playerId,
+);
+
+export const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
+
+export class ApiError extends Error {
+    status: number;
+    constructor(message: string, status: number) {
+        super(message);
+        this.status = status;
+    }
+}
+
+export const request = async (
+    path: string,
+    body?: unknown,
+    token?: string,
+    method?: string,
+): Promise<any> => {
+    const res = await fetch(API + path, {
+        method: method ?? (body === undefined ? "GET" : "POST"),
+        headers: {
+            "Content-Type": "application/json",
+            // De server antwoordt in de taal van de app (keuze in Opties)
+            "Accept-Language": locale,
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+        throw new ApiError(data.error ?? `Fout ${res.status}`, res.status);
+    }
+    return data;
+};

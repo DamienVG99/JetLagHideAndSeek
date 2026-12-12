@@ -10,11 +10,11 @@ Fork van de Hide and Seek-kaartgenerator, uitgebreid tot een digitaal spel voor 
 
 - **App** (`src/`): Astro 5 + React-islands, Leaflet, Turf, nanostores. Statisch gebouwd, geserveerd door nginx (`Dockerfile`, `docker/nginx.conf`).
     - `src/maps/`: vragen (radius, thermometer, tentacles, matching, measuring), Overpass/Nominatim (`maps/api/overpass.ts`), geometrie (`maps/geo-utils/`; zwaar werk in een Web Worker via `offMainThread.ts`; arcgis-rekenmodule wordt meegeleverd, zie `astro.config.mjs`).
-    - `src/lib/game.ts`: verbinding met de spelserver (REST + WebSocket), synchronisatie van vragen/kaart, live GPS, hider mode, vastzetten op een halte, meldingen.
+    - `src/lib/game.ts` (+ `game-core.ts`, `game-types.ts`, `game-notifications.ts`, `game-groups.ts`, `game-photos.ts`): verbinding met de spelserver (REST + WebSocket), synchronisatie van vragen/kaart, live GPS, hider mode, vastzetten op een halte, meldingen.
     - `src/components/GameDialog.tsx` (lobby), `GameHud.tsx` (spelbalk, kaarten, curses, scores, chat), `TeamLayers.tsx` (teamgenoten, tijdlijn), `AdminPanel.tsx` (`/admin`).
     - `src/i18n/`: `t("Engelse brontekst")`, Nederlands in `nl.json`; Taal volgt `navigator.languages`, keuze in Opties; de app stuurt die als `Accept-Language` mee en de server antwoordt in die taal (`server/src/i18n.ts`: Nederlandse brontekst met `{param}`, Engels in `EN`; `GameError(tekst, status, params)`).
 - **Spelserver** (`server/`): Node 24 met native TypeScript (geen build), `node:sqlite`, `ws`, zod, `web-push`.
-    - `game.ts`: spelstand en alle acties (`applyAction`), `viewFor` bepaalt wat elke speler ziet (hand alleen voor het verstopteam, enz.).
+    - `game.ts`: ingang (`createGame`, `addPlayer`, `applyAction` als dispatcher); acties per onderwerp in `actions/` (lobby, round, questions, cards, curses, messages), types in `game-state.ts`, schema's in `game-schema.ts`, hulpfuncties in `game-helpers.ts`, `game-view.ts` (`viewFor`: wat elke speler ziet, hand alleen voor het verstopteam, enz.).
     - `round.ts` (rondes, deck, curses, score), `content.ts` (schema's van `cards.json`/`rules.json`), `notify.ts` (pushmeldingen), `admin.ts` (beheer), `store.ts` (SQLite; `normalizeGame` vult velden van oudere versies aan), `server.ts` (HTTP/WS).
 - **Stack** (`stack.yml`): `app`, `server` (volume `data`), `overpass` (eigen Overpass-server, volume `overpass-db`). Traefik: `/api` → server, `/overpass/` → overpass, de rest → app.
 
@@ -28,6 +28,7 @@ pnpm exec eslint src
 pnpm exec prettier --check .
 pnpm exec astro sync && pnpm exec tsc --noEmit
 pnpm exec vitest run
+pnpm exec playwright test          # e2e (e2e/): start zelf spelserver + astro dev
 BASE_PATH=/ pnpm exec astro dev   # /api gaat via de proxy naar localhost:3000
 ```
 

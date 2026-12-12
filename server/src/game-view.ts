@@ -1,0 +1,91 @@
+// Wat een speler van het spel te zien krijgt.
+import { type Game } from "./game-state.ts";
+import { cardIdOf, handLimit, log, type LogEntry } from "./round.ts";
+
+/** Een kaart zoals de verstoppers hem zien. */
+const cardView = (game: Game, instance: string) => {
+    const card = game.content?.cards.find((c) => c.id === cardIdOf(instance));
+    return card
+        ? {
+              instance,
+              id: card.id,
+              type: card.type,
+              title: card.title,
+              text: card.text,
+              effect: card.effect,
+              cost: card.cost ?? null,
+          }
+        : { instance, id: cardIdOf(instance), type: "unknown", title: "?" };
+};
+
+/** Logregel voor een speler: gespeelde kaarten ziet iedereen, de rest alleen de verstoppers. */
+const logView = (
+    game: Game,
+    { cards, played, ...entry }: LogEntry,
+    showCards: boolean,
+) => ({
+    ...entry,
+    count: cards?.length ?? null,
+    cards: showCards && cards ? cards.map((c) => cardView(game, c)) : null,
+    played: played ? cardView(game, played) : null,
+});
+
+/**
+ * Wat een speler van het spel te zien krijgt. Het deck ziet niemand; de hand
+ * en de kaarten alleen het verstopteam. Verstoppers zien alleen gestelde
+ * vragen, geen ontwerpen van de zoekers.
+ */
+export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
+    const { content, round, ...rest } = game;
+    const player = game.players.find((p) => p.id === playerId);
+    const hider = !!round && player?.teamId === round.hiderTeamId;
+    const asked = new Set(round?.asked.map((q) => q.key) ?? []);
+    return {
+        ...rest,
+        serverNow: now,
+        role: !round ? null : hider ? "hider" : "seeker",
+        messages: game.messages.filter(
+            (m) => m.to === "all" || m.teamId === player?.teamId,
+        ),
+        rules: content?.rules ?? null,
+        questions: hider
+            ? (game.questions as any[]).filter((q) => asked.has(q?.key))
+            : game.questions,
+        round: round && {
+            number: round.number,
+            hiderTeamId: round.hiderTeamId,
+            startedAt: round.startedAt,
+            hidingEndsAt: round.hidingEndsAt,
+            endedAt: round.endedAt,
+            foundClaim: round.foundClaim,
+            pendingKey: round.pendingKey,
+            asked: round.asked,
+            deckCount: round.deck.length,
+            discardCount: round.discard.length,
+            handCount: round.hand.length,
+            handLimit: content ? handLimit(content, round) : null,
+            curses: round.curses.map((curse) => ({
+                ...curse,
+                card: cardView(game, curse.card),
+            })),
+            // Verborgen voor zoekers tot de ronde voorbij is.
+            hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
+            hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
+            offer: round.offer && {
+                keep: round.offer.keep,
+                count: round.offer.cards.length,
+                questionKey: round.offer.questionKey,
+                cards: hider
+                    ? round.offer.cards.map((c) => cardView(game, c))
+                    : null,
+            },
+            log: round.log.map((entry) => logView(game, entry, hider)),
+        },
+        // Na een ronde is alles openbaar: hand en hele tijdlijn.
+        results: game.results.map((result) => ({
+            ...result,
+            finalHand: result.finalHand.map((c) => cardView(game, c)),
+            log: result.log.map((entry) => logView(game, entry, true)),
+        })),
+    };
+};

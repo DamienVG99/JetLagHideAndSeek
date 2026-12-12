@@ -1,0 +1,123 @@
+// Welke acties een speler kan sturen (en hoe ze eruit moeten zien).
+import { z } from "zod";
+
+import { GAME_SIZES, hidingZoneSchema } from "./content.ts";
+import { STOP_FILTERS } from "./game-state.ts";
+
+const point = z.object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+});
+
+const name = z.string().trim().min(1).max(40);
+const MAX_JSON_BYTES = 1_000_000;
+const json = z
+    .unknown()
+    .refine(
+        (v) => JSON.stringify(v ?? null).length <= MAX_JSON_BYTES,
+        "te groot",
+    );
+
+export const actionSchema = z.discriminatedUnion("type", [
+    z.object({ type: z.literal("rename-self"), name }),
+    z.object({ type: z.literal("create-team"), name }),
+    z.object({ type: z.literal("rename-team"), teamId: z.string(), name }),
+    z.object({ type: z.literal("delete-team"), teamId: z.string() }),
+    z.object({
+        type: z.literal("join-team"),
+        teamId: z.string().nullable(),
+    }),
+    z.object({
+        type: z.literal("move-player"),
+        playerId: z.string(),
+        teamId: z.string().nullable(),
+    }),
+    z.object({ type: z.literal("remove-player"), playerId: z.string() }),
+    z.object({ type: z.literal("make-host"), playerId: z.string() }),
+    z.object({
+        type: z.literal("set-hider-team"),
+        teamId: z.string().nullable(),
+    }),
+    z.object({ type: z.literal("start") }),
+    z.object({ type: z.literal("set-size"), size: z.enum(GAME_SIZES) }),
+    z.object({
+        type: z.literal("set-expansion"),
+        expansion: z.string(),
+        enabled: z.boolean(),
+    }),
+    z.object({ type: z.literal("end-hiding") }),
+    z.object({ type: z.literal("back-to-lobby") }),
+    z.object({ type: z.literal("set-map"), map: json }),
+    z.object({
+        type: z.literal("set-questions"),
+        questions: z.array(z.unknown()).max(500).and(json),
+    }),
+    z.object({ type: z.literal("ask-question"), key: z.number() }),
+    z.object({
+        type: z.literal("ask-photo"),
+        /** Waar de foto van moet zijn (vrije tekst). */
+        text: z.string().trim().min(1).max(200),
+    }),
+    z.object({
+        type: z.literal("answer-question"),
+        key: z.number(),
+        answer: json,
+    }),
+    z.object({
+        type: z.literal("keep-cards"),
+        cards: z.array(z.string()).max(50),
+    }),
+    z.object({ type: z.literal("discard-card"), card: z.string() }),
+    z.object({ type: z.literal("claim-found") }),
+    z.object({
+        type: z.literal("confirm-found"),
+        /** Waar de verstoppers zaten (voor de tijdlijn op de kaart). */
+        location: point.optional(),
+    }),
+    z.object({
+        type: z.literal("set-hider-stop"),
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+        name: z.string().trim().min(1).max(120),
+    }),
+    z.object({
+        type: z.literal("set-hiding-zone"),
+        /** null = terug naar de standaard uit rules.json. */
+        zone: hidingZoneSchema.nullable(),
+    }),
+    z.object({
+        type: z.literal("set-option"),
+        option: z.enum(["shareLocations", "chat"]),
+        value: z.boolean(),
+    }),
+    z.object({
+        type: z.literal("set-stop-filters"),
+        filters: z.array(z.enum(STOP_FILTERS)).min(1).max(STOP_FILTERS.length),
+    }),
+    z.object({
+        type: z.literal("send-message"),
+        text: z.string().trim().min(1).max(500),
+        to: z.enum(["all", "team"]),
+    }),
+    z.object({ type: z.literal("reject-found") }),
+    z.object({
+        type: z.literal("next-round"),
+        hiderTeamId: z.string().optional(),
+    }),
+    z.object({
+        type: z.literal("play-card"),
+        card: z.string(),
+        /** Kaarten die als kosten of voor "weggooien en trekken" weggaan. */
+        discard: z.array(z.string()).max(20).default([]),
+        /** Doelkaart voor "dupliceren". */
+        target: z.string().optional(),
+        /** Nieuwe vraag bij "willekeurige vraag". */
+        question: json.optional(),
+    }),
+    z.object({ type: z.literal("curse-done"), curseId: z.string() }),
+    z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
+    z.object({ type: z.literal("reject-curse"), curseId: z.string() }),
+]);
+export type Action = z.infer<typeof actionSchema>;
+
+export const playerName = name;
