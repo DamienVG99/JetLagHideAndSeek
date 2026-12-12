@@ -10,6 +10,7 @@ import {
     formatIssues,
     loadContent,
     summarizeContent,
+    valueForSize,
 } from "../src/content.ts";
 
 const examples = new URL("../examples/", import.meta.url).pathname;
@@ -137,4 +138,32 @@ test("validatiemeldingen komen in de gevraagde taal", () => {
         checkFileText("rules.json", "{", "nl")[0],
         /geen geldige JSON/,
     );
+});
+
+test("tijdbonus: één getal of een getal per spelgrootte", () => {
+    const parse = (minutes: unknown) =>
+        cardsFileSchema.safeParse({
+            cards: [
+                {
+                    id: "bonus",
+                    type: "time-bonus",
+                    title: "B",
+                    effect: { kind: "time-bonus", minutes },
+                },
+            ],
+        });
+    // Oude notatie blijft werken.
+    const oud = parse(5);
+    assert.equal(oud.success, true);
+    const perGrootte = parse({ small: 2, medium: 5, large: 9 });
+    assert.equal(perGrootte.success, true);
+    // Alle drie de groottes zijn verplicht en moeten positief zijn.
+    assert.equal(parse({ small: 2, medium: 5 }).success, false);
+    assert.equal(parse({ small: 2, medium: 0, large: 9 }).success, false);
+
+    const waarde = { small: 2, medium: 5, large: 9 };
+    assert.equal(valueForSize(waarde, "small"), 2);
+    assert.equal(valueForSize(waarde, "large"), 9);
+    assert.equal(valueForSize(waarde, null), 5);
+    assert.equal(valueForSize(7, "small"), 7);
 });

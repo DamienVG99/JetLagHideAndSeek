@@ -14,7 +14,7 @@
             "count": 2,
             "effect": {
                 "kind": "time-bonus",
-                "minutes": 5
+                "minutes": { "small": 3, "medium": 5, "large": 8 }
             }
         },
         {
