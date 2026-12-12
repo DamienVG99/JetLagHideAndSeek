@@ -29,6 +29,102 @@ services:
             OVERPASS_RULES_LOAD: 10
             OVERPASS_STOP_AFTER_INIT: "false"
             OVERPASS_SPACE: ${OVERPASS_SPACE:-4294967296}
+            # Elke hoeveel seconden een voortgangsregel tijdens de import.
+            OVERPASS_PROGRESS_INTERVAL: ${OVERPASS_PROGRESS_INTERVAL:-60}
+        # Zelfde start als het image, plus elke minuut een regel in de logs met
+        # de stap van de eerste import, hoe ver hij is en hoe lang nog ongeveer.
+        # ($$ is een gewone $ voor het script; Compose vult anders variabelen in.)
+        command:
+            - bash
+            - -c
+            - |
+                # Voortgang van de eerste import in de logs, elke OVERPASS_PROGRESS_INTERVAL seconden.
+                voortgang() {
+                    [ -f /db/init_done ] && return
+                    log() { echo "[voortgang $$(date +%H:%M)] $$*"; }
+                    size() { numfmt --to=iec --suffix=B "$$1" 2>/dev/null || echo "$$1 B"; }
+                    duur() { printf '%du%02dm' $$(($$1 / 3600)) $$(($$1 % 3600 / 60)); }
+                    if ls /db/planet.osm.* >/dev/null 2>&1; then
+                        log "Vorige import is niet afgemaakt (herstart?); hij begint opnieuw."
+                    fi
+                    log "Import gestart. Elke $${OVERPASS_PROGRESS_INTERVAL:-60} s een regel met de stand."
+                    start=$$(date +%s)
+                    totaal=""
+                    fase=""
+                    while [ ! -f /db/init_done ]; do
+                        sleep "$${OVERPASS_PROGRESS_INTERVAL:-60}"
+                        [ -f /db/init_done ] && break
+                        nu=$$(date +%s)
+                        naam=""
+                        pos=""
+                        groot=""
+                        for p in /proc/[0-9]*; do
+                            for fd in "$$p"/fd/*; do
+                                doel=$$(readlink "$$fd" 2>/dev/null) || continue
+                                case "$$doel" in /db/planet.osm.*) ;; *) continue ;; esac
+                                comm=$$(cat "$$p/comm" 2>/dev/null)
+                                # Alleen lezers tellen (behalve curl, die schrijft de download).
+                                vlag=$$(awk '/^flags:/ { print $$2 }' "$$p/fdinfo/$${fd##*/}" 2>/dev/null)
+                                if [ "$$comm" != curl ] && [ $$((8#$${vlag:-1} & 3)) -ne 0 ]; then
+                                    continue
+                                fi
+                                if [ "$$comm" = curl ]; then
+                                    naam="Downloaden (stap 1 van 4)"
+                                    pos=$$(stat -c %s "$$doel" 2>/dev/null)
+                                    if [ -z "$$totaal" ]; then
+                                        totaal=$$(curl -sIL -b /db/cookie.jar "$$OVERPASS_PLANET_URL" | tr -d '\r' |
+                                            awk 'tolower($$1) == "content-length:" { n = $$2 } END { print n }')
+                                    fi
+                                    groot=$$totaal
+                                else
+                                    case "$$comm:$$doel" in
+                                    osmium:*.pbf) naam="Omzetten naar .bz2 (stap 2 van 4)" ;;
+                                    osmium:*) naam="Bestand controleren (stap 2 van 4)" ;;
+                                    *) naam="Importeren in de database (stap 3 van 4)" ;;
+                                    esac
+                                    pos=$$(awk '/^pos:/ { print $$2 }' "$$p/fdinfo/$${fd##*/}" 2>/dev/null)
+                                    groot=$$(stat -c %s "$$doel" 2>/dev/null)
+                                fi
+                                break 2
+                            done
+                        done
+                        if [ -z "$$naam" ]; then
+                            # Op procesnaam (comm), want dit script zelf bevat deze woorden ook.
+                            namen=$$(cat /proc/[0-9]*/comm 2>/dev/null)
+                            case "$$namen" in
+                            *update_overpas* | *pyosmium*) naam="Bijwerken met wijzigingen sinds de download (stap 4 van 4)" ;;
+                            *osm3s_query*) naam="Gebieden berekenen (stap 4 van 4, laatste)" ;;
+                            *update_databas*) naam="Importeren in de database, afronden (stap 3 van 4)" ;;
+                            *) naam="Bezig" ;;
+                            esac
+                        fi
+                        if [ "$$naam" != "$$fase" ]; then
+                            fase=$$naam
+                            fase_start=$$nu
+                            fase_pos=$${pos:-0}
+                        fi
+                        regel="$$naam"
+                        if [ -n "$$pos" ] && [ -n "$$groot" ] && [ "$$groot" -gt 0 ] 2>/dev/null; then
+                            pct=$$(awk -v a="$$pos" -v b="$$groot" 'BEGIN { printf "%.1f", 100 * a / b }')
+                            regel="$$regel: $$(size "$$pos") van $$(size "$$groot") ($$pct%)"
+                            verstreken=$$((nu - fase_start))
+                            gedaan=$$((pos - fase_pos))
+                            if [ "$$verstreken" -gt 0 ] && [ "$$gedaan" -gt 0 ]; then
+                                regel="$$regel, nog ongeveer $$(duur $$(((groot - pos) * verstreken / gedaan)))"
+                            fi
+                        elif [ -n "$$pos" ]; then
+                            regel="$$regel: $$(size "$$pos")"
+                        fi
+                        db=$$(du -sb /db/db 2>/dev/null | cut -f1)
+                        [ -n "$$db" ] && regel="$$regel. Database: $$(size "$$db")"
+                        log "$$regel. Totaal bezig: $$(duur $$((nu - start)))."
+                    done
+                    log "Import klaar na $$(duur $$(($$(date +%s) - start))). Overpass start nu."
+                }
+                # Geen voortgangsmeter van curl: die vult de logs met onleesbare regels.
+                echo no-progress-meter >"$$HOME/.curlrc"
+                voortgang &
+                exec /app/docker-entrypoint.sh
         # Tijd om netjes af te sluiten, zodat de database heel blijft.
         stop_grace_period: 2m
         networks:

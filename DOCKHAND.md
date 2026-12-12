@@ -52,16 +52,17 @@ Bijna alle vragen (bioscopen, stations, hogesnelheidslijnen, tentacles, "dichtst
 1. Maak in Dockhand een tweede stack aan, bijvoorbeeld `jetlag-overpass`, met de inhoud van [`stack-overpass.yml`](stack-overpass.yml) (of koppel hem aan de repo met dat pad).
 2. Zet bij de omgevingsvariabelen van die stack:
 
-    | Variabele              | Verplicht | Wat                                                                          |
-    | ---------------------- | --------- | ---------------------------------------------------------------------------- |
-    | `JLHS_DOMAIN`          | ja        | Hetzelfde domein als de app-stack.                                           |
-    | `TRAEFIK_NETWORK`      | nee       | Hetzelfde netwerk als de app-stack. Standaard `traefik`.                     |
-    | `TRAEFIK_ENTRYPOINT`   | nee       | Idem. Standaard `websecure`.                                                 |
-    | `TRAEFIK_CERTRESOLVER` | nee       | Idem. Standaard `le`.                                                        |
-    | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder). |
-    | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                       |
-    | `OVERPASS_SPACE`       | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                        |
-    | `OVERPASS_IMAGE`       | nee       | Ander image. Standaard een vaste versie van `wiktorn/overpass-api`.          |
+    | Variabele                    | Verplicht | Wat                                                                          |
+    | ---------------------------- | --------- | ---------------------------------------------------------------------------- |
+    | `JLHS_DOMAIN`                | ja        | Hetzelfde domein als de app-stack.                                           |
+    | `TRAEFIK_NETWORK`            | nee       | Hetzelfde netwerk als de app-stack. Standaard `traefik`.                     |
+    | `TRAEFIK_ENTRYPOINT`         | nee       | Idem. Standaard `websecure`.                                                 |
+    | `TRAEFIK_CERTRESOLVER`       | nee       | Idem. Standaard `le`.                                                        |
+    | `OVERPASS_PLANET_URL`        | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder). |
+    | `OVERPASS_DIFF_URL`          | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                       |
+    | `OVERPASS_SPACE`             | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                        |
+    | `OVERPASS_IMAGE`             | nee       | Ander image. Standaard een vaste versie van `wiktorn/overpass-api`.          |
+    | `OVERPASS_PROGRESS_INTERVAL` | nee       | Seconden tussen de voortgangsregels tijdens de import. Standaard 60.         |
 
 3. Deploy hem één keer en laat hem daarna met rust. Een nieuwe versie van de app uitrollen doe je alleen in de app-stack.
 
@@ -81,7 +82,14 @@ De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijv
 
 Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de variabelen van de Overpass-stack om een kleiner gebied te kiezen.
 
-**Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. Herstart of redeploy de Overpass-stack niet tijdens de import, anders begint hij opnieuw. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
+**Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. Tijdens de eerste import staat daar elke minuut een regel met de stap, hoe ver hij is en hoe lang het nog ongeveer duurt, bijvoorbeeld:
+
+```text
+[voortgang 14:05] Downloaden (stap 1 van 4): 12G van 31G (38.7%), nog ongeveer 0u42m. Totaal bezig: 0u27m.
+[voortgang 22:40] Importeren in de database (stap 3 van 4): 20G van 58G (34.5%), nog ongeveer 15u10m. Database: 41G. Totaal bezig: 8u35m.
+```
+
+De stappen zijn: 1 downloaden, 2 omzetten naar het formaat van de importer, 3 importeren (verreweg de langste), 4 bijwerken met de wijzigingen sinds de download en gebieden berekenen. Bij stap 4 is er geen percentage. Om de hoeveel seconden er een regel komt, stel je in met `OVERPASS_PROGRESS_INTERVAL` (standaard 60). Staat er bij de start "Vorige import is niet afgemaakt", dan is de container tijdens de import herstart en begint hij opnieuw. Herstart of redeploy de Overpass-stack niet tijdens de import, anders begint hij opnieuw. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
 
 **Ander gebied of opnieuw beginnen.** Stop de Overpass-stack, verwijder het volume `jetlag-overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
