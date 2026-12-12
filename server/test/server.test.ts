@@ -138,3 +138,96 @@ test("oude spellen zonder nieuwere velden laten de server niet vallen", async ()
     assert.equal(old.results[0].scoreMs, 5);
     assert.deepEqual(old.disabledExpansions, []);
 });
+
+test("te vaak spel maken of meedoen geeft 429, per adres", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "jlhs-"));
+    await cp(new URL("../examples/", import.meta.url).pathname, dir, {
+        recursive: true,
+    });
+    const limited = await createServer({
+        dataDir: dir,
+        limits: {
+            create: { max: 2, windowMs: 60_000 },
+            join: { max: 2, windowMs: 60_000 },
+        },
+    });
+    await new Promise<void>((r) => limited.http.listen(0, r));
+    const url = `http://127.0.0.1:${(limited.http.address() as AddressInfo).port}`;
+    const post = (path: string, forwarded: string, body: unknown = {}) =>
+        fetch(url + path, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "X-Forwarded-For": forwarded,
+            },
+            body: JSON.stringify(body),
+        });
+    try {
+        // Een client kan zelf een adres vooraan meesturen: dat telt niet.
+        const first = await post("/api/games", "1.1.1.1, 9.9.9.9", {
+            name: "Anna",
+        });
+        assert.equal(first.status, 201);
+        assert.equal(
+            (await post("/api/games", "2.2.2.2, 9.9.9.9", { name: "A" }))
+                .status,
+            201,
+        );
+        assert.equal(
+            (await post("/api/games", "3.3.3.3, 9.9.9.9", { name: "A" }))
+                .status,
+            429,
+        );
+        // Een ander adres zit er niet aan vast
+        assert.equal(
+            (await post("/api/games", "4.4.4.4, 8.8.8.8", { name: "A" }))
+                .status,
+            201,
+        );
+        const { game } = (await first.json()) as any;
+        const join = (n: string) =>
+            post(`/api/games/${game.code}/join`, "7.7.7.7", { name: n });
+        assert.equal((await join("Bram")).status, 201);
+        assert.equal((await join("Cor")).status, 201);
+        assert.equal((await join("Dirk")).status, 429);
+        // Ook foute codes tellen mee (tegen het raden van codes)
+        assert.equal(
+            (await post("/api/games/NOPE99/join", "6.6.6.6", { name: "x" }))
+                .status,
+            404,
+        );
+    } finally {
+        await limited.close();
+    }
+});
+
+test("sessies die lang niet gebruikt zijn, verlopen", async () => {
+    const { Store, SESSION_MAX_IDLE_DAYS } = await import("../src/store.ts");
+    const store = new Store(await mkdtemp(join(tmpdir(), "jlhs-")));
+    const day = 24 * 60 * 60 * 1000;
+    try {
+        const token = store.createSession("ABC123", "p1");
+        const now = Date.now();
+        assert.equal(store.findSession("ABC123", token, now), "p1");
+        // Gebruik verlengt de sessie
+        const later = now + (SESSION_MAX_IDLE_DAYS - 1) * day;
+        assert.equal(store.findSession("ABC123", token, later), "p1");
+        const muchLater = later + (SESSION_MAX_IDLE_DAYS - 1) * day;
+        assert.equal(store.findSession("ABC123", token, muchLater), "p1");
+        // Te lang weg: verlopen
+        const expired = muchLater + (SESSION_MAX_IDLE_DAYS + 1) * day;
+        assert.equal(store.findSession("ABC123", token, expired), null);
+        assert.equal(store.findSession("ABC123", token, muchLater), null);
+
+        // Opruimen
+        const other = store.createSession("ABC123", "p2");
+        assert.equal(store.purgeSessions(Date.now(), SESSION_MAX_IDLE_DAYS), 0);
+        assert.equal(
+            store.purgeSessions(Date.now() + 40 * day, SESSION_MAX_IDLE_DAYS),
+            1,
+        );
+        assert.equal(store.findSession("ABC123", other), null);
+    } finally {
+        store.close();
+    }
+});

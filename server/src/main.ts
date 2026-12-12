@@ -13,6 +13,7 @@ const server = await createServer({
     dataDir,
     adminPassword,
     pushSubject: process.env.PUSH_SUBJECT,
+    trustedProxies: Number(process.env.TRUSTED_PROXIES ?? 1),
     backupKeep: Number.isFinite(backupKeep) ? backupKeep : 7,
     backupHour: Number.isFinite(backupHour) ? backupHour : 4,
     overpassUrl: process.env.OVERPASS_URL || undefined,
