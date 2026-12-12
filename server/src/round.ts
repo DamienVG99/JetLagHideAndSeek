@@ -337,18 +337,30 @@ export const pausedMs = (round: Round, rules: Rules, until: number) => {
     return late + moving;
 };
 
-/** Tijdbonus van de kaarten in een hand, in minuten. */
+/**
+ * Tijdbonus van de kaarten in een hand, in minuten. Een kopie-kaart
+ * (`duplicate`) die aan het eind nog in de hand zit, telt als kopie van de
+ * hoogste tijdbonus in die hand (alleen als hij geen weggooikosten heeft).
+ */
 export const bonusMinutes = (
     content: GameContent,
     hand: string[],
     size: GameSize | null,
-) =>
-    hand.reduce((sum, instance) => {
-        const card = content.cards.find((c) => c.id === cardIdOf(instance));
-        return card?.effect.kind === "time-bonus"
-            ? sum + valueForSize(card.effect.minutes, size)
-            : sum;
-    }, 0);
+) => {
+    const cards = hand.map((instance) =>
+        content.cards.find((c) => c.id === cardIdOf(instance)),
+    );
+    const bonuses = cards.flatMap((card) =>
+        card?.effect.kind === "time-bonus"
+            ? [valueForSize(card.effect.minutes, size)]
+            : [],
+    );
+    const highest = bonuses.length ? Math.max(...bonuses) : 0;
+    const copies = cards.filter(
+        (card) => card?.effect.kind === "duplicate" && !card.cost?.discard,
+    ).length;
+    return bonuses.reduce((sum, m) => sum + m, 0) + copies * highest;
+};
 
 export const log = (round: Round, entry: LogEntry): Round => ({
     ...round,

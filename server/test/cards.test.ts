@@ -576,6 +576,65 @@ test("tijdbonus per spelgrootte telt de waarde van de gekozen grootte", () => {
     assert.equal(bonusMinutes(content, ["bonus#1"], "large"), 9);
 });
 
+test("ongespeelde kopie-kaart verdubbelt aan het eind de hoogste tijdbonus", () => {
+    const content = {
+        rules: {} as never,
+        cards: cardsFileSchema.parse({
+            cards: [
+                {
+                    id: "small",
+                    type: "time-bonus",
+                    title: "B1",
+                    effect: { kind: "time-bonus", minutes: 3 },
+                },
+                {
+                    id: "big",
+                    type: "time-bonus",
+                    title: "B2",
+                    effect: {
+                        kind: "time-bonus",
+                        minutes: { small: 5, medium: 8, large: 12 },
+                    },
+                },
+                {
+                    id: "dup",
+                    type: "powerup",
+                    title: "D",
+                    effect: { kind: "duplicate" },
+                },
+                {
+                    id: "dear",
+                    type: "powerup",
+                    title: "D2",
+                    effect: { kind: "duplicate" },
+                    cost: { discard: 1 },
+                },
+            ],
+        }).cards,
+    };
+    // 3 + 8 + kopie van 8
+    assert.equal(
+        bonusMinutes(content, ["small#1", "big#1", "dup#1"], "medium"),
+        19,
+    );
+    // Twee kopieën: allebei de hoogste
+    assert.equal(
+        bonusMinutes(content, ["big#1", "dup#1", "dup#2"], "large"),
+        36,
+    );
+    // Zonder tijdbonus in de hand levert een kopie niets op
+    assert.equal(bonusMinutes(content, ["dup#1"], "small"), 0);
+    // Een kopie met weggooikosten telt niet vanzelf mee
+    assert.equal(bonusMinutes(content, ["small#1", "dear#1"], "small"), 3);
+});
+
+test("kopie-kaart nog in de hand bij gevonden telt als tijdbonus", () => {
+    const g = setup(["dup#1", "bonus#1"]);
+    g.act(g.anna, { type: "claim-found" }, 50);
+    g.act(g.bram, { type: "confirm-found" }, 51);
+    assert.equal(g.game.results[0].bonusMinutes, 20);
+});
+
 /** Spel met een te laat of op tijd beantwoorde vraag; zoekers vinden na 50 min. */
 const lateRound = (answerAt: number, lateAnswer?: object) => {
     const custom: Content = lateAnswer
