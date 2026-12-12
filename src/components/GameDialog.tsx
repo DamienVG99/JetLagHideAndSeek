@@ -12,6 +12,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { RawInput } from "@/components/ui/input";
+import { t, tServer } from "@/i18n";
 import {
     type ContentSummary,
     createGame,
@@ -68,9 +69,9 @@ export const GameButton = () => {
             <Button
                 className="shadow-md gap-2"
                 onClick={() => setOpen(true)}
-                title="Play together on multiple phones"
+                title={t("Play together on multiple phones")}
             >
-                Game
+                {t("Game")}
                 {mounted && session && (
                     <span
                         className={cn(
@@ -109,13 +110,17 @@ const Join = ({ initialCode }: { initialCode: string }) => {
     useEffect(() => setCode(initialCode), [initialCode]);
 
     const run = async (fn: () => Promise<void>) => {
-        if (!name.trim()) return toast.error("Enter your name first");
+        if (!name.trim()) return toast.error(t("Enter your name first"));
         localStorage.setItem(NAME_KEY, name.trim());
         setBusy(true);
         try {
             await fn();
         } catch (error: any) {
-            toast.error(error?.message ?? "Something went wrong");
+            toast.error(
+                error?.message
+                    ? tServer(error.message)
+                    : t("Something went wrong"),
+            );
         } finally {
             setBusy(false);
         }
@@ -124,30 +129,32 @@ const Join = ({ initialCode }: { initialCode: string }) => {
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Play together</DialogTitle>
+                <DialogTitle>{t("Play together")}</DialogTitle>
                 <DialogDescription>
-                    Everyone on their own phone. Several phones can be one team.
+                    {t(
+                        "Everyone on their own phone. Several phones can be one team.",
+                    )}
                 </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-4">
                 <label className="flex flex-col gap-1 text-sm">
-                    Your name
+                    {t("Your name")}
                     <RawInput
                         value={name}
                         maxLength={40}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="Name"
+                        placeholder={t("Name")}
                     />
                 </label>
                 <div className="flex flex-col gap-2 rounded-md border p-3">
-                    <span className="text-sm">Join a game</span>
+                    <span className="text-sm">{t("Join a game")}</span>
                     <div className="flex gap-2">
                         <RawInput
                             value={code}
                             onChange={(e) =>
                                 setCode(e.target.value.toUpperCase())
                             }
-                            placeholder="CODE"
+                            placeholder={t("CODE")}
                             className="font-mono uppercase tracking-widest"
                             maxLength={8}
                         />
@@ -155,7 +162,7 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                             disabled={busy || code.trim().length < 4}
                             onClick={() => run(() => joinGame(code, name))}
                         >
-                            Join
+                            {t("Join")}
                         </Button>
                     </div>
                 </div>
@@ -164,7 +171,7 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                     disabled={busy}
                     onClick={() => run(() => createGame(name))}
                 >
-                    Create new game
+                    {t("Create new game")}
                 </Button>
             </div>
         </>
@@ -190,9 +197,9 @@ const Lobby = () => {
     if (!game || !self) {
         return (
             <DialogHeader>
-                <DialogTitle>Connecting…</DialogTitle>
+                <DialogTitle>{t("Connecting…")}</DialogTitle>
                 <Button variant="outline" onClick={leaveGame}>
-                    Leave game
+                    {t("Leave game")}
                 </Button>
             </DialogHeader>
         );
@@ -206,7 +213,7 @@ const Lobby = () => {
             <DialogHeader>
                 <DialogTitle className="flex items-center justify-between gap-2">
                     <span>
-                        Game{" "}
+                        {t("Game")}{" "}
                         <span className="font-mono tracking-widest">
                             {game.code}
                         </span>
@@ -221,8 +228,12 @@ const Lobby = () => {
                 </DialogTitle>
                 <DialogDescription>
                     {inLobby
-                        ? "Lobby: pick teams. The game leader picks the play area on the map and starts the game."
-                        : "The game is running. Questions are shared live with everyone."}
+                        ? t(
+                              "Lobby: pick teams. The game leader picks the play area on the map and starts the game.",
+                          )
+                        : t(
+                              "The game is running. Questions are shared live with everyone.",
+                          )}
                 </DialogDescription>
             </DialogHeader>
 
@@ -231,12 +242,12 @@ const Lobby = () => {
                     {qr && (
                         <img
                             src={qr}
-                            alt="QR code to join"
+                            alt={t("QR code to join")}
                             className="h-28 w-28 rounded bg-white"
                         />
                     )}
                     <div className="flex flex-col gap-2 text-sm">
-                        <span>Scan, or share the link:</span>
+                        <span>{t("Scan, or share the link:")}</span>
                         <Button
                             variant="outline"
                             onClick={async () => {
@@ -247,11 +258,11 @@ const Lobby = () => {
                                         .catch(() => {});
                                 } else {
                                     await navigator.clipboard.writeText(link);
-                                    toast.success("Link copied");
+                                    toast.success(t("Link copied"));
                                 }
                             }}
                         >
-                            Share invite link
+                            {t("Share invite link")}
                         </Button>
                     </div>
                 </div>
@@ -292,7 +303,7 @@ const Lobby = () => {
                                                 })
                                             }
                                         >
-                                            Join
+                                            {t("Join")}
                                         </Button>
                                     )}
                                     {inLobby && host && !hiders && (
@@ -306,14 +317,14 @@ const Lobby = () => {
                                                 })
                                             }
                                         >
-                                            Hiders
+                                            {t("Hiders")}
                                         </Button>
                                     )}
                                     {inLobby && host && (
                                         <Button
                                             size="sm"
                                             variant="ghost"
-                                            title="Delete team"
+                                            title={t("Delete team")}
                                             onClick={() =>
                                                 sendAction({
                                                     type: "delete-team",
@@ -334,7 +345,7 @@ const Lobby = () => {
                 {unassigned.length > 0 && (
                     <div className="rounded-md border border-dashed p-3">
                         <span className="text-sm text-muted-foreground">
-                            Not in a team yet
+                            {t("Not in a team yet")}
                         </span>
                         <PlayerList players={unassigned} />
                     </div>
@@ -357,10 +368,10 @@ const Lobby = () => {
                             value={teamName}
                             maxLength={40}
                             onChange={(e) => setTeamName(e.target.value)}
-                            placeholder="New team name"
+                            placeholder={t("New team name")}
                         />
                         <Button type="submit" variant="outline">
-                            Add team
+                            {t("Add team")}
                         </Button>
                     </form>
                 )}
@@ -371,19 +382,19 @@ const Lobby = () => {
                 <Button
                     variant="ghost"
                     onClick={() => {
-                        if (confirm("Leave this game on this phone?")) {
+                        if (confirm(t("Leave this game on this phone?"))) {
                             leaveGame();
                         }
                     }}
                 >
-                    Leave game
+                    {t("Leave game")}
                 </Button>
                 {host && <GameOptionsBlock />}
                 {host && inLobby && <ContentStatus />}
                 {host &&
                     (inLobby ? (
                         <Button onClick={() => sendAction({ type: "start" })}>
-                            Start game
+                            {t("Start game")}
                         </Button>
                     ) : (
                         <Button
@@ -391,14 +402,16 @@ const Lobby = () => {
                             onClick={() => {
                                 if (
                                     confirm(
-                                        "Stop the game and go back to the lobby? The current round is lost.",
+                                        t(
+                                            "Stop the game and go back to the lobby? The current round is lost.",
+                                        ),
                                     )
                                 ) {
                                     sendAction({ type: "back-to-lobby" });
                                 }
                             }}
                         >
-                            Back to lobby
+                            {t("Back to lobby")}
                         </Button>
                     ))}
             </div>
@@ -431,9 +444,56 @@ const GameOptionsBlock = () => {
         <div className="flex w-full flex-col gap-1">
             {toggle(
                 "shareLocations",
-                "Teammates see each other's live location",
+                t("Teammates see each other's live location"),
             )}
-            {toggle("chat", "Messages between players")}
+            {toggle("chat", t("Messages between players"))}
+            {game.status === "lobby" && <StopFilters />}
+        </div>
+    );
+};
+
+/** Welke soorten haltes verstopgebieden zijn (en waar de verstopper vaststaat). */
+const STOP_FILTERS: [string, string][] = [
+    ["[railway=station]", t("Railway Stations")],
+    ["[railway=halt]", t("Railway Halts")],
+    ["[railway=stop]", t("Railway Stops")],
+    ["[railway=tram_stop]", t("Tram Stops")],
+    ["[highway=bus_stop]", t("Bus Stops")],
+    ["[railway=station][subway=yes]", t("Subway Stations")],
+    ["[amenity=ferry_terminal]", t("Ferry Terminals")],
+];
+const StopFilters = () => {
+    const game = useStore(gameState)!;
+    const chosen = game.options?.stopFilters ?? [];
+    return (
+        <div className="flex flex-col gap-1 pt-1">
+            <span className="text-sm">{t("Hiding zones around")}</span>
+            <div className="flex flex-wrap gap-1">
+                {STOP_FILTERS.map(([filter, label]) => {
+                    const on = chosen.includes(filter);
+                    return (
+                        <Button
+                            key={filter}
+                            size="sm"
+                            variant={on ? "default" : "outline"}
+                            onClick={() => {
+                                const next = on
+                                    ? chosen.filter((f) => f !== filter)
+                                    : [...chosen, filter];
+                                if (next.length) {
+                                    sendAction({
+                                        type: "set-stop-filters",
+                                        filters: next,
+                                    });
+                                }
+                            }}
+                        >
+                            {on ? "✓ " : ""}
+                            {label}
+                        </Button>
+                    );
+                })}
+            </div>
         </div>
     );
 };
@@ -446,7 +506,9 @@ const NotificationButton = () => {
         <Button
             variant="outline"
             disabled={busy}
-            title="Get a notification for new questions, answers, curses and timers"
+            title={t(
+                "Get a notification for new questions, answers, curses and timers",
+            )}
             onClick={async () => {
                 setBusy(true);
                 try {
@@ -457,7 +519,7 @@ const NotificationButton = () => {
                 }
             }}
         >
-            {on ? "🔔 Notifications on" : "🔕 Notifications off"}
+            {on ? t("🔔 Notifications on") : t("🔕 Notifications off")}
         </Button>
     );
 };
@@ -486,7 +548,7 @@ const ContentStatus = () => {
             <div className="flex w-full flex-col gap-2">
                 {sizes.length > 0 && (
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm">Game size</span>
+                        <span className="text-sm">{t("Game size")}</span>
                         <div className="flex gap-1">
                             {sizes.map(({ size, hidingMinutes }) => (
                                 <Button
@@ -511,7 +573,7 @@ const ContentStatus = () => {
                 )}
                 {expansions.length > 0 && (
                     <div className="flex flex-col gap-1">
-                        <span className="text-sm">Expansions</span>
+                        <span className="text-sm">{t("Expansions")}</span>
                         <div className="flex flex-wrap gap-1">
                             {expansions.map((expansion) => {
                                 const on = !disabled.includes(expansion.id);
@@ -538,9 +600,12 @@ const ContentStatus = () => {
                     </div>
                 )}
                 <p className="text-xs text-muted-foreground">
-                    Deck: {deckSize} cards
+                    {t("Deck:")} {deckSize} cards
                     {expansions.length > 0 &&
-                        ` (base game ${summary.baseDeckSize ?? 0})`}
+                        " " +
+                            t("(base game {n})", {
+                                n: summary.baseDeckSize ?? 0,
+                            })}
                     .
                 </p>
             </div>
@@ -549,7 +614,7 @@ const ContentStatus = () => {
     return (
         <div className="w-full rounded-md bg-red-500/10 p-2 text-xs">
             <p className="font-semibold">
-                The cards or rules on the server are missing or invalid:
+                {t("The cards or rules on the server are missing or invalid:")}
             </p>
             <ul className="list-disc pl-4">
                 {summary.errors.slice(0, 5).map((error) => (
@@ -560,7 +625,7 @@ const ContentStatus = () => {
                 className="underline"
                 href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/admin`}
             >
-                Fix this on the admin page
+                {t("Fix this on the admin page")}
             </a>
         </div>
     );
@@ -585,7 +650,7 @@ const PlayerList = ({
                 >
                     <span>
                         {player.name}
-                        {player.id === session?.playerId && " (you)"}
+                        {player.id === session?.playerId && t(" (you)")}
                         {player.id === game.hostId && (
                             <span className="ml-1 text-xs text-muted-foreground">
                                 leader
@@ -606,10 +671,10 @@ const PlayerList = ({
                                         })
                                     }
                                 >
-                                    <option value="">No team</option>
-                                    {game.teams.map((t) => (
-                                        <option key={t.id} value={t.id}>
-                                            {t.name}
+                                    <option value="">{t("No team")}</option>
+                                    {game.teams.map((team) => (
+                                        <option key={team.id} value={team.id}>
+                                            {team.name}
                                         </option>
                                     ))}
                                 </select>
@@ -623,12 +688,18 @@ const PlayerList = ({
                                     })
                                 }
                             >
-                                make leader
+                                {t("make leader")}
                             </button>
                             <button
                                 className="text-xs text-red-500 underline"
                                 onClick={() => {
-                                    if (confirm(`Remove ${player.name}?`)) {
+                                    if (
+                                        confirm(
+                                            t("Remove {0}?", {
+                                                0: player.name,
+                                            }),
+                                        )
+                                    ) {
                                         sendAction({
                                             type: "remove-player",
                                             playerId: player.id,

@@ -5,6 +5,7 @@ import * as L from "leaflet";
 import { useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameState, replayRound, teamPositions } from "@/lib/game";
 
@@ -17,12 +18,12 @@ const CATEGORY: Record<string, string> = {
 };
 
 const ANSWER: Record<string, (data: any) => string> = {
-    radius: (d) => (d.within ? "inside" : "outside"),
-    thermometer: (d) => (d.warmer ? "warmer" : "colder"),
-    matching: (d) => (d.same ? "same" : "different"),
-    measuring: (d) => (d.hiderCloser ? "closer" : "further"),
+    radius: (d) => (d.within ? t("inside") : t("outside")),
+    thermometer: (d) => (d.warmer ? t("warmer") : t("colder")),
+    matching: (d) => (d.same ? t("same") : t("different")),
+    measuring: (d) => (d.hiderCloser ? t("closer") : t("further")),
     tentacles: (d) =>
-        d.location ? (d.location.properties?.name ?? "a place") : "none",
+        d.location ? (d.location.properties?.name ?? t("a place")) : t("none"),
 };
 
 const escape = (text: string) =>
@@ -95,10 +96,10 @@ export const TeamLayers = () => {
                 minute: "2-digit",
             });
             const answer = info.vetoed
-                ? "vetoed"
+                ? t("vetoed")
                 : info.answeredAt
                   ? (ANSWER[question.id]?.(d) ?? "")
-                  : "no answer";
+                  : t("no answer");
             L.marker(at as [number, number], {
                 icon: L.divIcon({
                     className: "",
@@ -108,7 +109,7 @@ export const TeamLayers = () => {
                 }),
             })
                 .bindTooltip(
-                    `${i + 1}. ${escape(CATEGORY[question.id] ?? question.id)} · ${time} · ${escape(answer)}${info.late ? " (late)" : ""}`,
+                    `${i + 1}. ${escape(CATEGORY[question.id] ?? question.id)} · ${time} · ${escape(answer)}${info.late ? t(" (late)") : ""}`,
                 )
                 .addTo(layer);
         });
@@ -121,7 +122,7 @@ export const TeamLayers = () => {
                     iconAnchor: [14, 14],
                 }),
             })
-                .bindTooltip("Hiding spot", {
+                .bindTooltip(t("Hiding spot"), {
                     permanent: true,
                     direction: "top",
                 })
@@ -138,15 +139,18 @@ export const TeamLayers = () => {
     return (
         <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
             <span>
-                Round {replay.number}: {(replay.asked ?? []).length} questions
-                {replay.hiderLocation ? " and the hiding spot (⭐)" : ""}
+                {t("Round {n}: {count} questions", {
+                    n: replay.number,
+                    count: (replay.asked ?? []).length,
+                })}
+                {replay.hiderLocation ? t(" and the hiding spot (⭐)") : ""}
             </span>
             <Button
                 size="sm"
                 variant="outline"
                 onClick={() => replayRound.set(null)}
             >
-                Close
+                {t("Close")}
             </Button>
         </div>
     );

@@ -12,6 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import { customInitPreference } from "@/lib/context";
 
 type Props = {
@@ -45,10 +46,11 @@ export const CustomInitDialog: React.FC<Props> = ({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>New Custom Question</DialogTitle>
+                    <DialogTitle>{t("New Custom Question")}</DialogTitle>
                     <DialogDescription>
-                        Do you want the new question to start blank, or copy
-                        what the current question contains?
+                        {t(
+                            "Do you want the new question to start blank, or copy what the current question contains?",
+                        )}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex items-center gap-2">
@@ -58,14 +60,16 @@ export const CustomInitDialog: React.FC<Props> = ({
                         onCheckedChange={(c) => setRemember(Boolean(c))}
                     />
                     <label htmlFor={checkboxId} className="text-sm">
-                        Remember my choice
+                        {t("Remember my choice")}
                     </label>
                 </div>
                 <DialogFooter>
                     <Button variant="secondary" onClick={handleBlank}>
-                        Start blank
+                        {t("Start blank")}
                     </Button>
-                    <Button onClick={handlePrefill}>Copy from current</Button>
+                    <Button onClick={handlePrefill}>
+                        {t("Copy from current")}
+                    </Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

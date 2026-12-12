@@ -12,6 +12,7 @@ import {
     SidebarMenuItem,
 } from "@/components/ui/sidebar-l";
 import { UnitSelect } from "@/components/UnitSelect";
+import { t } from "@/i18n";
 import {
     drawingQuestionKey,
     hiderMode,
@@ -94,26 +95,29 @@ export const TentacleQuestionComponent = ({
             </SidebarMenuItem>
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                 <Select
-                    trigger="Location Type"
+                    trigger={t("Location Type")}
                     options={Object.fromEntries(
                         tentacleQuestionSchema.options
                             .filter((x) => x.description === NO_GROUP)
                             .flatMap((x) =>
                                 determineUnionizedStrings(x.shape.locationType),
                             )
-                            .map((x) => [(x._def as any).value, x.description]),
+                            .map((x) => [
+                                (x._def as any).value,
+                                t(x.description ?? ""),
+                            ]),
                     )}
                     groups={Object.fromEntries(
                         tentacleQuestionSchema.options
                             .filter((x) => x.description !== NO_GROUP)
                             .map((x) => [
-                                x.description,
+                                t(x.description ?? ""),
                                 Object.fromEntries(
                                     determineUnionizedStrings(
                                         x.shape.locationType,
                                     ).map((x) => [
                                         (x._def as any).value,
-                                        x.description,
+                                        t(x.description ?? ""),
                                     ]),
                                 ),
                             ]),
@@ -148,7 +152,7 @@ export const TentacleQuestionComponent = ({
             {data.locationType === "custom" && data.drag && (
                 <>
                     <p className="px-2 mb-1 text-center text-orange-500">
-                        To modify tentacle locations, enable it:
+                        {t("To modify tentacle locations, enable it:")}
                         <Checkbox
                             className="mx-1 my-1"
                             checked={$drawingQuestionKey === questionKey}
@@ -161,7 +165,9 @@ export const TentacleQuestionComponent = ({
                             }}
                             disabled={!data.drag || $isLoading}
                         />
-                        and use the buttons at the bottom left of the map.
+                        {t(
+                            "and use the buttons at the bottom left of the map.",
+                        )}
                     </p>
                     <div className="flex justify-center mb-2">
                         <PresetsDialog
@@ -304,7 +310,7 @@ const TentacleLocationSelector = ({
 
     return (
         <Select
-            trigger="Location"
+            trigger={t("Location")}
             options={{
                 false: "Not Within",
                 ...mapToObj(filteredFeatures, (feature: any) => [

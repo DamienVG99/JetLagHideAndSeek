@@ -214,6 +214,54 @@ export const recipients = (game: Game, to: Audience, except?: string) => {
         .map((p) => p.id);
 };
 
+/** Meldingen worden in het Engels opgebouwd; dit maakt er Nederlands van. */
+const DUTCH: [RegExp, string][] = [
+    [/^The game has started$/, "Het spel is begonnen"],
+    [/^(.+) hides first\.$/, "$1 verstopt zich als eerste."],
+    [/^Round (\d+)$/, "Ronde $1"],
+    [/^(.+) hides now\.$/, "$1 verstopt zich nu."],
+    [/^New (.+) question$/, "Nieuwe $1-vraag"],
+    [/^Open the app to answer it\.$/, "Open de app om te antwoorden."],
+    [/^(.+) question answered$/, "$1-vraag beantwoord"],
+    [/^The answer was late\.$/, "Het antwoord was te laat."],
+    [
+        /^The hiders vetoed your (.+) question$/,
+        "De verstoppers weigerden jullie $1-vraag",
+    ],
+    [/^Curse: (.+)$/, "Curse: $1"],
+    [/^The hiders played "(.+)"$/, 'De verstoppers speelden "$1"'],
+    [/^Seeking starts now$/, "Het zoeken begint nu"],
+    [
+        /^The hiders ended the hiding time\.$/,
+        "De verstoppers beëindigden de verstoptijd.",
+    ],
+    [
+        /^The seekers say they found you$/,
+        "De zoekers zeggen dat ze je gevonden hebben",
+    ],
+    [/^(.+) is waiting for you to confirm\.$/, "$1 wacht op je bevestiging."],
+    [
+        /^Round over: the hiders were found$/,
+        "Ronde voorbij: de verstoppers zijn gevonden",
+    ],
+    [
+        /^The seekers say they did the curse$/,
+        "De zoekers zeggen dat ze de curse gedaan hebben",
+    ],
+    [/^Confirm it in the app\.$/, "Bevestig het in de app."],
+    [/^1 minute left to answer$/, "Nog 1 minuut om te antwoorden"],
+    [/^Answer time is up$/, "De antwoordtijd is voorbij"],
+    [/^Your answer will count as late\.$/, "Je antwoord telt als te laat."],
+    [/^Curse over: (.+)$/, "Curse voorbij: $1"],
+];
+export const localize = (text: string | undefined, lang: "en" | "nl") => {
+    if (!text || lang === "en") return text;
+    for (const [pattern, dutch] of DUTCH) {
+        if (pattern.test(text)) return text.replace(pattern, dutch);
+    }
+    return text;
+};
+
 export type PushSubscriptionJson = {
     endpoint: string;
     keys: { p256dh: string; auth: string };
@@ -239,22 +287,27 @@ export const createPush = async (
     webpush.setVapidDetails(subject, keys.publicKey, keys.privateKey);
 
     const send = async (game: Game, note: Note, except?: string) => {
-        const payload = JSON.stringify({
-            title: note.title,
-            body: note.body,
-            tag: `${game.code}:${note.tag}`,
-        });
+        const payloadFor = (lang: "en" | "nl") =>
+            JSON.stringify({
+                title: localize(note.title, lang),
+                body: localize(note.body, lang),
+                tag: `${game.code}:${note.tag}`,
+            });
         const ids = recipients(game, note.to, except);
         await Promise.all(
             store
                 .pushSubscriptions(game.code, ids)
-                .map(async (subscription) => {
+                .map(async ({ lang, ...subscription }) => {
                     try {
-                        await webpush.sendNotification(subscription, payload, {
-                            TTL: 300,
-                            urgency: "high",
-                            ...requestOptions,
-                        });
+                        await webpush.sendNotification(
+                            subscription,
+                            payloadFor(lang),
+                            {
+                                TTL: 300,
+                                urgency: "high",
+                                ...requestOptions,
+                            },
+                        );
                     } catch (error: any) {
                         // Aanmelding bestaat niet meer: opruimen.
                         if ([404, 410].includes(error?.statusCode)) {

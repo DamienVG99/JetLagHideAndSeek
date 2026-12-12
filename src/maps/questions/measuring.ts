@@ -4,6 +4,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     hiderMode,
     mapGeoJSON,
@@ -28,7 +29,7 @@ import {
     connectToSeparateLines,
     groupObjects,
     holedMask,
-    modifyMapData,
+    modifyMapDataAsync,
 } from "@/maps/geo-utils";
 import type {
     APILocations,
@@ -140,7 +141,7 @@ export const determineMeasuringBoundary = async (
             );
 
             if (!zoneInfo) {
-                toast.error("No admin boundary found at this location");
+                toast.error(t("No admin boundary found at this location"));
                 return [turf.multiPolygon([])];
             }
 
@@ -330,7 +331,7 @@ export const adjustPerMeasuring = async (
 
     if (buffer === false) return mapData;
 
-    return modifyMapData(mapData, buffer, question.hiderCloser);
+    return modifyMapDataAsync(mapData, buffer, question.hiderCloser);
 };
 
 export const hiderifyMeasuring = async (question: MeasuringQuestion) => {

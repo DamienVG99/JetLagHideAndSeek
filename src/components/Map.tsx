@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     addQuestion,
@@ -31,7 +32,7 @@ import {
 } from "@/lib/context";
 import { whenIdle } from "@/lib/loading";
 import { cn } from "@/lib/utils";
-import { applyQuestionsToMapGeoData, holedMask } from "@/maps";
+import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
 import { clearCache, determineMapBoundaries } from "@/maps/api";
 
@@ -139,9 +140,9 @@ export const Map = ({ className }: { className?: string }) => {
     const refreshQuestions = async (focus: boolean = false) => {
         if (!map) return;
 
-        // Busy (another refresh, or the hiding zones): run again afterwards
-        // instead of dropping this update. Read the store itself; the
-        // rendered value can be stale inside the timer.
+        // Bezig (andere verversing of de haltes): daarna opnieuw, in plaats
+        // van deze update weg te gooien. Lees de store zelf; de waarde uit
+        // de render kan in de timer verouderd zijn.
         if (isLoading.get()) {
             whenIdle("map-refresh", () => latestRefresh.current(focus));
             return;
@@ -170,7 +171,7 @@ export const Map = ({ className }: { className?: string }) => {
                             })
                             .catch((error) => console.log(error)),
                         {
-                            error: "Error refreshing map data",
+                            error: t("Error refreshing map data"),
                         },
                     );
                 }
@@ -178,9 +179,9 @@ export const Map = ({ className }: { className?: string }) => {
 
             if ($hiderMode !== false) {
                 for (const question of $questions) {
-                    // One question that can't be worked out (e.g. Overpass
-                    // gave no stations) must not block the map and the
-                    // hiding zones for the rest of the game.
+                    // Eén vraag die niet lukt (bijv. Overpass gaf geen
+                    // stations) mag de kaart en de haltes niet de rest van
+                    // het spel blokkeren.
                     try {
                         await hiderifyQuestion(question);
                     } catch (error) {
@@ -211,7 +212,7 @@ export const Map = ({ className }: { className?: string }) => {
 
             mapGeoData = {
                 type: "FeatureCollection",
-                features: [holedMask(mapGeoData!)!],
+                features: [(await holedMaskAsync(mapGeoData!))!],
             };
 
             map.eachLayer((layer: any) => {
@@ -229,7 +230,9 @@ export const Map = ({ className }: { className?: string }) => {
             questionFinishedMapData.set(mapGeoData);
 
             if (autoZoom.get() && focus) {
-                const bbox = turf.bbox(holedMask(mapGeoData) as any);
+                const bbox = turf.bbox(
+                    (await holedMaskAsync(mapGeoData as any)) as any,
+                );
                 const bounds = [
                     [bbox[1], bbox[0]],
                     [bbox[3], bbox[2]],
@@ -245,7 +248,7 @@ export const Map = ({ className }: { className?: string }) => {
             console.log(error);
 
             if (document.querySelectorAll(".Toastify__toast").length === 0) {
-                toast.error("No solutions found / error occurred");
+                toast.error(t("No solutions found / error occurred"));
             }
         } finally {
             isLoading.set(false);
@@ -359,7 +362,9 @@ export const Map = ({ className }: { className?: string }) => {
                         callback: (e: any) => {
                             if (!navigator || !navigator.clipboard) {
                                 toast.error(
-                                    "Clipboard API not supported in your browser",
+                                    t(
+                                        "Clipboard API not supported in your browser",
+                                    ),
                                 );
                                 return;
                             }
@@ -374,9 +379,9 @@ export const Map = ({ className }: { className?: string }) => {
                                     )}°${longitude > 0 ? "E" : "W"}`,
                                 ),
                                 {
-                                    pending: "Writing to clipboard...",
-                                    success: "Coordinates copied!",
-                                    error: "An error occurred while copying",
+                                    pending: t("Writing to clipboard..."),
+                                    success: t("Coordinates copied!"),
+                                    error: t("An error occurred while copying"),
                                 },
                                 { autoClose: 1000 },
                             );
@@ -403,7 +408,7 @@ export const Map = ({ className }: { className?: string }) => {
                         "leaflet-control-easyPrint",
                         "leaflet-draw",
                     ]}
-                    title="Print"
+                    title={t("Print")}
                 />
             </MapContainer>
         ),
@@ -495,7 +500,7 @@ export const Map = ({ className }: { className?: string }) => {
                 }
             },
             () => {
-                toast.error("Unable to access your location.");
+                toast.error(t("Unable to access your location."));
                 followMe.set(false);
             },
             { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
@@ -546,7 +551,7 @@ export const Map = ({ className }: { className?: string }) => {
             overlay.addTo(map);
             overlay.bringToBack();
         } catch (e) {
-            toast.error(`Failed to display GeoJSON overlay: ${e}`);
+            toast.error(t("Failed to display GeoJSON overlay: {0}", { 0: e }));
         }
     }, [$permanentOverlay, map]);
 

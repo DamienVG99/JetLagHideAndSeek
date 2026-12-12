@@ -12,10 +12,7 @@ import type {
     FeatureCollection,
     Geometry,
     MultiPolygon,
-    Polygon,
 } from "geojson";
-
-import { BLANK_GEOJSON } from "@/maps/api";
 
 export { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 
@@ -25,48 +22,13 @@ if (typeof window !== "undefined") {
     esriConfig.assetsPath = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/arcgis`;
 }
 
-export const safeUnion = (input: FeatureCollection<Polygon | MultiPolygon>) => {
-    if (input.features.length === 1) return input.features[0];
-    const union = turf.union(input);
-    if (union) return union;
-    throw new Error("No features");
-};
-
-export const holedMask = (
-    input:
-        | Feature<Polygon | MultiPolygon>
-        | FeatureCollection<Polygon | MultiPolygon>,
-) => {
-    return turf.difference(
-        turf.featureCollection([
-            BLANK_GEOJSON.features[0] as Feature<Polygon>,
-            "features" in input ? safeUnion(input) : input,
-        ]),
-    );
-};
-
-export const modifyMapData = (
-    mapData: FeatureCollection<Polygon | MultiPolygon>,
-    modifications:
-        | FeatureCollection<Polygon | MultiPolygon>
-        | Feature<Polygon | MultiPolygon>,
-    withinModifications: boolean,
-) => {
-    const safeModifications =
-        "features" in modifications ? safeUnion(modifications) : modifications;
-
-    if (withinModifications) {
-        return turf.intersect(
-            turf.featureCollection([safeUnion(mapData), safeModifications]),
-        );
-    }
-    return turf.intersect(
-        turf.featureCollection([
-            safeUnion(mapData),
-            holedMask(safeModifications)!,
-        ]),
-    );
-};
+// Zuivere geometrie staat in pureGeometry (ook bruikbaar in de worker).
+export {
+    holedMaskAsync,
+    intersectWithAsync,
+    modifyMapDataAsync,
+} from "./offMainThread";
+export { holedMask, modifyMapData, safeUnion } from "./pureGeometry";
 
 const DEFAULT_BUFFER_UNIT = "miles";
 const DEFAULT_DISTANCE_UNIT = "kilometers";

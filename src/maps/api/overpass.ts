@@ -10,6 +10,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     mapGeoLocation,
@@ -108,7 +109,7 @@ export const getOverpassData = async (
     } catch (e) {
         console.log(e);
         if (selfHostedOnly) return null;
-        toast.error("Could not load data from Overpass", {
+        toast.error(t("Could not load data from Overpass"), {
             toastId: "overpass-error",
         });
         return { elements: [] };
@@ -527,8 +528,8 @@ export const nearestToQuestion = async (
 ) => {
     let radius = 30;
     let instances: any = { features: [] };
-    // Without a cap this looped forever when Overpass failed (every answer
-    // empty), which kept the hider's phone "loading" for the rest of the game.
+    // Zonder grens liep dit eindeloos door als Overpass faalde (elk antwoord
+    // leeg), en bleef de telefoon van de verstopper de rest van het spel laden.
     while (instances.features.length === 0) {
         if (radius > MAX_NEAREST_RADIUS_MILES) {
             throw new Error(`No ${question.type} found nearby`);

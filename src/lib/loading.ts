@@ -3,13 +3,13 @@ import { isLoading } from "./context";
 const waiting = new Map<string, () => void>();
 
 /**
- * Runs `task` now when nothing is loading, otherwise as soon as the current
- * job is done. Before, a refresh that came in while another one (or the
- * hiding zones) was busy was simply dropped, so on the hider's phone, where
- * GPS steps and server updates keep coming, the map and the stops could stay
- * stale or never appear. Per key only the latest task waits.
+ * Voert `task` meteen uit als er niets laadt, anders zodra het lopende werk
+ * klaar is. Eerder werd een verversing die binnenkwam terwijl iets anders
+ * bezig was gewoon overgeslagen; op de telefoon van de verstopper (GPS-stappen,
+ * updates van de server) bleven kaart en haltes daardoor oud of leeg. Per
+ * sleutel wacht alleen de nieuwste taak.
  *
- * `task` must set `isLoading` to true synchronously when it starts.
+ * `task` moet `isLoading` bij de start meteen (synchroon) op true zetten.
  */
 export const whenIdle = (key: string, task: () => void) => {
     if (!isLoading.get()) {
@@ -26,7 +26,7 @@ export const whenIdle = (key: string, task: () => void) => {
         unbind();
         const next = waiting.get(key);
         waiting.delete(key);
-        // Let the finished job's own updates settle first.
+        // Eerst de updates van het afgeronde werk laten landen.
         if (next) setTimeout(() => whenIdle(key, next), 0);
     });
 };

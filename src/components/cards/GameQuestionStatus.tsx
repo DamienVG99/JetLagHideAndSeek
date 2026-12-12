@@ -4,6 +4,7 @@ import { useState } from "react";
 import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { questionModified, questions } from "@/lib/context";
 import {
     currentPosition,
@@ -42,12 +43,16 @@ export const GameQuestionStatus = ({
             >
                 {open
                     ? late
-                        ? `Waiting for answer: late ${formatDuration(now - asked.deadline)}`
-                        : `Waiting for answer: ${formatDuration(asked.deadline - now)}`
+                        ? t("Waiting for answer: late {time}", {
+                              time: formatDuration(now - asked.deadline),
+                          })
+                        : t("Waiting for answer: {time}", {
+                              time: formatDuration(asked.deadline - now),
+                          })
                     : asked.vetoed
-                      ? "Vetoed: no answer"
-                      : `Answered${late ? " (late)" : ""}`}
-                {asked.randomized && " · randomized by the hiders"}
+                      ? t("Vetoed: no answer")
+                      : `Answered${late ? t(" (late)") : ""}`}
+                {asked.randomized && t(" · randomized by the hiders")}
             </div>
         );
     }
@@ -58,56 +63,58 @@ export const GameQuestionStatus = ({
     const cursed = round.curses.some(
         (c) => c.blocksQuestions && curseActive(c, now),
     );
+    const disabled = hiding || busy || cursed || !!round.foundClaim || asking;
+
+    /** Vraag stellen, op de GPS-positie of op de plek van de marker. */
+    const ask = async (fromLocation: boolean) => {
+        setAsking(true);
+        try {
+            const question = $questions.find((q) => q.key === questionKey);
+            const position = fromLocation ? await currentPosition() : null;
+            if (question && position) {
+                const data: any = question.data;
+                if (question.id === "thermometer") {
+                    data.latB = position.latitude;
+                    data.lngB = position.longitude;
+                } else {
+                    data.lat = position.latitude;
+                    data.lng = position.longitude;
+                }
+                questionModified();
+            } else if (fromLocation) {
+                toast.info(
+                    t("Location unavailable: asking at the marker position."),
+                );
+            }
+            if (await pushQuestionsNow()) {
+                await sendAction({ type: "ask-question", key: questionKey });
+            }
+        } finally {
+            setAsking(false);
+        }
+    };
+
     return (
         <div className="mx-2 mt-2 flex flex-col items-stretch gap-1">
+            <Button size="sm" disabled={disabled} onClick={() => ask(true)}>
+                {asking ? t("Asking…") : t("Ask from my location")}
+            </Button>
+            {/* Overrule: als de GPS niet klopt, de marker gebruiken. */}
             <Button
                 size="sm"
-                disabled={
-                    hiding || busy || cursed || !!round.foundClaim || asking
-                }
-                onClick={async () => {
-                    setAsking(true);
-                    try {
-                        // De vraag geldt waar je staat als je hem stelt.
-                        const question = $questions.find(
-                            (q) => q.key === questionKey,
-                        );
-                        const position = await currentPosition();
-                        if (question && position) {
-                            const data: any = question.data;
-                            if (question.id === "thermometer") {
-                                data.latB = position.latitude;
-                                data.lngB = position.longitude;
-                            } else {
-                                data.lat = position.latitude;
-                                data.lng = position.longitude;
-                            }
-                            questionModified();
-                        } else {
-                            toast.info(
-                                "Location unavailable: asking at the marker position.",
-                            );
-                        }
-                        if (await pushQuestionsNow()) {
-                            await sendAction({
-                                type: "ask-question",
-                                key: questionKey,
-                            });
-                        }
-                    } finally {
-                        setAsking(false);
-                    }
-                }}
+                variant="outline"
+                disabled={disabled}
+                onClick={() => ask(false)}
             >
-                {asking ? "Asking…" : "Ask from my location"}
+                {t("Ask at the marker")}
             </Button>
             {(hiding || busy || cursed) && (
                 <span className="text-center text-xs text-muted-foreground">
                     {hiding
-                        ? "You can ask once the hiding time is over."
+                        ? t("You can ask once the hiding time is over.")
                         : busy
-                          ? "Wait for the answer to the open question."
-                          : "A curse blocks questions right now."}
+                          ? t("Wait for the answer to the open question.")
+                          : t("A curse blocks questions right now.")}
                 </span>
             )}
         </div>
