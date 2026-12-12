@@ -18,6 +18,7 @@ import {
 import { WebSocket, WebSocketServer } from "ws";
 
 import { createAdmin } from "./admin.ts";
+import { scheduleBackups } from "./backup.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
@@ -38,12 +39,18 @@ export type ServerOptions = {
     adminPassword?: string;
     /** Contact voor de pushdiensten: https://jouw-domein of mailto:... */
     pushSubject?: string;
+    /** Aantal back-ups dat bewaard blijft (0 = geen automatische back-ups). */
+    backupKeep?: number;
+    /** Uur van de dag (0-23, servertijd) voor de dagelijkse back-up; leeg = geen. */
+    backupHour?: number;
 };
 
 export const createServer = async ({
     dataDir,
     adminPassword,
     pushSubject,
+    backupKeep = 7,
+    backupHour,
 }: ServerOptions) => {
     const store = new Store(dataDir);
     const push = await createPush(
@@ -149,6 +156,7 @@ export const createServer = async ({
         dataDir,
         store,
         password: adminPassword,
+        backupKeep,
         getContent: () => content,
         reloadContent,
         onGameDeleted: (code) => {
@@ -476,10 +484,21 @@ export const createServer = async ({
     const purge = setInterval(() => store.purgeIdle(), 60 * 60 * 1000);
     store.purgeIdle();
 
+    const stopBackups =
+        backupHour !== undefined && backupKeep > 0
+            ? scheduleBackups({
+                  dataDir,
+                  store,
+                  keep: backupKeep,
+                  hour: backupHour,
+              })
+            : () => {};
+
     return {
         http,
         store,
         close: async () => {
+            stopBackups();
             clearInterval(purge);
             clearInterval(timers);
             for (const set of sockets.values()) {
