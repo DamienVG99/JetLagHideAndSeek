@@ -870,5 +870,9 @@
     "✓ Use Hider Mode for automatic question answering": "✓ Gebruik hider mode om vragen automatisch te beantwoorden",
     "📍 Locked at {stop}": "📍 Vast op {stop}",
     "🔔 Notifications on": "🔔 Meldingen aan",
-    "🔕 Notifications off": "🔕 Meldingen uit"
+    "🔕 Notifications off": "🔕 Meldingen uit",
+    "Backups": "Back-ups",
+    "Make a backup now": "Nu een back-up maken",
+    "No backups yet.": "Nog geen back-ups.",
+    "The server makes a backup every night of the games, cards, rules and notification keys, and keeps the latest ones.": "De server maakt elke nacht een back-up van de spellen, kaarten, regels en sleutels voor meldingen en bewaart de laatste."
 }

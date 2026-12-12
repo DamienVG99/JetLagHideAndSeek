@@ -217,6 +217,11 @@ export class Store {
         return old.length;
     }
 
+    /** Consistente kopie van de database naar `file` (bestaat nog niet). */
+    snapshotTo(file: string) {
+        this.db.prepare("VACUUM INTO ?").run(file);
+    }
+
     close() {
         this.db.close();
     }

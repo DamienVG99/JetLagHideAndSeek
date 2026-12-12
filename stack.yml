@@ -40,6 +40,9 @@ services:
             ADMIN_PASSWORD: ${JLHS_ADMIN_PASSWORD:-}
             # Contactadres voor de pushdiensten van Google/Apple/Mozilla.
             PUSH_SUBJECT: https://${JLHS_DOMAIN:?Zet JLHS_DOMAIN}
+            # Dagelijkse back-up: hoeveel bewaren (0 = uit) en om welk uur.
+            BACKUP_KEEP: ${JLHS_BACKUP_KEEP:-7}
+            BACKUP_HOUR: ${JLHS_BACKUP_HOUR:-4}
         networks:
             - traefik
         labels:

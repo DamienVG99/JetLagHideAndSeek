@@ -20,6 +20,12 @@ import {
     RULES_FILE,
     summarizeContent,
 } from "./content.ts";
+import {
+    createBackup,
+    listBackups,
+    pruneBackups,
+    readBackup,
+} from "./backup.ts";
 import { GameError } from "./errors.ts";
 import type { Game } from "./game.ts";
 import type { Store } from "./store.ts";
@@ -43,6 +49,8 @@ export type AdminOptions = {
     reloadContent: () => Promise<Content>;
     onGameDeleted: (code: string) => void;
     getClientErrors?: () => unknown[];
+    /** Aantal automatische back-ups dat bewaard blijft. */
+    backupKeep?: number;
 };
 
 export const createAdmin = ({
@@ -53,6 +61,7 @@ export const createAdmin = ({
     reloadContent,
     onGameDeleted,
     getClientErrors = () => [],
+    backupKeep = 7,
 }: AdminOptions) => {
     const failures = new Map<string, { count: number; until: number }>();
 
@@ -210,6 +219,26 @@ export const createAdmin = ({
                     errors: [],
                     content: summarizeContent(content),
                 },
+            };
+        }
+
+        if (path === "/api/admin/backups" && method === "GET") {
+            return {
+                status: 200,
+                body: { backups: await listBackups(dataDir) },
+            };
+        }
+        if (path === "/api/admin/backups" && method === "POST") {
+            const made = await createBackup(dataDir, store);
+            await pruneBackups(dataDir, backupKeep);
+            return { status: 200, body: { ok: true, backup: made } };
+        }
+        const backupFile = path.match(/^\/api\/admin\/backups\/([^/]+)$/);
+        if (backupFile && method === "GET") {
+            const name = backupFile[1];
+            return {
+                status: 200,
+                body: { name, text: await readBackup(dataDir, name) },
             };
         }
 
