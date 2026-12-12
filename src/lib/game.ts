@@ -45,6 +45,7 @@ import type {
     Session,
     TeamPosition,
 } from "./game-types";
+import { testMode } from "./test-mode";
 
 // Alles wat andere bestanden uit "@/lib/game" halen, blijft hier beschikbaar.
 export * from "./game-core";
@@ -1001,5 +1002,7 @@ export const shareLink = (code: string) => {
     url.search = "";
     url.hash = "";
     url.searchParams.set("game", code);
+    // In de testmodus nodig je anderen ook in de testmodus uit.
+    if (testMode.get()) url.searchParams.set("mode", "test");
     return url.toString();
 };
