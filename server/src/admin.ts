@@ -21,6 +21,7 @@ import {
     summarizeContent,
 } from "./content.ts";
 import { GameError } from "./errors.ts";
+import { pickLang } from "./i18n.ts";
 import type { Game } from "./game.ts";
 import type { Store } from "./store.ts";
 
@@ -156,7 +157,10 @@ export const createAdmin = ({
             if (!isLocal(req)) requireAdmin(req);
             return {
                 status: 200,
-                body: summarizeContent(await reloadContent()),
+                body: summarizeContent(
+                    await reloadContent(),
+                    pickLang(req.headers["accept-language"]),
+                ),
             };
         }
         if (!path.startsWith("/api/admin")) return undefined;
@@ -166,7 +170,10 @@ export const createAdmin = ({
             return {
                 status: 200,
                 body: {
-                    content: summarizeContent(getContent()),
+                    content: summarizeContent(
+                        getContent(),
+                        pickLang(req.headers["accept-language"]),
+                    ),
                     games: store.listGames().map(gameSummary),
                     clientErrors: getClientErrors(),
                 },
@@ -187,7 +194,11 @@ export const createAdmin = ({
             const { text, dryRun } = await body();
             if (typeof text !== "string")
                 throw new GameError("Tekst ontbreekt");
-            const errors = checkFileText(name, text);
+            const errors = checkFileText(
+                name,
+                text,
+                pickLang(req.headers["accept-language"]),
+            );
             if (errors.length || dryRun) {
                 return {
                     status: errors.length ? 422 : 200,
@@ -208,7 +219,10 @@ export const createAdmin = ({
                 body: {
                     ok: true,
                     errors: [],
-                    content: summarizeContent(content),
+                    content: summarizeContent(
+                        content,
+                        pickLang(req.headers["accept-language"]),
+                    ),
                 },
             };
         }

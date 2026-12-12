@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
-import { t, tServer } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
@@ -21,6 +21,7 @@ const request = async (
         method: init.method ?? (init.body ? "POST" : "GET"),
         headers: {
             "Content-Type": "application/json",
+            "Accept-Language": locale,
             "X-Admin-Password": password,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -610,7 +611,7 @@ const useFile = (password: string, name: FileName) => {
                 method: "PUT",
                 body: { text: json, dryRun },
             });
-            setErrors(body.errors ?? (body.error ? [tServer(body.error)] : []));
+            setErrors(body.errors ?? (body.error ? [body.error] : []));
             if (body.ok) {
                 setMessage(
                     dryRun
@@ -1220,7 +1221,7 @@ export const AdminPanel = () => {
             setPassword(pw);
             sessionStorage.setItem(PASSWORD_KEY, pw);
         } else {
-            setError(body.error ? tServer(body.error) : `Error ${code}`);
+            setError(body.error ? body.error : `Error ${code}`);
             setPassword("");
             sessionStorage.removeItem(PASSWORD_KEY);
         }

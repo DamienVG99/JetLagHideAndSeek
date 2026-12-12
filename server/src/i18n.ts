@@ -1,0 +1,177 @@
+// Taal van de servermeldingen. De bronteksten in de code zijn Nederlands met
+// `{naam}`-parameters; de Engelse vertaling staat in EN hieronder. De taal
+// komt van de telefoon: de app stuurt `Accept-Language` mee (de gekozen taal
+// uit Opties of anders die van de browser).
+
+export type Lang = "nl" | "en";
+
+/** Eerste taal uit een Accept-Language-kop die we kennen; anders Nederlands. */
+export const pickLang = (header: string | string[] | undefined): Lang => {
+    const value = Array.isArray(header) ? header.join(",") : (header ?? "");
+    for (const part of value.split(",")) {
+        const code = part.trim().toLowerCase().split(/[-;]/)[0];
+        if (code === "nl" || code === "en") return code;
+    }
+    return "nl";
+};
+
+export type Params = Record<string, unknown>;
+
+const fill = (text: string, lang: Lang, params?: Params) => {
+    let out = text;
+    for (const [key, value] of Object.entries(params ?? {})) {
+        // Een parameter kan zelf al in beide talen klaarstaan
+        const shown =
+            value && typeof value === "object" && lang in value
+                ? (value as Localized)[lang]
+                : value;
+        out = out.replaceAll(`{${key}}`, String(shown));
+    }
+    return out;
+};
+
+/** Zet een Nederlandse brontekst met parameters om naar `lang`. */
+export const translate = (message: string, lang: Lang, params?: Params) =>
+    fill(lang === "en" ? (EN[message] ?? message) : message, lang, params);
+
+/** Beide talen tegelijk, voor meldingen die pas later getoond worden. */
+export type Localized = { nl: string; en: string };
+export const both = (message: string, params?: Params): Localized => ({
+    nl: translate(message, "nl", params),
+    en: translate(message, "en", params),
+});
+
+export const EN: Record<string, string> = {
+    "Ongeldige actie: {reason}": "Invalid action: {reason}",
+    "'Gevonden' is al gemeld": "'Found' has already been reported",
+    "Al gemeld; wacht op de verstoppers":
+        "Already reported; wait for the hiders",
+    "Alleen de spelleider kan dit": "Only the game leader can do this",
+    "Alleen het verstopteam kan dit": "Only the hiding team can do this",
+    "Alleen het verstopteam of de spelleider kan dit":
+        "Only the hiding team or the game leader can do this",
+    "Alleen zoekers melden 'gevonden'": "Only seekers can report 'found'",
+    "Alleen zoekers stellen vragen": "Only seekers ask questions",
+    "Alleen zoekers voltooien een curse": "Only seekers complete a curse",
+    "Beheer staat uit: zet ADMIN_PASSWORD voor de server":
+        "Admin is off: set ADMIN_PASSWORD for the server",
+    "Berichten staan uit in dit spel": "Messages are off in this game",
+    "Curse niet gevonden": "Curse not found",
+    "Dat team kan zich niet verstoppen": "That team cannot hide",
+    "De huidige ronde is nog niet afgelopen":
+        "The current round has not ended yet",
+    "De kaarten of regels op de server ontbreken of bevatten fouten":
+        "The cards or rules on the server are missing or contain errors",
+    "De spelserver is niet bereikbaar: draait de container server, en stuurt Traefik /api ernaartoe? Zie DOCKHAND.md.":
+        "The game server cannot be reached: is the server container running, and does Traefik send /api to it? See DOCKHAND.md.",
+    "De verstoptijd is al voorbij": "The hiding time is already over",
+    "De verstoptijd is nog niet voorbij": "The hiding time is not over yet",
+    "De zoekers hebben niets gemeld": "The seekers have not reported anything",
+    "Deze curse hoeft niet voltooid te worden":
+        "This curse does not need to be completed",
+    "Deze ronde is afgelopen": "This round has ended",
+    "Deze vraag (zelfde soort en waarde) is deze ronde al gesteld":
+        "This question (same kind and value) was already asked this round",
+    "Deze vraag is al gesteld": "This question has already been asked",
+    "Deze vraag staat niet open": "This question is not open",
+    "Die kaart kun je niet dupliceren": "You cannot duplicate that card",
+    "Die kaart zat niet bij de getrokken kaarten":
+        "That card was not among the drawn cards",
+    "Die kaart zit niet in je hand": "That card is not in your hand",
+    "Die straal is te groot": "That radius is too large",
+    "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit":
+        "You don't play a time bonus: it counts when it is in your hand at the end",
+    "Eerst moet 'gevonden' afgehandeld zijn": "'Found' must be settled first",
+    "Er loopt een curse: vragen stellen kan nu niet":
+        "A curse is running: you cannot ask questions now",
+    "Er staat geen vraag open": "There is no open question",
+    "Er staat nog een vraag open; wacht op het antwoord":
+        "A question is still open; wait for the answer",
+    "Er zijn geen kaarten om te kiezen": "There are no cards to choose from",
+    "Er zijn minstens twee teams met spelers nodig":
+        "At least two teams with players are needed",
+    "Er zitten geen kaarten in het deck": "There are no cards in the deck",
+    "Fout wachtwoord": "Wrong password",
+    "Geen geldige JSON": "Not valid JSON",
+    "Geen geldige vervangende vraag meegestuurd":
+        "No valid replacement question was sent",
+    "Het speelgebied kan alleen in de lobby veranderen":
+        "The play area can only change in the lobby",
+    "Het spel loopt al": "The game is already running",
+    "Het spel loopt niet": "The game is not running",
+    "Je kunt alleen kaarten uit je hand weggooien":
+        "You can only discard cards from your hand",
+    "Je kunt de gespeelde kaart niet ook weggooien":
+        "You cannot also discard the card you play",
+    "Je kunt jezelf niet verwijderen": "You cannot remove yourself",
+    "Je zit niet (meer) in dit spel": "You are not (or no longer) in this game",
+    "Je zit nog niet in een team": "You are not in a team yet",
+    "Kan alleen in de lobby": "Only possible in the lobby",
+    "Kies eerst de spelgrootte": "Choose the game size first",
+    "Kies eerst het speelgebied": "Choose the play area first",
+    "Kies eerst welke kaarten je houdt van de vorige vraag":
+        "First choose which cards you keep from the previous question",
+    "Kies welk team zich verstopt": "Choose which team hides",
+    "Kies welke kaart je wilt dupliceren": "Choose which card to duplicate",
+    "Niemand heeft 'gevonden' gemeld": "Nobody has reported 'found'",
+    "Niet gevonden": "Not found",
+    "Nog niet iedereen zit in een team": "Not everyone is in a team yet",
+    "Onbekend bestand": "Unknown file",
+    "Onbekende kaart": "Unknown card",
+    "Ongeldig aantal dagen": "Invalid number of days",
+    "Ongeldig antwoord": "Invalid answer",
+    "Ongeldige aanmelding voor meldingen": "Invalid notification subscription",
+    "Ongeldige invoer": "Invalid input",
+    "Ongeldige positie": "Invalid position",
+    "Posities delen staat uit": "Location sharing is off",
+    Serverfout: "Server error",
+    "Spel is vol": "The game is full",
+    "Spel niet gevonden": "Game not found",
+    "Speler bestaat niet": "Player does not exist",
+    "Te vaak een fout wachtwoord; probeer het later":
+        "Too many wrong passwords; try again later",
+    "Te veel teams": "Too many teams",
+    "Team bestaat niet": "Team does not exist",
+    "Tekst ontbreekt": "Text is missing",
+    "Van team wisselen kan alleen in de lobby":
+        "You can only switch teams in the lobby",
+    "Verstoppers passen de vragen niet aan":
+        "Hiders do not change the questions",
+    "Verzoek te groot": "Request too large",
+    "Vraag niet gevonden": "Question not found",
+    "Vragen stellen kan pas als de verstoptijd voorbij is":
+        "You can ask questions once the hiding time is over",
+    "Geen regels voor {category}-vragen": "No rules for {category} questions",
+    "Kies precies 1 kaart": "Choose exactly 1 card",
+    "Kies precies {n} kaarten": "Choose exactly {n} cards",
+    "Kies precies 1 kaart om weg te gooien": "Choose exactly 1 card to discard",
+    "Kies precies {n} kaarten om weg te gooien":
+        "Choose exactly {n} cards to discard",
+    "Je hand is vol (max {max}). Gooi eerst 1 kaart weg.":
+        "Your hand is full (max {max}). Discard 1 card first.",
+    "Je hand is vol (max {max}). Gooi eerst {n} kaarten weg.":
+        "Your hand is full (max {max}). Discard {n} cards first.",
+    "Daarna zou je hand te vol zijn (max {max}). Gooi eerst kaarten weg.":
+        "Your hand would be too full (max {max}). Discard cards first.",
+    "{file}: bestand ontbreekt in {dir}": "{file}: file is missing in {dir}",
+    "{file}: kan niet gelezen worden ({reason})":
+        "{file}: cannot be read ({reason})",
+    "{file}: geen geldige JSON ({reason})": "{file}: not valid JSON ({reason})",
+    'effect "{kind}" hoort bij type "{expected}", niet "{type}"':
+        'effect "{kind}" belongs to type "{expected}", not "{type}"',
+    'id "{id}" komt al voor': 'id "{id}" is used more than once',
+    'uitbreiding "{expansion}" staat niet in "expansions"':
+        'expansion "{expansion}" is not in "expansions"',
+    'id "{id}" komt al voor bij cards[{first}]':
+        'id "{id}" is already used at cards[{first}]',
+    "keep mag niet groter zijn dan draw": "keep must not be larger than draw",
+    ontbreekt: "is missing",
+    "Ongeldig type: verwacht {expected}, gekregen {received}":
+        "Invalid type: expected {expected}, received {received}",
+    Verplicht: "Required",
+    "Onbekende velden: {keys}": "Unknown fields: {keys}",
+    "Ongeldige waarde: verwacht {options}": "Invalid value: expected {options}",
+    "Te klein: minimaal {minimum}": "Too small: at least {minimum}",
+    "Te groot: maximaal {maximum}": "Too large: at most {maximum}",
+    "Moet een geheel getal zijn": "Must be a whole number",
+};

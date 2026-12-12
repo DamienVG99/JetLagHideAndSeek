@@ -5,7 +5,7 @@ import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
-import { locale, t, tServer } from "@/i18n";
+import { locale, t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     displayHidingZonesOptions,
@@ -254,6 +254,8 @@ const request = async (
         method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
             "Content-Type": "application/json",
+            // De server antwoordt in de taal van de app (keuze in Opties)
+            "Accept-Language": locale,
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -1147,7 +1149,7 @@ export const sendAction = async (
             else reconnectNow();
             return "offline";
         }
-        toast.error(tServer(error.message), { toastId: "game-action" });
+        toast.error(error.message, { toastId: "game-action" });
         return false;
     }
 };

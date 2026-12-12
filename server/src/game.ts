@@ -14,6 +14,8 @@ import {
     sizesOf,
 } from "./content.ts";
 import { GameError } from "./errors.ts";
+import { both } from "./i18n.ts";
+import { describeIssue } from "./issues.ts";
 import {
     bonusMinutes,
     type GameContent,
@@ -325,9 +327,10 @@ export const applyAction = (
 ): Game => {
     const parsed = actionSchema.safeParse(rawAction);
     if (!parsed.success) {
-        throw new GameError(
-            `Ongeldige actie: ${parsed.error.issues[0]?.message ?? "onbekend"}`,
-        );
+        const issue = parsed.error.issues[0];
+        throw new GameError("Ongeldige actie: {reason}", 400, {
+            reason: issue ? describeIssue(issue) : both("Ongeldige invoer"),
+        });
     }
     const action = parsed.data;
     const now = ctx.now ?? Date.now();
@@ -644,7 +647,9 @@ export const applyAction = (
                     category as keyof typeof content.rules.categories
                 ];
             if (!categoryRules) {
-                throw new GameError(`Geen regels voor ${category}-vragen`);
+                throw new GameError("Geen regels voor {category}-vragen", 400, {
+                    category,
+                });
             }
             const subject = questionSubject(question);
             if (
@@ -767,7 +772,11 @@ export const applyAction = (
             const keep = [...new Set(action.cards)];
             if (keep.length !== offer.keep) {
                 throw new GameError(
-                    `Kies precies ${offer.keep} kaart${offer.keep === 1 ? "" : "en"}`,
+                    offer.keep === 1
+                        ? "Kies precies 1 kaart"
+                        : "Kies precies {n} kaarten",
+                    400,
+                    { n: offer.keep },
                 );
             }
             if (keep.some((c) => !offer.cards.includes(c))) {
@@ -779,7 +788,11 @@ export const applyAction = (
             const over = round.hand.length + keep.length - limit;
             if (over > 0) {
                 throw new GameError(
-                    `Je hand is vol (max ${limit}). Gooi eerst ${over} kaart${over === 1 ? "" : "en"} weg.`,
+                    over === 1
+                        ? "Je hand is vol (max {max}). Gooi eerst 1 kaart weg."
+                        : "Je hand is vol (max {max}). Gooi eerst {n} kaarten weg.",
+                    400,
+                    { max: limit, n: over },
                 );
             }
             const rest = offer.cards.filter((c) => !keep.includes(c));
@@ -1046,7 +1059,11 @@ const playCard = (
     const needed = cost + (effect.kind === "discard-draw" ? effect.discard : 0);
     if (discard.length !== needed) {
         throw new GameError(
-            `Kies precies ${needed} kaart${needed === 1 ? "" : "en"} om weg te gooien`,
+            needed === 1
+                ? "Kies precies 1 kaart om weg te gooien"
+                : "Kies precies {n} kaarten om weg te gooien",
+            400,
+            { n: needed },
         );
     }
     if (effect.kind === "duplicate") {
@@ -1162,7 +1179,9 @@ const playCard = (
             const limit = handLimit(content, round);
             if (round.hand.length + drawn.length > limit) {
                 throw new GameError(
-                    `Daarna zou je hand te vol zijn (max ${limit}). Gooi eerst kaarten weg.`,
+                    "Daarna zou je hand te vol zijn (max {max}). Gooi eerst kaarten weg.",
+                    400,
+                    { max: limit },
                 );
             }
             round = log(

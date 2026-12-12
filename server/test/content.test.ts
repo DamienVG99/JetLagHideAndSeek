@@ -6,6 +6,7 @@ import { test } from "node:test";
 
 import {
     cardsFileSchema,
+    checkFileText,
     formatIssues,
     loadContent,
     summarizeContent,
@@ -82,9 +83,14 @@ test("kaart met onbekende uitbreiding wordt geweigerd", () => {
         ],
     });
     assert.equal(result.success, false);
+    const issues = formatIssues("cards.json", result.error!);
     assert.match(
-        formatIssues("cards.json", result.error!).join("\n"),
+        issues.map((i) => i.nl).join("\n"),
         /cards\[0\]\.expansion: uitbreiding "bestaat-niet"/,
+    );
+    assert.match(
+        issues.map((i) => i.en).join("\n"),
+        /cards\[0\]\.expansion: expansion "bestaat-niet" is not in "expansions"/,
     );
 });
 
@@ -117,5 +123,18 @@ test("straal van het verstopgebied: algemeen; per spelgrootte genegeerd", async 
             hidingZone: { radius: 1, unit: "feet" },
         }).success,
         false,
+    );
+});
+
+test("validatiemeldingen komen in de gevraagde taal", () => {
+    const text = JSON.stringify({ cards: [{ id: "x", count: "veel" }] });
+    const nl = checkFileText("cards.json", text, "nl").join("\n");
+    const en = checkFileText("cards.json", text, "en").join("\n");
+    assert.match(nl, /Ongeldig type: verwacht number, gekregen string/);
+    assert.match(en, /Invalid type: expected number, received string/);
+    assert.match(checkFileText("rules.json", "{", "en")[0], /not valid JSON/);
+    assert.match(
+        checkFileText("rules.json", "{", "nl")[0],
+        /geen geldige JSON/,
     );
 });

@@ -12,7 +12,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { RawInput } from "@/components/ui/input";
-import { t, tServer } from "@/i18n";
+import { t } from "@/i18n";
 import {
     type ContentSummary,
     createGame,
@@ -117,9 +117,7 @@ const Join = ({ initialCode }: { initialCode: string }) => {
             await fn();
         } catch (error: any) {
             toast.error(
-                error?.message
-                    ? tServer(error.message)
-                    : t("Something went wrong"),
+                error?.message ? error.message : t("Something went wrong"),
             );
         } finally {
             setBusy(false);
