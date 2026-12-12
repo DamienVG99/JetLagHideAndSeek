@@ -2,7 +2,7 @@
 import { randomBytes } from "node:crypto";
 
 import { type Game, type Player } from "./game-state.ts";
-import { curseActive, isSeeking, type Round } from "./round.ts";
+import { curseActive, isSeeking, moveActive, type Round } from "./round.ts";
 import { GameError } from "./errors.ts";
 
 export const newId = () => randomBytes(6).toString("base64url");
@@ -60,6 +60,16 @@ export const requireCanAsk = (
     if (round.pendingKey !== null) {
         throw new GameError(
             "Er staat nog een vraag open; wacht op het antwoord",
+        );
+    }
+    if (moveActive(round, now)) {
+        throw new GameError(
+            "De verstoppers verhuizen (move): wacht tot de klok afgelopen is",
+        );
+    }
+    if (round.moves.length && !round.hiderStop) {
+        throw new GameError(
+            "De verstoppers hebben na hun move nog geen nieuwe halte vastgezet",
         );
     }
     if (round.curses.some((c) => c.blocksQuestions && curseActive(c, now))) {

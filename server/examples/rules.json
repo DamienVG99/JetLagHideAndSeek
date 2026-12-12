@@ -3,6 +3,14 @@
     "handLimit": 5,
     "uniqueQuestions": true,
     "lateAnswer": { "pauseHiderTime": true, "noCards": true },
+    "move": { "minutes": { "small": 5, "medium": 10, "large": 15 } },
+    "randomize": {
+        "radii": [
+            { "radius": 1, "unit": "kilometers" },
+            { "radius": 2, "unit": "kilometers" },
+            { "radius": 5, "unit": "kilometers" }
+        ]
+    },
     "categories": {
         "matching": {
             "draw": 2,

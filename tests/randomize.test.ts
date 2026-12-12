@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { canRandomize, randomizeQuestion } from "@/lib/randomize";
+import { canRandomize, serverPicks, randomizeQuestion } from "@/lib/randomize";
 
 describe("randomizeQuestion", () => {
     const cases = [
@@ -39,9 +39,11 @@ describe("randomizeQuestion", () => {
         }
     });
 
-    test("radius and thermometer cannot be randomized", () => {
-        expect(canRandomize("radius")).toBe(false);
-        expect(canRandomize("thermometer")).toBe(false);
+    test("radius and thermometer are picked by the server, not the app", () => {
+        expect(canRandomize("radius")).toBe(true);
+        expect(canRandomize("thermometer")).toBe(true);
+        expect(serverPicks("radius")).toBe(true);
+        expect(serverPicks("matching")).toBe(false);
         expect(
             randomizeQuestion({ id: "radius", key: 1, data: {} }),
         ).toBeNull();

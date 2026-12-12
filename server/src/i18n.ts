@@ -130,6 +130,22 @@ export const EN: Record<string, string> = {
     "Er loopt een curse: vragen stellen kan nu niet":
         "A curse is running: you cannot ask questions now",
     "Er staat geen vraag open": "There is no open question",
+    "De verstoppers verhuizen (move): wacht tot de klok afgelopen is":
+        "The hiders are moving (move): wait until the clock runs out",
+    "De verstoppers hebben na hun move nog geen nieuwe halte vastgezet":
+        "The hiders have not locked a new stop since their move",
+    "De move-tijd staat niet in de regels (rules.json)":
+        "The move time is not set in the rules (rules.json)",
+    "In de endgame kun je niet meer verhuizen":
+        "You cannot move during the endgame",
+    "Verhuizen kan pas als de verstoptijd voorbij is":
+        "You can only move after the hiding time is over",
+    "Je bent al aan het verhuizen": "You are already moving",
+    "Beantwoord eerst de openstaande vraag": "Answer the open question first",
+    "Er is geen andere, nog niet gestelde vraag in deze categorie":
+        "There is no other unasked question in this category",
+    "De vervangende vraag moet een andere, nog niet gestelde vraag zijn":
+        "The replacement must be a different, not yet asked question",
     "Er staat nog een vraag open; wacht op het antwoord":
         "A question is still open; wait for the answer",
     "Er zijn geen kaarten om te kiezen": "There are no cards to choose from",

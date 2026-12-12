@@ -72,6 +72,10 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                 ...curse,
                 card: cardView(game, curse.card),
             })),
+            // Na een move zien de zoekers waar de verstoppers vandaan gingen.
+            moves: round.moves,
+            // De zoekers mogen niet weten dat de endgame loopt (pas na de ronde).
+            endgameAt: hider || round.endedAt !== null ? round.endgameAt : null,
             // Verborgen voor zoekers tot de ronde voorbij is.
             hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
@@ -83,7 +87,15 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                     ? round.offer.cards.map((c) => cardView(game, c))
                     : null,
             },
-            log: round.log.map((entry) => logView(game, entry, hider)),
+            log: round.log
+                .filter(
+                    (entry) =>
+                        hider ||
+                        round.endedAt !== null ||
+                        (entry.kind !== "endgame" &&
+                            entry.kind !== "endgame-end"),
+                )
+                .map((entry) => logView(game, entry, hider)),
         },
         // Na een ronde is alles openbaar: hand en hele tijdlijn.
         results: game.results.map((result) => ({

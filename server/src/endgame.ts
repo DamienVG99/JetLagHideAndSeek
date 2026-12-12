@@ -1,0 +1,83 @@
+// Endgame: begint zodra een zoeker binnen het verstopgebied komt (straal rond
+// de vastgezette halte van de verstoppers) en stopt zodra alle zoekers er weer
+// buiten zijn. De server kent alleen de laatste positie die de telefoons van
+// de zoekers meesturen; oude of ontbrekende posities tellen als "buiten".
+import { UNIT_METERS } from "./actions/lobby.ts";
+import { touch } from "./game-helpers.ts";
+import type { Game } from "./game-state.ts";
+import { isSeeking, log } from "./round.ts";
+
+/** Posities ouder dan dit tellen niet mee. */
+export const POSITION_MAX_AGE = 5 * 60_000;
+
+export type Fix = { lat: number; lng: number; at: number };
+
+/** Afstand in meters (haversine). */
+export const distanceMeters = (
+    a: { lat: number; lng: number },
+    b: { lat: number; lng: number },
+) => {
+    const rad = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * rad;
+    const dLng = (b.lng - a.lng) * rad;
+    const h =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+};
+
+/** Straal van het verstopgebied in meters, of null als die niet bekend is. */
+export const zoneMeters = (game: Game) => {
+    const zone = game.options.hidingZone ?? game.content?.rules.hidingZone;
+    return zone ? zone.radius * UNIT_METERS[zone.unit] : null;
+};
+
+/** Is er nu een zoeker met een recente positie binnen het verstopgebied? */
+export const seekerInZone = (
+    game: Game,
+    positions: Map<string, Fix> | undefined,
+    now: number,
+) => {
+    const round = game.round;
+    const radius = zoneMeters(game);
+    const stop = round?.hiderStop;
+    if (!round || !stop || radius === null || !positions) return false;
+    return game.players.some((p) => {
+        if (!p.teamId || p.teamId === round.hiderTeamId) return false;
+        const fix = positions.get(p.id);
+        return (
+            !!fix &&
+            now - fix.at < POSITION_MAX_AGE &&
+            distanceMeters(fix, stop) <= radius
+        );
+    });
+};
+
+/**
+ * Zet de endgame aan of uit volgens de posities van de zoekers. Geeft null als
+ * er niets verandert.
+ */
+export const updateEndgame = (
+    game: Game,
+    positions: Map<string, Fix> | undefined,
+    now: number,
+): Game | null => {
+    const round = game.round;
+    if (
+        game.status !== "playing" ||
+        !round ||
+        round.endedAt !== null ||
+        !isSeeking(round, now)
+    ) {
+        return null;
+    }
+    const inside = seekerInZone(game, positions, now);
+    if (inside === (round.endgameAt !== null)) return null;
+    return touch({
+        ...game,
+        round: log(
+            { ...round, endgameAt: inside ? now : null },
+            { at: now, by: null, kind: inside ? "endgame" : "endgame-end" },
+        ),
+    });
+};

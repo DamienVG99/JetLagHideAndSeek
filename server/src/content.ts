@@ -330,6 +330,30 @@ export const DEFAULT_LATE_ANSWER: LateAnswerRules = {
     noCards: true,
 };
 
+/** Move-kaart: hoe lang de verstoppers krijgen om een nieuwe verstopplek te bereiken. */
+export const moveRulesSchema = z
+    .object({
+        minutes: perSize(positive),
+    })
+    .strict();
+
+/** Willekeurige vraag voor categorieën waarvan de varianten niet vastliggen in de app. */
+export const randomizeRulesSchema = z
+    .object({
+        /** Stralen waaruit een willekeurige radiusvraag gekozen wordt. */
+        radii: z
+            .array(
+                z
+                    .object({
+                        radius: positive,
+                        unit: z.enum(["miles", "kilometers", "meters"]),
+                    })
+                    .strict(),
+            )
+            .default([]),
+    })
+    .strict();
+
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
@@ -343,6 +367,10 @@ export const rulesSchema = z
         uniqueQuestions: z.boolean().default(false),
         /** Wat er gebeurt bij een te laat antwoord. */
         lateAnswer: lateAnswerSchema.default(DEFAULT_LATE_ANSWER),
+        /** Move-kaart; zonder deze instelling kan een move-kaart niet gespeeld worden. */
+        move: moveRulesSchema.optional(),
+        /** Instellingen voor de willekeurige-vraagkaart. */
+        randomize: randomizeRulesSchema.optional(),
         categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
         /** Afwijkingen per spelgrootte; de spelleider kiest de grootte. */
         sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
