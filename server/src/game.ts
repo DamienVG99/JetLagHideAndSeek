@@ -204,6 +204,12 @@ export const actionSchema = z.discriminatedUnion("type", [
         location: point.optional(),
     }),
     z.object({
+        type: z.literal("set-hider-stop"),
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+        name: z.string().trim().min(1).max(120),
+    }),
+    z.object({
         type: z.literal("set-hiding-zone"),
         /** null = terug naar de standaard uit rules.json. */
         zone: hidingZoneSchema.nullable(),
@@ -871,13 +877,39 @@ export const applyAction = (
                 questions: (game.questions as any[]).filter((q) =>
                     round.asked.some((a) => a.key === q?.key),
                 ),
-                hiderLocation: action.location ?? null,
+                // De vaste plek gaat voor op wat de telefoon meestuurt.
+                hiderLocation: round.hiderStop
+                    ? { lat: round.hiderStop.lat, lng: round.hiderStop.lng }
+                    : (action.location ?? null),
                 log: ended.log,
             };
             return touch({
                 ...game,
                 results: [...game.results, result],
                 round: ended,
+            });
+        }
+
+        case "set-hider-stop": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            if (now < round.hidingEndsAt) {
+                throw new GameError("De verstoptijd is nog niet voorbij");
+            }
+            // Eerste telefoon wint; na een move-kaart is de plek weer vrij.
+            if (round.hiderStop) {
+                throw new GameError("De verstopplek staat al vast");
+            }
+            return touch({
+                ...game,
+                round: {
+                    ...round,
+                    hiderStop: {
+                        lat: action.lat,
+                        lng: action.lng,
+                        name: action.name,
+                    },
+                },
             });
         }
 
@@ -1185,6 +1217,8 @@ const playCard = (
 
         case "move":
             // De zoekers zien in het logboek en de spelbalk dat er verplaatst wordt.
+            // De vaste plek vervalt: het team zet zich opnieuw vast.
+            round = { ...round, hiderStop: null };
             break;
 
         case "curse":
@@ -1297,6 +1331,8 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                 ...curse,
                 card: cardView(game, curse.card),
             })),
+            // Verborgen voor zoekers tot de ronde voorbij is.
+            hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
             offer: round.offer && {
                 keep: round.offer.keep,

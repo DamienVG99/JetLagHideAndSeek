@@ -16,6 +16,7 @@
     "De spelserver is niet bereikbaar: draait de container server, en stuurt Traefik /api ernaartoe? Zie DOCKHAND.md.": "The game server cannot be reached: is the server container running, and does Traefik send /api to it? See DOCKHAND.md.",
     "De verstoptijd is al voorbij": "The hiding time is already over",
     "De verstoptijd is nog niet voorbij": "The hiding time is not over yet",
+    "De verstopplek staat al vast": "The hiding spot is already locked",
     "De zoekers hebben niets gemeld": "The seekers have not reported anything",
     "Deze curse hoeft niet voltooid te worden": "This curse does not need to be completed",
     "Deze ronde is afgelopen": "This round has ended",

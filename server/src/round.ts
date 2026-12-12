@@ -88,8 +88,12 @@ export type Round = {
     /** Extra handruimte door gespeelde kaarten. */
     handLimitBonus: number;
     curses: Curse[];
+    /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
+    hiderStop: HiderStop | null;
     log: LogEntry[];
 };
+
+export type HiderStop = { lat: number; lng: number; name: string };
 
 export type RoundResult = {
     number: number;
@@ -153,6 +157,7 @@ export const newRound = (
     offer: null,
     handLimitBonus: 0,
     curses: [],
+    hiderStop: null,
     log: [{ at: now, by: null, kind: "round-start" }],
 });
 
