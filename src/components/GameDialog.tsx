@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
+import { GameGuideButton } from "@/components/GameGuide";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -173,6 +174,11 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                 >
                     {t("Create new game")}
                 </Button>
+                <GameGuideButton
+                    variant="outline"
+                    size="default"
+                    label={t("How does playing together work?")}
+                />
             </div>
         </>
     );
@@ -236,6 +242,12 @@ const Lobby = () => {
                           )}
                 </DialogDescription>
             </DialogHeader>
+
+            <GameGuideButton
+                variant="outline"
+                size="default"
+                label={t("How does playing together work?")}
+            />
 
             {inLobby && (
                 <div className="flex items-center gap-3">
