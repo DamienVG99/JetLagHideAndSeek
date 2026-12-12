@@ -3,6 +3,7 @@
 import type { ActionEnv } from "../game-state.ts";
 import { type Game, type Player } from "../game-state.ts";
 import { type Action } from "../game-schema.ts";
+import { resolveCastingCost } from "../content.ts";
 import { touch, newId, requireRound, requireHiderOf } from "../game-helpers.ts";
 import {
     cardIdOf,
@@ -12,6 +13,7 @@ import {
     type Round,
 } from "../round.ts";
 import { GameError } from "../errors.ts";
+import type { CurseCost } from "../round.ts";
 
 type PlayAction = Extract<Action, { type: "play-card" }>;
 
@@ -66,6 +68,89 @@ const playCard = (
             throw new GameError("Die kaart kun je niet dupliceren");
         }
     }
+
+    // Casting cost van een curse
+    const castingCost =
+        effect.kind === "curse" && card.castingCost
+            ? resolveCastingCost(card.castingCost, game.size)
+            : null;
+    const castingDiscard = [...new Set(action.castingDiscard)];
+    let curseCost: CurseCost | null = null;
+    let handDiscard: string[] = [];
+    if (castingCost?.kind === "discard-cards") {
+        if (castingDiscard.length !== castingCost.count) {
+            throw new GameError(
+                castingCost.count === 1
+                    ? "Kies precies 1 kaart als casting cost"
+                    : "Kies precies {n} kaarten als casting cost",
+                400,
+                { n: castingCost.count },
+            );
+        }
+        if (
+            castingDiscard.some(
+                (c) =>
+                    !round.hand.includes(c) ||
+                    c === action.card ||
+                    discard.includes(c),
+            )
+        ) {
+            throw new GameError("Je kunt alleen kaarten uit je hand weggooien");
+        }
+        if (
+            castingCost.cardType &&
+            castingDiscard.some(
+                (c) =>
+                    content.cards.find((k) => k.id === cardIdOf(c))?.type !==
+                    castingCost.cardType,
+            )
+        ) {
+            throw new GameError(
+                "Deze casting cost vraagt kaarten van een andere soort",
+            );
+        }
+        curseCost = {
+            kind: "discard",
+            pending: false,
+            discarded: castingDiscard.length,
+        };
+    } else if (castingDiscard.length) {
+        throw new GameError("Deze curse heeft geen kaarten als casting cost");
+    } else if (castingCost?.kind === "discard-hand") {
+        handDiscard = round.hand.filter(
+            (c) => c !== action.card && !discard.includes(c),
+        );
+        curseCost = {
+            kind: "discard",
+            pending: false,
+            discarded: handDiscard.length,
+        };
+    } else if (castingCost?.kind === "seekers-condition") {
+        if (!action.confirmed) {
+            throw new GameError(
+                "Bevestig dat de voorwaarde voor de zoekers klopt",
+            );
+        }
+        curseCost = {
+            kind: "seekers-condition",
+            pending: false,
+            ...(castingCost.minDistanceKm !== undefined
+                ? { minDistanceKm: castingCost.minDistanceKm }
+                : {}),
+        };
+    } else if (castingCost?.kind === "task") {
+        curseCost = { kind: "task", pending: true, proof: castingCost.proof };
+    } else if (castingCost?.kind === "dice") {
+        curseCost = {
+            kind: "dice",
+            pending: true,
+            proof: "video",
+            sides: castingCost.sides,
+            noEffectOn: castingCost.noEffect,
+        };
+    }
+    const allDiscard = [...discard, ...castingDiscard, ...handDiscard];
+
     const pending = round.asked.find((q) => q.key === round.pendingKey);
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
         throw new GameError("Er staat geen vraag open");
@@ -75,16 +160,16 @@ const playCard = (
     round = {
         ...round,
         hand: round.hand.filter(
-            (c) => c !== action.card && !discard.includes(c),
+            (c) => c !== action.card && !allDiscard.includes(c),
         ),
-        discard: [...round.discard, action.card, ...discard],
+        discard: [...round.discard, action.card, ...allDiscard],
     };
     round = log(round, {
         at: now,
         by: me.id,
         kind: "play",
         played: action.card,
-        ...(discard.length ? { cards: discard } : {}),
+        ...(allDiscard.length ? { cards: allDiscard } : {}),
     });
     let questions = game.questions as any[];
 
@@ -210,13 +295,26 @@ const playCard = (
                         card: action.card,
                         playedBy: me.id,
                         playedAt: now,
-                        endsAt: effect.durationMinutes
-                            ? now + effect.durationMinutes * 60_000
-                            : null,
+                        // Met een opdracht als casting cost gaat de tijd pas in na het bewijs.
+                        endsAt:
+                            effect.durationMinutes && !curseCost?.pending
+                                ? now + effect.durationMinutes * 60_000
+                                : null,
                         blocksQuestions: effect.blocksQuestions,
                         requiresCompletion: effect.requiresCompletion,
                         completionClaim: null,
                         completedAt: null,
+                        cost: curseCost
+                            ? {
+                                  ...curseCost,
+                                  ...(effect.durationMinutes
+                                      ? {
+                                            durationMinutes:
+                                                effect.durationMinutes,
+                                        }
+                                      : {}),
+                              }
+                            : null,
                     },
                 ],
             };

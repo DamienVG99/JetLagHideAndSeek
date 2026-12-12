@@ -26,6 +26,7 @@ export { GameError };
 export * from "./game-state.ts";
 export { actionSchema, type Action } from "./game-schema.ts";
 export { answerPhoto } from "./actions/questions.ts";
+export { payCurse } from "./actions/curses.ts";
 export { viewFor } from "./game-view.ts";
 
 export const createGame = (hostName: string, now = Date.now()) => {
@@ -135,6 +136,7 @@ export const applyAction = (
         case "play-card":
             return cardAction(game, me, action, env);
 
+        case "curse-pay":
         case "curse-done":
         case "confirm-curse":
         case "reject-curse":

@@ -14,7 +14,9 @@
 //   POST /api/games/:code/actions {action}
 //   POST /api/games/:code/photos?key=N  foto als antwoord op een foto-vraag
 //        (alleen het verstopteam; body = het plaatje, max 5 MB, jpeg/png/webp)
-//   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag
+//   POST /api/games/:code/photos?curse=ID[&roll=N]  bewijs bij de casting cost van een curse
+//        (alleen het verstopteam; body = foto (max 5 MB) of video mp4/mov/webm (max 40 MB))
+//   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag of bewijs
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
 import {
     createServer as createHttpServer,
@@ -39,6 +41,7 @@ import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
     addPlayer,
     answerPhoto,
+    payCurse,
     applyAction,
     createGame,
     type Game,
@@ -59,6 +62,8 @@ import { serveTiles } from "./tiles.ts";
 const MAX_BODY_BYTES = 2_000_000;
 /** Maximale grootte van een foto (foto-vragen). */
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+/** Maximale grootte van een video (bewijs bij een casting cost). */
+export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
 
 /** Toegestane soorten foto, met de eerste bytes waaraan je ze herkent. */
 const PHOTO_TYPES: Record<string, (b: Buffer) => boolean> = {
@@ -68,6 +73,11 @@ const PHOTO_TYPES: Record<string, (b: Buffer) => boolean> = {
     "image/webp": (b) =>
         b.subarray(0, 4).toString("latin1") === "RIFF" &&
         b.subarray(8, 12).toString("latin1") === "WEBP",
+    // Video (alleen als bewijs bij een curse): mp4/mov ("ftyp") en webm
+    "video/mp4": (b) => b.subarray(4, 8).toString("latin1") === "ftyp",
+    "video/quicktime": (b) => b.subarray(4, 8).toString("latin1") === "ftyp",
+    "video/webm": (b) =>
+        b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3,
 };
 
 export type ServerOptions = {
@@ -293,21 +303,25 @@ export const createServer = async ({
         });
 
     /** Leest de ruwe body (een foto), met een harde grens op de grootte. */
-    const readBinary = (req: IncomingMessage, max: number) =>
+    const readBinary = (req: IncomingMessage, max: number, video = false) =>
         new Promise<Buffer>((resolve, reject) => {
+            const tooBig = () =>
+                video
+                    ? new GameError("Video is te groot (max {mb} MB)", 413, {
+                          mb: MAX_VIDEO_BYTES / 1024 / 1024,
+                      })
+                    : new GameError("Foto is te groot (max 5 MB)", 413);
             const declared = Number(req.headers["content-length"]);
             if (declared > max) {
                 req.resume();
-                return reject(
-                    new GameError("Foto is te groot (max 5 MB)", 413),
-                );
+                return reject(tooBig());
             }
             let size = 0;
             const chunks: Buffer[] = [];
             req.on("data", (chunk: Buffer) => {
                 size += chunk.length;
                 if (size > max) {
-                    reject(new GameError("Foto is te groot (max 5 MB)", 413));
+                    reject(tooBig());
                     req.destroy();
                 } else chunks.push(chunk);
             });
@@ -459,6 +473,51 @@ export const createServer = async ({
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
                 const photoId = sub.split("/")[1];
+                if (
+                    method === "POST" &&
+                    !photoId &&
+                    url.searchParams.has("curse")
+                ) {
+                    // Bewijs bij de casting cost van een curse (foto of video)
+                    const curseId = String(url.searchParams.get("curse"));
+                    const rollParam = url.searchParams.get("roll");
+                    const roll =
+                        rollParam === null ? undefined : Number(rollParam);
+                    const type = String(req.headers["content-type"] ?? "")
+                        .split(";")[0]
+                        .trim()
+                        .toLowerCase();
+                    const check = PHOTO_TYPES[type];
+                    if (!check) {
+                        throw new GameError(
+                            "Alleen jpeg, png, webp, mp4, mov of webm is toegestaan",
+                            415,
+                        );
+                    }
+                    const video = type.startsWith("video/");
+                    const id = randomBytes(12).toString("hex");
+                    const proof = { file: { id, type }, roll };
+                    payCurse(game, playerId, curseId, proof);
+                    const bytes = await readBinary(
+                        req,
+                        video ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES,
+                        video,
+                    );
+                    if (!bytes.length || !check(bytes)) {
+                        throw new GameError("Dit is geen geldig bestand");
+                    }
+                    const fresh = loadGame(code);
+                    const next = payCurse(fresh, playerId, curseId, proof);
+                    const dir = join(store.photosDir, game.code);
+                    await mkdir(dir, { recursive: true });
+                    await writeFile(join(dir, id), bytes);
+                    store.saveGame(next);
+                    broadcast(next);
+                    for (const note of gameEvents(fresh, next)) {
+                        notify(next, note, playerId);
+                    }
+                    return send(res, 200, { game: viewFor(next, playerId) });
+                }
                 if (method === "POST" && !photoId) {
                     const key = Number(url.searchParams.get("key"));
                     const type = String(req.headers["content-type"] ?? "")
@@ -499,10 +558,14 @@ export const createServer = async ({
                     return send(res, 200, { game: viewFor(next, playerId) });
                 }
                 if (method === "GET" && photoId) {
-                    const photo = [
-                        ...(game.round?.asked ?? []),
-                        ...game.results.flatMap((r) => r.asked),
-                    ].find((q) => q.photo?.id === photoId)?.photo;
+                    const photo =
+                        [
+                            ...(game.round?.asked ?? []),
+                            ...game.results.flatMap((r) => r.asked),
+                        ].find((q) => q.photo?.id === photoId)?.photo ??
+                        game.round?.curses.find(
+                            (c) => c.cost?.file?.id === photoId,
+                        )?.cost?.file;
                     if (!photo) throw new GameError("Foto niet gevonden", 404);
                     let bytes: Buffer;
                     try {

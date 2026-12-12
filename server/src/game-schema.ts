@@ -109,11 +109,17 @@ export const actionSchema = z.discriminatedUnion("type", [
         card: z.string(),
         /** Kaarten die als kosten of voor "weggooien en trekken" weggaan. */
         discard: z.array(z.string()).max(20).default([]),
+        /** Curse: kaarten die als casting cost weggaan ("gooi kaarten weg"). */
+        castingDiscard: z.array(z.string()).max(20).default([]),
+        /** Curse: de verstoppers bevestigen dat de voorwaarde voor de zoekers klopt. */
+        confirmed: z.boolean().default(false),
         /** Doelkaart voor "dupliceren". */
         target: z.string().optional(),
         /** Nieuwe vraag bij "willekeurige vraag". */
         question: json.optional(),
     }),
+    /** Casting cost zonder bewijs: de verstoppers melden dat de opdracht gedaan is. */
+    z.object({ type: z.literal("curse-pay"), curseId: z.string() }),
     z.object({ type: z.literal("curse-done"), curseId: z.string() }),
     z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
     z.object({ type: z.literal("reject-curse"), curseId: z.string() }),

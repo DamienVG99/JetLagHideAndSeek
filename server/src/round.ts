@@ -5,7 +5,7 @@ import { randomInt } from "node:crypto";
 
 import { z } from "zod";
 
-import type { Card, Rules } from "./content.ts";
+import type { Card, Proof, Rules } from "./content.ts";
 import { GameError } from "./errors.ts";
 
 /** Kaarten en regels zoals ze golden bij de start van het spel. */
@@ -31,6 +31,27 @@ export type AskedQuestion = {
     photo?: { id: string; type: string };
 };
 
+/** Hoe de casting cost van een curse ervoor staat (vastgelegd bij het spelen). */
+export type CurseCost = {
+    kind: "task" | "dice" | "seekers-condition" | "discard";
+    /** Opdracht of dobbelsteen: de verstoppers moeten nog bewijs sturen. */
+    pending: boolean;
+    /** Welk bewijs de opdracht vraagt. */
+    proof?: Proof;
+    /** Dobbelsteen: aantal zijden en bij welke uitkomst de curse geen effect heeft. */
+    sides?: number;
+    noEffectOn?: "even" | "odd";
+    roll?: number;
+    /** Voorwaarde voor de zoekers (bevestigd door de verstoppers). */
+    minDistanceKm?: number;
+    /** Aantal weggegooide kaarten (welke zien alleen de verstoppers in het logboek). */
+    discarded?: number;
+    /** Bewijs (bestand staat in `photos/<code>/`). */
+    file?: { id: string; type: string };
+    /** Duur in minuten die pas ingaat als de kosten betaald zijn. */
+    durationMinutes?: number;
+};
+
 export type Curse = {
     id: string;
     /** Gespeelde kaart-instantie. */
@@ -44,6 +65,8 @@ export type Curse = {
     /** Zoekers melden dat de opdracht klaar is; verstoppers bevestigen. */
     completionClaim: { at: number; by: string } | null;
     completedAt: number | null;
+    /** Casting cost; null = geen. */
+    cost: CurseCost | null;
 };
 
 export type LogEntry = {
@@ -65,7 +88,9 @@ export type LogEntry = {
         | "randomize"
         | "curse-done-claim"
         | "curse-done"
-        | "curse-done-reject";
+        | "curse-done-reject"
+        | "curse-paid"
+        | "curse-no-effect";
     questionKey?: number;
     /** Kaart-instanties (alleen zichtbaar voor de verstoppers). */
     cards?: string[];
@@ -256,6 +281,7 @@ export const handLimit = (content: GameContent, round?: Round) =>
 
 /** Loopt deze curse nog? */
 export const curseActive = (curse: Curse, now: number) =>
+    !curse.cost?.pending &&
     curse.completedAt === null &&
     (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
 

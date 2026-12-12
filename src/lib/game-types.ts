@@ -10,6 +10,31 @@ export type GameCard = {
     text?: string;
     effect?: { kind: string; [key: string]: unknown };
     cost?: { discard: number } | null;
+    /** Curse: wat het kost om te spelen, met de getallen voor deze spelgrootte. */
+    castingCost?: CastingCost | null;
+};
+export type ProofKind = "none" | "photo" | "video" | "photo-or-video";
+export type CastingCost =
+    | {
+          kind: "discard-cards";
+          count: number;
+          cardType?: "time-bonus" | "powerup" | "curse";
+      }
+    | { kind: "discard-hand" }
+    | { kind: "task"; proof: ProofKind }
+    | { kind: "dice"; sides: number; noEffect: "even" | "odd" }
+    | { kind: "seekers-condition"; minDistanceKm?: number };
+/** Casting cost van een gespeelde curse. */
+export type CurseCost = {
+    kind: "task" | "dice" | "seekers-condition" | "discard";
+    pending: boolean;
+    proof?: ProofKind;
+    sides?: number;
+    noEffectOn?: "even" | "odd";
+    roll?: number;
+    minDistanceKm?: number;
+    discarded?: number;
+    file?: { id: string; type: string };
 };
 export type AskedQuestion = {
     key: number;
@@ -37,9 +62,11 @@ export type GameCurse = {
     requiresCompletion: boolean;
     completionClaim: { at: number; by: string } | null;
     completedAt: number | null;
+    cost: CurseCost | null;
 };
 /** Loopt deze curse nog? (zelfde regel als de server) */
 export const curseActive = (curse: GameCurse, now: number) =>
+    !curse.cost?.pending &&
     curse.completedAt === null &&
     (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
 export type LogEntry = {
@@ -61,7 +88,9 @@ export type LogEntry = {
         | "randomize"
         | "curse-done-claim"
         | "curse-done"
-        | "curse-done-reject";
+        | "curse-done-reject"
+        | "curse-paid"
+        | "curse-no-effect";
     questionKey?: number;
     late?: boolean;
     count: number | null;

@@ -192,3 +192,93 @@ test("foto's verdwijnen na het spel en uiterlijk na een week", async () => {
     server.store.purgeIdle();
     assert.equal(existsSync(file), false);
 });
+
+test("bewijs bij een casting cost: video van de dobbelsteen en foto van de opdracht", async () => {
+    const { code, host, seeker, act } = await startGame();
+    // Een verzonnen curse met dobbelsteen en een met een opdracht in de hand
+    const stored = server.store.getGame(code)!;
+    const curse = (id: string, castingCost: object) => ({
+        id,
+        type: "curse" as const,
+        title: id,
+        text: "",
+        count: 1,
+        effect: {
+            kind: "curse" as const,
+            blocksQuestions: true,
+            requiresCompletion: false,
+        },
+        castingCost,
+    });
+    stored.content!.cards.push(
+        curse("t-dobbel", { kind: "dice", sides: 6, noEffect: "even" }) as any,
+        curse("t-opdracht", { kind: "task", proof: "photo" }) as any,
+    );
+    stored.round!.hand = ["t-dobbel#1", "t-opdracht#1"];
+    server.store.saveGame(stored);
+
+    const up = (
+        curseId: string,
+        token: string,
+        bytes: Uint8Array,
+        type: string,
+        roll = "",
+    ) =>
+        fetch(`${base}/api/games/${code}/photos?curse=${curseId}${roll}`, {
+            method: "POST",
+            headers: { "Content-Type": type, Authorization: `Bearer ${token}` },
+            body: bytes as BodyInit,
+        });
+    const MP4 = Buffer.concat([
+        Buffer.from([0, 0, 0, 24]),
+        Buffer.from("ftypmp42"),
+        Buffer.alloc(100, 1),
+    ]);
+
+    const played = await act(host, { type: "play-card", card: "t-dobbel#1" });
+    assert.equal(played.status, 200, JSON.stringify(played.body));
+    const dice = played.body.game.round.curses[0];
+    assert.equal(dice.cost.pending, true);
+
+    // Een foto is geen video; zonder uitkomst kan het niet; zoekers mogen niet
+    assert.equal(
+        (await up(dice.id, host, JPEG, "image/jpeg", "&roll=3")).status,
+        400,
+    );
+    assert.equal((await up(dice.id, host, MP4, "video/mp4")).status, 400);
+    assert.equal(
+        (await up(dice.id, seeker, MP4, "video/mp4", "&roll=3")).status,
+        403,
+    );
+    // Geen echte video
+    assert.equal(
+        (await up(dice.id, host, JPEG, "video/mp4", "&roll=3")).status,
+        400,
+    );
+
+    const ok = await up(dice.id, host, MP4, "video/mp4", "&roll=3");
+    assert.equal(ok.status, 200);
+    const paid = ((await ok.json()) as any).game.round.curses[0];
+    assert.equal(paid.cost.pending, false);
+    assert.equal(paid.cost.roll, 3);
+    assert.equal(paid.completedAt, null);
+
+    // Ook de zoekers zien het bewijs
+    const res = await fetch(
+        `${base}/api/games/${code}/photos/${paid.cost.file.id}`,
+        {
+            headers: { Authorization: `Bearer ${seeker}` },
+        },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "video/mp4");
+
+    // Opdracht met foto
+    const task = await act(host, { type: "play-card", card: "t-opdracht#1" });
+    const taskCurse = task.body.game.round.curses[1];
+    assert.equal((await up(taskCurse.id, host, MP4, "video/mp4")).status, 400);
+    assert.equal(
+        (await up(taskCurse.id, host, JPEG, "image/jpeg")).status,
+        200,
+    );
+});
