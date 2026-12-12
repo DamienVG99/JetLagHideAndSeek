@@ -43,7 +43,8 @@ export const both = (message: string, params?: Params): Localized => ({
 
 export const EN: Record<string, string> = {
     "Ongeldige actie: {reason}": "Invalid action: {reason}",
-    "Te veel pogingen, probeer het later opnieuw": "Too many attempts, try again later",
+    "Te veel pogingen, probeer het later opnieuw":
+        "Too many attempts, try again later",
     "Geef de speelgroep een naam": "Give the play group a name",
     "Naam van de speelgroep is te lang": "Play group name is too long",
     "Speelgroep niet gevonden": "Play group not found",
