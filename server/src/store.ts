@@ -25,6 +25,7 @@ export const normalizeGame = (raw: any): Game => ({
               ...raw.round,
               handLimitBonus: raw.round.handLimitBonus ?? 0,
               curses: raw.round.curses ?? [],
+              hiderStop: raw.round.hiderStop ?? null,
           }
         : null,
     results: (raw.results ?? []).map((r: any) => ({
