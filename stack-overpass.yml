@@ -1,0 +1,60 @@
+# Eigen Overpass-server voor Jet Lag Hide and Seek, als APARTE stack in Dockhand.
+# Los van stack.yml, zodat een redeploy van de app of de spelserver deze
+# container nooit herstart. Dat is belangrijk: de eerste import duurt uren tot
+# dagen, en de importer begint na elke herstart weer helemaal opnieuw zolang
+# hij niet klaar is. Na de import overleeft de data elke herstart (volume).
+# Deploy deze stack dus één keer en laat hem daarna met rust. Zie DOCKHAND.md.
+
+services:
+    # Eigen Overpass-server, zodat de vragen niet afhangen van de overbelaste
+    # publieke servers. De eerste start importeert het gebied (uren, zie
+    # DOCKHAND.md); tot die tijd gebruikt de app de publieke servers.
+    overpass:
+        # Vaste versie: met "latest" kan een redeploy de container vervangen.
+        image: ${OVERPASS_IMAGE:-wiktorn/overpass-api:v0.7.62.11}
+        restart: unless-stopped
+        volumes:
+            - overpass-db:/db
+        environment:
+            OVERPASS_MODE: init
+            OVERPASS_META: "no"
+            OVERPASS_PLANET_URL: ${OVERPASS_PLANET_URL:-https://download.geofabrik.de/europe-latest.osm.pbf}
+            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-https://download.geofabrik.de/europe-updates/}
+            # Geofabrik levert .pbf; de importer verwacht .osm.bz2.
+            OVERPASS_PLANET_PREPROCESS: mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf
+            OVERPASS_COMPRESSION: gz
+            OVERPASS_UPDATE_SLEEP: 3600
+            # Nodig voor "in welk gebied ligt dit punt" (is_in).
+            OVERPASS_USE_AREAS: "true"
+            OVERPASS_RULES_LOAD: 10
+            OVERPASS_STOP_AFTER_INIT: "false"
+            OVERPASS_SPACE: ${OVERPASS_SPACE:-4294967296}
+        # Tijd om netjes af te sluiten, zodat de database heel blijft.
+        stop_grace_period: 2m
+        networks:
+            traefik:
+                # Vaste naam waarop de spelserver (andere stack) hem vindt.
+                aliases:
+                    - jetlag-overpass
+        labels:
+            - traefik.enable=true
+            - traefik.docker.network=${TRAEFIK_NETWORK:-traefik}
+            - traefik.http.routers.jetlag-overpass.rule=Host(`${JLHS_DOMAIN:?Zet JLHS_DOMAIN}`) && PathPrefix(`/overpass/`)
+            - traefik.http.routers.jetlag-overpass.priority=100
+            - traefik.http.routers.jetlag-overpass.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+            - traefik.http.routers.jetlag-overpass.tls=true
+            - traefik.http.routers.jetlag-overpass.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}
+            - traefik.http.services.jetlag-overpass.loadbalancer.server.port=80
+            - traefik.http.routers.jetlag-overpass.middlewares=jetlag-overpass-strip,jetlag-headers
+            - traefik.http.middlewares.jetlag-overpass-strip.stripprefix.prefixes=/overpass
+
+volumes:
+    overpass-db:
+        # Vaste naam, los van de stacknaam: hernoemen of opnieuw aanmaken van
+        # de stack gebruikt hetzelfde volume en begint dus niet opnieuw.
+        name: jetlag-overpass-db
+
+networks:
+    traefik:
+        name: ${TRAEFIK_NETWORK:-traefik}
+        external: true

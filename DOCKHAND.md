@@ -7,6 +7,8 @@ De stack heeft twee containers:
 - `app`: een kleine nginx-container met de gebouwde site.
 - `server`: de spelserver (`ghcr.io/damienvg99/jetlaghideandseek-server:latest`) voor lobby, teams en gedeelde vragen. Traefik stuurt alles onder `/api` op hetzelfde domein hierheen. Spellen staan in SQLite in het volume `data`, net als je kaarten en regels.
 
+Daarnaast draait de eigen Overpass-server in een **aparte stack** ([`stack-overpass.yml`](stack-overpass.yml), zie [Eigen Overpass-server](#eigen-overpass-server)), zodat het uitrollen van een nieuwe versie hem nooit herstart.
+
 ## Vooraf (eenmalig)
 
 1. **GitHub Actions aanzetten.** Dit is een fork, en GitHub zet Actions op forks standaard uit. Ga naar het tabblad _Actions_ van de repo en zet workflows aan. Start daarna **Docker image** één keer met _Run workflow_ (of push naar `master`).
@@ -32,9 +34,6 @@ De stack heeft twee containers:
     | `JLHS_ADMIN_PASSWORD`  | nee       | Wachtwoord voor de beheerpagina `/admin`. Zonder wachtwoord staat beheer uit.          |
     | `JLHS_TRUSTED_PROXIES` | nee       | Aantal proxies voor de server (standaard 1: alleen Traefik; 2 met Cloudflare ervoor).  |
     | `JLHS_SERVER_IMAGE`    | nee       | Idem voor de spelserver.                                                               |
-    | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder).           |
-    | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                                 |
-    | `OVERPASS_SPACE`       | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                                  |
 
 4. Deploy de stack. Na een paar seconden is de app bereikbaar op `https://` plus je `JLHS_DOMAIN`.
 
@@ -46,7 +45,29 @@ JLHS_DOMAIN=jetlag.example.nl docker compose -f stack.yml -p jetlag up -d
 
 ## Eigen Overpass-server
 
-Bijna alle vragen (bioscopen, stations, hogesnelheidslijnen, tentacles, "dichtstbijzijnde …") halen hun data uit OpenStreetMap via Overpass. De publieke Overpass-servers zijn vaak overbelast of kapot. Daarom draait de stack een eigen Overpass-server (`overpass`, image `wiktorn/overpass-api`). Traefik stuurt `/overpass/` op je domein daarheen.
+Bijna alle vragen (bioscopen, stations, hogesnelheidslijnen, tentacles, "dichtstbijzijnde …") halen hun data uit OpenStreetMap via Overpass. De publieke Overpass-servers zijn vaak overbelast of kapot. Daarom draait er een eigen Overpass-server (`overpass`, image `wiktorn/overpass-api`). Traefik stuurt `/overpass/` op je domein daarheen.
+
+**Aparte stack.** De Overpass-server staat in een eigen stack, los van de app en de spelserver. De eerste import duurt uren tot dagen, en zolang die niet klaar is begint de importer na **elke** herstart weer helemaal opnieuw (downloaden én importeren). Stond hij in dezelfde stack, dan gooide elke redeploy voor een nieuwe app-versie het werk weg. Is de import eenmaal klaar, dan overleeft de data elke herstart: alles staat in het volume `jetlag-overpass-db`.
+
+1. Maak in Dockhand een tweede stack aan, bijvoorbeeld `jetlag-overpass`, met de inhoud van [`stack-overpass.yml`](stack-overpass.yml) (of koppel hem aan de repo met dat pad).
+2. Zet bij de omgevingsvariabelen van die stack:
+
+    | Variabele              | Verplicht | Wat                                                                          |
+    | ---------------------- | --------- | ---------------------------------------------------------------------------- |
+    | `JLHS_DOMAIN`          | ja        | Hetzelfde domein als de app-stack.                                           |
+    | `TRAEFIK_NETWORK`      | nee       | Hetzelfde netwerk als de app-stack. Standaard `traefik`.                     |
+    | `TRAEFIK_ENTRYPOINT`   | nee       | Idem. Standaard `websecure`.                                                 |
+    | `TRAEFIK_CERTRESOLVER` | nee       | Idem. Standaard `le`.                                                        |
+    | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder). |
+    | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                       |
+    | `OVERPASS_SPACE`       | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                        |
+    | `OVERPASS_IMAGE`       | nee       | Ander image. Standaard een vaste versie van `wiktorn/overpass-api`.          |
+
+3. Deploy hem één keer en laat hem daarna met rust. Een nieuwe versie van de app uitrollen doe je alleen in de app-stack.
+
+De spelserver vindt hem via het Traefik-netwerk op `http://jetlag-overpass` (voor de status op de beheerpagina).
+
+**Overstappen van de oude opzet** (Overpass in `stack.yml`): redeploy de app-stack met de nieuwe `stack.yml`, verwijder daarna in Dockhand de oude container `overpass` en het oude volume `<stacknaam>_overpass-db`, en maak de Overpass-stack aan zoals hierboven. Was de import in de oude opzet nog niet klaar, dan verlies je niets: die moest toch opnieuw.
 
 De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijvoorbeeld tijdens de import), dan gebruikt de app automatisch de publieke servers. Je hoeft in de app niets in te stellen.
 
@@ -58,11 +79,11 @@ De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijv
 | Benelux            | `https://download.geofabrik.de/europe/benelux-latest.osm.pbf`     | `https://download.geofabrik.de/europe/benelux-updates/`     | ~15 GB     | 1–3 uur       |
 | Nederland          | `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` | `https://download.geofabrik.de/europe/netherlands-updates/` | ~10 GB     | ~1 uur        |
 
-Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de stack-variabelen om een kleiner gebied te kiezen.
+Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de variabelen van de Overpass-stack om een kleiner gebied te kiezen.
 
-**Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
+**Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. Herstart of redeploy de Overpass-stack niet tijdens de import, anders begint hij opnieuw. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
 
-**Ander gebied of opnieuw beginnen.** Stop de stack, verwijder het volume `overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
+**Ander gebied of opnieuw beginnen.** Stop de Overpass-stack, verwijder het volume `jetlag-overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
 ## Eigen kaart voor offline gebruik
 
@@ -228,7 +249,7 @@ De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/
 
 ## Monitoring en meldingen
 
-**Overpass-status.** Op de beheerpagina (`/admin`) staat bovenaan of de eigen Overpass-server antwoordt en wanneer de data voor het laatst is bijgewerkt (rood als dat meer dan 3 uur geleden is, want hij werkt elk uur bij). De server vraagt dat zelf op via `OVERPASS_URL` (in `stack.yml` standaard `http://overpass`).
+**Overpass-status.** Op de beheerpagina (`/admin`) staat bovenaan of de eigen Overpass-server antwoordt en wanneer de data voor het laatst is bijgewerkt (rood als dat meer dan 3 uur geleden is, want hij werkt elk uur bij). De server vraagt dat zelf op via `OVERPASS_URL` (in `stack.yml` standaard `http://jetlag-overpass`; ander adres met `JLHS_OVERPASS_URL`).
 
 **Uptime-checks.** De spelserver kan zichzelf niet melden als hij uitvalt, gebruik daarom een externe dienst, zoals Better Stack of een Uptime Kuma op een andere machine. Laat die op `https://<domein>` deze adressen controleren (elke minuut is genoeg):
 
@@ -257,16 +278,16 @@ De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overb
 - **"De spelserver is niet bereikbaar" (of fout 405/503 bij "Create new game").** Het verzoek naar `/api` komt bij de app aan in plaats van bij de spelserver. Controleer:
 
     1. of de container `server` draait. Lukt het ophalen niet (`denied`/`unauthorized`), zet dan het package `jetlaghideandseek-server` op GitHub op Public;
-    2. of de stack de nieuwste `stack.yml` gebruikt (drie services: `app`, `server`, `overpass`);
+    2. of de stack de nieuwste `stack.yml` gebruikt (twee services: `app` en `server`; Overpass staat in een eigen stack);
     3. `https://` + je domein + `/api/content`: dit moet JSON geven. Zie je de app, dan mist Traefik de router `jetlag-api` (zelfde netwerk, entrypoint en certresolver als de app).
 
-- **`/overpass/api/status` laat de app zien, of "De eigen Overpass-server is (nog) niet klaar".** Traefik stuurt alleen verkeer naar containers die _healthy_ zijn. Tijdens de import is de `overpass`-container dat nog niet; dan komt het verzoek bij de app uit. Kijk in Dockhand naar de status en de logs van `overpass`. Na de import wordt hij vanzelf healthy en neemt de app hem automatisch over.
+- **`/overpass/api/status` laat de app zien, of "De eigen Overpass-server is (nog) niet klaar".** Traefik stuurt alleen verkeer naar containers die _healthy_ zijn. Tijdens de import is de `overpass`-container dat nog niet; dan komt het verzoek bij de app uit. Kijk in Dockhand naar de status en de logs van `overpass` in de Overpass-stack. Na de import wordt hij vanzelf healthy en neemt de app hem automatisch over.
 
 ## Goed om te weten
 
 - De `app`-container draait op poort 8080, de `server` op poort 3000 en `overpass` op poort 80. Ze zijn alleen via Traefik bereikbaar. Beide geven `ok` terug op `/healthcheck` (binnen de container; via het domein komt `/healthcheck` bij de app uit).
 - Het image draait in de root van het domein (`/`). Wil je het onder een submap draaien, bouw het dan zelf met `docker build --build-arg BASE_PATH=/submap .`.
-- Een nieuwe versie uitrollen: merge naar `master`, wacht tot de Action klaar is en herstart (redeploy) de stack in Dockhand. Door `pull_policy: always` haalt hij dan het nieuwe image op.
+- Een nieuwe versie uitrollen: merge naar `master`, wacht tot de Action klaar is en herstart (redeploy) de app-stack in Dockhand. Door `pull_policy: always` haalt hij dan het nieuwe image op. De Overpass-stack hoef je daarvoor niet aan te raken. Kaarten, regels, spellen, speelgroepen en meldingssleutels blijven bewaard: ze staan in het volume `data`, niet in het image.
 - Spelers met de app al open krijgen de nieuwe versie bij de volgende keer laden; de service worker wordt nooit gecachet.
 - De Traefik-labels zijn voor Traefik met de Docker-provider (`--providers.docker`), v2 of v3.
 
