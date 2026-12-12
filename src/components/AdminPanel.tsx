@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
-import { t, tServer } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
@@ -21,6 +21,7 @@ const request = async (
         method: init.method ?? (init.body ? "POST" : "GET"),
         headers: {
             "Content-Type": "application/json",
+            "Accept-Language": locale,
             "X-Admin-Password": password,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -610,7 +611,7 @@ const useFile = (password: string, name: FileName) => {
                 method: "PUT",
                 body: { text: json, dryRun },
             });
-            setErrors(body.errors ?? (body.error ? [tServer(body.error)] : []));
+            setErrors(body.errors ?? (body.error ? [body.error] : []));
             if (body.ok) {
                 setMessage(
                     dryRun
@@ -1221,7 +1222,7 @@ const BackupsTab = ({ password }: { password: string }) => {
     const load = async () => {
         const { status, body } = await request("/admin/backups", password);
         if (status === 200) setBackups(body.backups);
-        else setMessage(tServer(body.error ?? "Error"));
+        else setMessage(body.error ?? "Error");
     };
     useEffect(() => {
         load();
@@ -1251,8 +1252,7 @@ const BackupsTab = ({ password }: { password: string }) => {
                             { body: {} },
                         );
                         setBusy(false);
-                        if (status !== 200)
-                            setMessage(tServer(body.error ?? "Error"));
+                        if (status !== 200) setMessage(body.error ?? "Error");
                         await load();
                     }}
                 >
@@ -1286,7 +1286,7 @@ const BackupsTab = ({ password }: { password: string }) => {
                             );
                             if (status === 200)
                                 download(backup.name, body.text);
-                            else setMessage(tServer(body.error ?? "Error"));
+                            else setMessage(body.error ?? "Error");
                         }}
                     >
                         {t("Download")}
@@ -1398,7 +1398,7 @@ export const AdminPanel = () => {
             setPassword(pw);
             sessionStorage.setItem(PASSWORD_KEY, pw);
         } else {
-            setError(body.error ? tServer(body.error) : `Error ${code}`);
+            setError(body.error ? body.error : `Error ${code}`);
             setPassword("");
             sessionStorage.removeItem(PASSWORD_KEY);
         }

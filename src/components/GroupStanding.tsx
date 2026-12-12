@@ -11,7 +11,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { RawInput } from "@/components/ui/input";
-import { t, tServer } from "@/i18n";
+import { t } from "@/i18n";
 import {
     createGroup,
     fetchStanding,
@@ -23,9 +23,7 @@ import {
 } from "@/lib/game";
 
 const fail = (error: any) =>
-    toast.error(
-        error?.message ? tServer(error.message) : t("Something went wrong"),
-    );
+    toast.error(error?.message ? error.message : t("Something went wrong"));
 
 /** Eindstand over alle spellen van een speelgroep. */
 const StandingDialog = ({

@@ -25,6 +25,8 @@ import { createAdmin } from "./admin.ts";
 import { scheduleBackups } from "./backup.ts";
 import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
+import { both, pickLang, translate } from "./i18n.ts";
+import { describeIssue } from "./issues.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
     addPlayer,
@@ -329,7 +331,14 @@ export const createServer = async ({
             return res.end("ok\n");
         }
         if (path === "/api/content" && method === "GET") {
-            return send(res, 200, summarizeContent(content));
+            return send(
+                res,
+                200,
+                summarizeContent(
+                    content,
+                    pickLang(req.headers["accept-language"]),
+                ),
+            );
         }
         const adminAnswer = await admin.handle(req, path, method, () =>
             readBody(req),
@@ -525,16 +534,20 @@ export const createServer = async ({
 
     const http = createHttpServer((req, res) => {
         route(req, res).catch((error) => {
+            const lang = pickLang(req.headers["accept-language"]);
             if (error instanceof GameError) {
-                return send(res, error.status, { error: error.message });
+                return send(res, error.status, { error: error.text(lang) });
             }
             if (error?.name === "ZodError") {
+                const issue = error.issues?.[0];
                 return send(res, 400, {
-                    error: error.issues?.[0]?.message ?? "Ongeldige invoer",
+                    error: (issue
+                        ? describeIssue(issue)
+                        : both("Ongeldige invoer"))[lang],
                 });
             }
             console.error(error);
-            send(res, 500, { error: "Serverfout" });
+            send(res, 500, { error: translate("Serverfout", lang) });
         });
     });
 
