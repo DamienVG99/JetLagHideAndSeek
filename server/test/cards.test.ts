@@ -308,3 +308,57 @@ test("opdracht-curse: zoekers melden klaar, verstoppers bevestigen", () => {
     const seeker = viewFor(g.game, g.anna);
     assert.equal(seeker.round!.curses[0].card.title, "T");
 });
+
+test("vaste verstopplek: alleen verstoppers, na de verstoptijd, verborgen voor zoekers", () => {
+    const g = setup(["move#1"]);
+    const stop = {
+        type: "set-hider-stop",
+        lat: 51.1,
+        lng: 5.2,
+        name: "Halte X",
+    };
+    fails(() => g.act(g.bram, stop, 10), /verstoptijd/);
+    fails(() => g.act(g.anna, stop, 31), /verstopteam/);
+    g.act(g.bram, stop, 31);
+    fails(
+        () => g.act(g.bram, { ...stop, name: "Andere" }, 32),
+        /staat al vast/,
+    );
+    // Beide telefoons van het verstopteam zien hem, zoekers niet.
+    assert.equal(
+        viewFor(g.game, g.bram, T0 + 32 * MIN).round!.hiderStop!.name,
+        "Halte X",
+    );
+    assert.equal(viewFor(g.game, g.anna, T0 + 32 * MIN).round!.hiderStop, null);
+});
+
+test("move-kaart wist de vaste verstopplek op de server", () => {
+    const g = setup(["move#1"]);
+    const stop = {
+        type: "set-hider-stop",
+        lat: 51.1,
+        lng: 5.2,
+        name: "Halte X",
+    };
+    g.act(g.bram, stop, 31);
+    g.act(g.bram, { type: "play-card", card: "move#1" }, 32);
+    assert.equal(g.game.round!.hiderStop, null);
+    g.act(g.bram, { ...stop, name: "Halte Y" }, 40);
+    assert.equal(g.game.round!.hiderStop!.name, "Halte Y");
+});
+
+test("confirm-found gebruikt de vaste plek voor de tijdlijn en toont hem aan zoekers", () => {
+    const g = setup([]);
+    g.act(
+        g.bram,
+        { type: "set-hider-stop", lat: 51.1, lng: 5.2, name: "Halte X" },
+        31,
+    );
+    g.act(g.anna, { type: "claim-found" }, 40);
+    g.act(g.bram, { type: "confirm-found", location: { lat: 1, lng: 2 } }, 41);
+    assert.deepEqual(g.game.results[0].hiderLocation, { lat: 51.1, lng: 5.2 });
+    assert.equal(
+        viewFor(g.game, g.anna, T0 + 42 * MIN).round!.hiderStop!.name,
+        "Halte X",
+    );
+});

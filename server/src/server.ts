@@ -18,6 +18,8 @@ import {
 import { WebSocket, WebSocketServer } from "ws";
 
 import { createAdmin } from "./admin.ts";
+import { scheduleBackups } from "./backup.ts";
+import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
@@ -43,6 +45,14 @@ export type ServerOptions = {
     trustedProxies?: number;
     /** Limieten per adres; bedoeld voor tests. */
     limits?: { create?: Limit; join?: Limit };
+    /** Aantal back-ups dat bewaard blijft (0 = geen automatische back-ups). */
+    backupKeep?: number;
+    /** Uur van de dag (0-23, servertijd) voor de dagelijkse back-up; leeg = geen. */
+    backupHour?: number;
+    /** Adres van de eigen Overpass-server, voor de status op de beheerpagina. */
+    overpassUrl?: string;
+    /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
+    alertWebhookUrl?: string;
 };
 
 export const createServer = async ({
@@ -51,7 +61,12 @@ export const createServer = async ({
     pushSubject,
     trustedProxies = 1,
     limits,
+    backupKeep = 7,
+    backupHour,
+    overpassUrl,
+    alertWebhookUrl,
 }: ServerOptions) => {
+    const alerter = createAlerter(alertWebhookUrl);
     const store = new Store(dataDir);
     const push = await createPush(
         dataDir,
@@ -153,6 +168,9 @@ export const createServer = async ({
             return;
         }
         console.warn("Fout in de app:", message);
+        alerter.notify(
+            `${message} (${text(body?.page, 100) ?? "onbekende pagina"})`,
+        );
         clientErrors.set(key, {
             message,
             stack,
@@ -169,11 +187,13 @@ export const createServer = async ({
     };
 
     const admin = createAdmin({
+        getOverpassStatus: () => checkOverpass(overpassUrl),
         getClientErrors: () =>
             [...clientErrors.values()].sort((a, b) => b.last - a.last),
         dataDir,
         store,
         password: adminPassword,
+        backupKeep,
         getContent: () => content,
         reloadContent,
         onGameDeleted: (code) => {
@@ -508,15 +528,27 @@ export const createServer = async ({
     const purge = setInterval(purgeAll, 60 * 60 * 1000);
     purgeAll();
 
+    const stopBackups =
+        backupHour !== undefined && backupKeep > 0
+            ? scheduleBackups({
+                  dataDir,
+                  store,
+                  keep: backupKeep,
+                  hour: backupHour,
+              })
+            : () => {};
+
     return {
         http,
         store,
         close: async () => {
+            stopBackups();
             clearInterval(purge);
             clearInterval(timers);
             for (const set of sockets.values()) {
                 for (const { ws } of set) ws.terminate();
             }
+            alerter.stop();
             wss.close();
             await new Promise<void>((resolve) => http.close(() => resolve()));
             store.close();

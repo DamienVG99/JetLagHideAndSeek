@@ -23,6 +23,7 @@ export const normalizeGame = (raw: any): Game => ({
               ...raw.round,
               handLimitBonus: raw.round.handLimitBonus ?? 0,
               curses: raw.round.curses ?? [],
+              hiderStop: raw.round.hiderStop ?? null,
           }
         : null,
     results: (raw.results ?? []).map((r: any) => ({
@@ -262,6 +263,11 @@ export class Store {
             this.deleteGame(code);
         }
         return old.length;
+    }
+
+    /** Consistente kopie van de database naar `file` (bestaat nog niet). */
+    snapshotTo(file: string) {
+        this.db.prepare("VACUUM INTO ?").run(file);
     }
 
     close() {

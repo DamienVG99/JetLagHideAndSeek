@@ -1163,6 +1163,92 @@ const GamesTab = ({
     );
 };
 
+// ---------- Back-ups ----------
+
+const BackupsTab = ({ password }: { password: string }) => {
+    const [backups, setBackups] = useState<any[] | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+
+    const load = async () => {
+        const { status, body } = await request("/admin/backups", password);
+        if (status === 200) setBackups(body.backups);
+        else setMessage(tServer(body.error ?? "Error"));
+    };
+    useEffect(() => {
+        load();
+    }, []);
+
+    const size = (bytes: number) =>
+        bytes > 1e6
+            ? `${(bytes / 1e6).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(bytes / 1e3))} kB`;
+
+    return (
+        <div className="flex flex-col gap-2">
+            <p className="text-sm text-muted-foreground">
+                {t(
+                    "The server makes a backup every night of the games, cards, rules and notification keys, and keeps the latest ones.",
+                )}
+            </p>
+            <div>
+                <Button
+                    disabled={busy}
+                    onClick={async () => {
+                        setBusy(true);
+                        setMessage(null);
+                        const { status, body } = await request(
+                            "/admin/backups",
+                            password,
+                            { body: {} },
+                        );
+                        setBusy(false);
+                        if (status !== 200)
+                            setMessage(tServer(body.error ?? "Error"));
+                        await load();
+                    }}
+                >
+                    {t("Make a backup now")}
+                </Button>
+            </div>
+            {message && <p className="text-sm text-red-500">{message}</p>}
+            {backups?.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                    {t("No backups yet.")}
+                </p>
+            )}
+            {backups?.map((backup) => (
+                <div
+                    key={backup.name}
+                    className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm"
+                >
+                    <div>
+                        <div>{new Date(backup.createdAt).toLocaleString()}</div>
+                        <div className="text-xs text-muted-foreground">
+                            {size(backup.size)}
+                        </div>
+                    </div>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                            const { status, body } = await request(
+                                `/admin/backups/${backup.name}`,
+                                password,
+                            );
+                            if (status === 200)
+                                download(backup.name, body.text);
+                            else setMessage(tServer(body.error ?? "Error"));
+                        }}
+                    >
+                        {t("Download")}
+                    </Button>
+                </div>
+            ))}
+        </div>
+    );
+};
+
 // ---------- Fouten van telefoons ----------
 
 const ErrorsTab = ({ errors }: { errors: any[] }) => (
@@ -1198,6 +1284,50 @@ const ErrorsTab = ({ errors }: { errors: any[] }) => (
     </div>
 );
 
+const OverpassStatus = ({ overpass }: { overpass: any }) => {
+    if (!overpass) return null;
+    const updated = overpass.dataTimestamp
+        ? new Date(overpass.dataTimestamp)
+        : null;
+    // Het uurlijkse bijwerken loopt achter als de data > 3 uur oud is.
+    const stale = updated
+        ? Date.now() - updated.getTime() > 3 * 3600_000
+        : false;
+    return (
+        <div
+            className={cn(
+                "rounded-md p-2 text-sm",
+                !overpass.configured
+                    ? "bg-muted"
+                    : overpass.ok && !stale
+                      ? "bg-green-500/10"
+                      : "bg-red-500/10",
+            )}
+        >
+            <p className="font-semibold">{t("Own Overpass server")}</p>
+            {!overpass.configured ? (
+                <p className="text-xs">
+                    {t("Not configured (OVERPASS_URL is not set).")}
+                </p>
+            ) : !overpass.ok ? (
+                <p className="text-xs">
+                    {t(
+                        "Not reachable (still importing, or the container is down):",
+                    )}{" "}
+                    {overpass.error}
+                </p>
+            ) : (
+                <p className="text-xs">
+                    {t("Reachable.")}{" "}
+                    {updated
+                        ? `${t("Data last updated")} ${updated.toLocaleString()}${stale ? ` (${t("more than 3 hours ago")})` : ""}.`
+                        : t("No update time known yet.")}
+                </p>
+            )}
+        </div>
+    );
+};
+
 // ---------- Pagina ----------
 
 export const AdminPanel = () => {
@@ -1207,9 +1337,9 @@ export const AdminPanel = () => {
     const [input, setInput] = useState("");
     const [status, setStatus] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
-    const [tab, setTab] = useState<"cards" | "rules" | "games" | "errors">(
-        "cards",
-    );
+    const [tab, setTab] = useState<
+        "cards" | "rules" | "games" | "backups" | "errors"
+    >("cards");
 
     const refresh = async (pw = password) => {
         if (!pw) return;
@@ -1315,12 +1445,15 @@ export const AdminPanel = () => {
                 )}
             </div>
 
+            <OverpassStatus overpass={status.overpass} />
+
             <div className="flex gap-1">
                 {(
                     [
                         ["cards", "Cards"],
                         ["rules", "Rules"],
                         ["games", `Games (${status.games.length})`],
+                        ["backups", t("Backups")],
                         [
                             "errors",
                             `Errors (${status.clientErrors?.length ?? 0})`,
@@ -1342,6 +1475,7 @@ export const AdminPanel = () => {
 
             {tab === "cards" && <CardsTab password={password} />}
             {tab === "rules" && <RulesTab password={password} />}
+            {tab === "backups" && <BackupsTab password={password} />}
             {tab === "errors" && (
                 <ErrorsTab errors={status.clientErrors ?? []} />
             )}
