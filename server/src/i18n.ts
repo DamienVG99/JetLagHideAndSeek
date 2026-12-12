@@ -67,8 +67,16 @@ export const EN: Record<string, string> = {
     "alleen curses hebben een casting cost": "only curses have a casting cost",
     "Foto-vragen stel je met 'ask-photo'":
         "Photo questions are asked with 'ask-photo'",
-    "Foto-vragen staan niet in de regels":
-        "Photo questions are not in the rules",
+    "Foto-vragen staan niet in de regels van dit spel":
+        "Photo questions are not in the rules of this game",
+    "Kies een foto-vraag of typ er een": "Pick a photo question or type one",
+    "Onbekende foto-vraag": "Unknown photo question",
+    "Deze foto-vraag is deze ronde al gesteld":
+        "This photo question has already been asked this round",
+    "Zelf een foto-vraag typen staat uit: kies er een uit de lijst":
+        "Typing your own photo question is off: pick one from the list",
+    "Er is geen andere, nog niet gestelde foto-vraag":
+        "There is no other photo question that has not been asked yet",
     "Een foto-vraag beantwoord je met een foto":
         "A photo question is answered with a photo",
     "Dit is geen foto-vraag": "This is not a photo question",

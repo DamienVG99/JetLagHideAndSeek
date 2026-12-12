@@ -679,3 +679,104 @@ test("uitbreiden zonder trekken (oude kaart) blijft werken", () => {
     assert.equal(g.game.round!.handLimitBonus, 1);
     assert.equal(g.game.round!.hand.length, 0);
 });
+
+// ---------- Vragenmenu: vaste vragen uit rules.json ----------
+
+const menuRules = rulesSchema.parse({
+    ...rules,
+    randomize: undefined,
+    categories: {
+        ...rules.categories,
+        photo: { draw: 1, keep: 1, answerMinutes: 10 },
+    },
+    questionMenu: {
+        radius: [
+            { radius: 3, unit: "kilometers" },
+            { radius: 4, unit: "kilometers" },
+        ],
+        photo: [
+            { id: "boom", text: "Een boom" },
+            { id: "brug", text: "Een brug", answerMinutes: 20 },
+        ],
+    },
+});
+const menuContent: Content = { ...content, rules: menuRules };
+
+test("vragenmenu: vaste foto-vraag stellen, niet twee keer per ronde", () => {
+    const g = setup(["random#1"], undefined, menuContent);
+    fails(
+        () => g.act(g.anna, { type: "ask-photo", question: "nope" }, 31),
+        /Onbekende foto-vraag/,
+    );
+    fails(
+        () =>
+            g.act(
+                g.anna,
+                { type: "ask-photo", question: "boom", text: "x" },
+                31,
+            ),
+        /Kies een foto-vraag of typ er een/,
+    );
+    g.act(g.anna, { type: "ask-photo", question: "brug" }, 31);
+    const asked = g.game.round!.asked[0];
+    assert.equal(asked.text, "Een brug");
+    assert.equal(asked.subject, "photo:brug");
+    // Eigen antwoordtijd van de vraag
+    assert.equal(asked.deadline, T0 + (31 + 20) * MIN);
+    // Randomize kiest de andere vaste foto-vraag
+    g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
+    const randomized = g.game.round!.asked[0];
+    assert.equal(randomized.subject, "photo:boom");
+    assert.equal(randomized.text, "Een boom");
+    assert.equal(randomized.deadline, T0 + (32 + 10) * MIN);
+    assert.equal(randomized.randomized, true);
+});
+
+test("vragenmenu: dezelfde foto-vraag mag niet nog een keer", () => {
+    const g = setup([], undefined, menuContent);
+    g.act(g.anna, { type: "ask-photo", question: "boom" }, 31);
+    // Antwoord buiten de actie om afronden (foto-upload loopt via HTTP)
+    const round = g.game.round!;
+    (g as any).game.round.pendingKey = null;
+    round.asked[0].answeredAt = T0 + 32 * MIN;
+    fails(
+        () => g.act(g.anna, { type: "ask-photo", question: "boom" }, 33),
+        /al gesteld/,
+    );
+    // Zelf typen mag standaard
+    g.act(g.anna, { type: "ask-photo", text: "Een paal" }, 33);
+});
+
+test("vragenmenu: zelf typen uit, en foto-vragen vragen de foto-categorie", () => {
+    const noCustom = rulesSchema.parse({
+        ...menuRules,
+        questionMenu: { ...menuRules.questionMenu, customPhoto: false },
+    });
+    const g = setup([], undefined, { ...content, rules: noCustom });
+    fails(
+        () => g.act(g.anna, { type: "ask-photo", text: "Een paal" }, 31),
+        /staat uit/,
+    );
+    assert.equal(
+        rulesSchema.safeParse({
+            ...rules,
+            questionMenu: { photo: [{ id: "a", text: "A" }] },
+        }).success,
+        false,
+    );
+    // Zonder foto-categorie: duidelijke melding
+    const plain = setup([]);
+    fails(
+        () => plain.act(plain.anna, { type: "ask-photo", text: "x" }, 31),
+        /niet in de regels/,
+    );
+});
+
+test("vragenmenu: randomize bij radius valt terug op de stralen uit het menu", () => {
+    const g = setup(["random#1"], undefined, menuContent);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1, 3)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
+    const q = g.game.questions.find((x: any) => x.key === 1) as any;
+    assert.equal(q.data.radius, 4);
+});

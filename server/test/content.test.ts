@@ -167,3 +167,100 @@ test("tijdbonus: één getal of een getal per spelgrootte", () => {
     assert.equal(valueForSize(waarde, null), 5);
     assert.equal(valueForSize(7, "small"), 7);
 });
+
+test("vragenmenu: vaste vragen per spelgrootte, dubbele foto-id's geweigerd", async () => {
+    const { rulesForSize, rulesSchema } = await import("../src/content.ts");
+    const base = {
+        hidingMinutes: 30,
+        handLimit: 4,
+        categories: Object.fromEntries(
+            [
+                "matching",
+                "measuring",
+                "radius",
+                "thermometer",
+                "tentacles",
+                "photo",
+            ].map((c) => [c, { draw: 1, keep: 1, answerMinutes: 5 }]),
+        ),
+        sizes: { small: {}, large: {} },
+    };
+    const rules = rulesSchema.parse({
+        ...base,
+        questionMenu: {
+            radius: [
+                { radius: 1, unit: "kilometers" },
+                { radius: 9, unit: "kilometers", sizes: ["large"] },
+            ],
+            matching: [{ type: "zone" }],
+            photo: [{ id: "a", text: "A", sizes: ["small"] }],
+        },
+    });
+    assert.equal(rules.questionMenu!.customPhoto, true);
+    const small = rulesForSize(rules, "small").questionMenu!;
+    assert.deepEqual(
+        small.radius.map((r) => r.radius),
+        [1],
+    );
+    assert.equal(small.photo.length, 1);
+    const large = rulesForSize(rules, "large").questionMenu!;
+    assert.deepEqual(
+        large.radius.map((r) => r.radius),
+        [1, 9],
+    );
+    assert.equal(large.photo.length, 0);
+    assert.equal(large.matching.length, 1);
+    assert.equal(
+        rulesSchema.safeParse({
+            ...base,
+            questionMenu: {
+                photo: [
+                    { id: "a", text: "A" },
+                    { id: "a", text: "B" },
+                ],
+            },
+        }).success,
+        false,
+    );
+});
+
+test("per spelgrootte alleen de antwoordtijd van een categorie aanpassen", async () => {
+    const { rulesForSize, rulesSchema } = await import("../src/content.ts");
+    const base = {
+        hidingMinutes: 30,
+        handLimit: 4,
+        categories: Object.fromEntries(
+            [
+                "matching",
+                "measuring",
+                "radius",
+                "thermometer",
+                "tentacles",
+                "photo",
+            ].map((c) => [c, { draw: 2, keep: 1, answerMinutes: 5 }]),
+        ),
+    };
+    const rules = rulesSchema.parse({
+        ...base,
+        sizes: {
+            small: {},
+            large: { categories: { photo: { answerMinutes: 9 } } },
+        },
+    });
+    assert.deepEqual(rulesForSize(rules, "large").categories.photo, {
+        draw: 2,
+        keep: 1,
+        answerMinutes: 9,
+    });
+    assert.equal(
+        rulesForSize(rules, "small").categories.photo!.answerMinutes,
+        5,
+    );
+    assert.equal(
+        rulesSchema.safeParse({
+            ...base,
+            sizes: { large: { categories: { photo: { keep: 3 } } } },
+        }).success,
+        false,
+    );
+});

@@ -10,6 +10,22 @@ export const serverPicks = (category: string) =>
     category === "radius" || category === "thermometer";
 
 /**
+ * Een andere vaste foto-vraag die deze ronde nog niet gesteld is, of null.
+ * `own` is het onderwerp van de openstaande vraag (die telt niet).
+ */
+export const pickPhotoQuestion = (
+    rules: Rules,
+    round: Round,
+    own: string | null,
+) => {
+    const asked = new Set(round.asked.map((q) => q.subject));
+    const candidates = (rules.questionMenu?.photo ?? []).filter(
+        (q) => `photo:${q.id}` !== own && !asked.has(`photo:${q.id}`),
+    );
+    return candidates.length ? candidates[randomInt(candidates.length)] : null;
+};
+
+/**
  * Een andere, nog niet gestelde vraag uit dezelfde categorie, of null als de
  * er geen kandidaat is. `consumed` is de sleutel van een lijstvraag die de
  * gekozen vraag overneemt (die verdwijnt dan uit de lijst).
@@ -28,7 +44,11 @@ export const pickRandomQuestion = (
     const own = questionSubject(original);
     let candidates: { question: any; consumed?: number }[] = [];
     if (original.id === "radius") {
-        candidates = (rules.randomize?.radii ?? [])
+        // Eigen lijst voor de randomize-kaart, anders de stralen uit het vragenmenu.
+        const radii = rules.randomize?.radii.length
+            ? rules.randomize.radii
+            : (rules.questionMenu?.radius ?? []);
+        candidates = radii
             .map((r) => ({
                 question: {
                     ...original,

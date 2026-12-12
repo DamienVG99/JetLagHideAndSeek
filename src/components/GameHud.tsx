@@ -11,6 +11,10 @@ import {
     useCastingCost,
 } from "@/components/CurseCost";
 import { GameGuideButton } from "@/components/GameGuide";
+import {
+    PhotoQuestionPicker,
+    photoQuestionsEnabled,
+} from "@/components/PhotoQuestions";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -19,7 +23,6 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
 import {
@@ -255,7 +258,8 @@ export const GameHud = () => {
                     !ended &&
                     !hiding &&
                     !pending &&
-                    !round.foundClaim && (
+                    !round.foundClaim &&
+                    photoQuestionsEnabled(game) && (
                         <Button
                             size="sm"
                             variant="outline"
@@ -577,38 +581,20 @@ const AnswerDialog = ({
     );
 };
 
-/** Zoekers stellen een foto-vraag: vrije tekst over wat er op de foto moet staan. */
-const AskPhotoDialog = ({ close }: { close: () => void }) => {
-    const [text, setText] = useState("");
-    const [busy, setBusy] = useState(false);
-    const ask = async () => {
-        setBusy(true);
-        const ok = await sendAction({ type: "ask-photo", text });
-        setBusy(false);
-        if (ok === true) close();
-    };
-    return (
-        <>
-            <DialogHeader>
-                <DialogTitle>{t("Photo question")}</DialogTitle>
-                <DialogDescription>
-                    {t(
-                        "Describe what the hiders must take a photo of. Answer time and cards work like other questions.",
-                    )}
-                </DialogDescription>
-            </DialogHeader>
-            <Input
-                value={text}
-                maxLength={200}
-                placeholder={t("A photo of…")}
-                onChange={(e) => setText(e.target.value)}
-            />
-            <Button disabled={busy || !text.trim()} onClick={ask}>
-                {t("Ask")}
-            </Button>
-        </>
-    );
-};
+/** Zoekers stellen een foto-vraag: uit het vragenmenu of zelf getypt. */
+const AskPhotoDialog = ({ close }: { close: () => void }) => (
+    <>
+        <DialogHeader>
+            <DialogTitle>{t("Photo question")}</DialogTitle>
+            <DialogDescription>
+                {t(
+                    "Pick what the hiders must take a photo of. Answer time and cards work like other questions.",
+                )}
+            </DialogDescription>
+        </DialogHeader>
+        <PhotoQuestionPicker onAsked={close} />
+    </>
+);
 
 /** Verstoppers: foto nemen of kiezen, verkleinen en versturen. */
 const PhotoAnswer = ({

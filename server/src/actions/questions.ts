@@ -21,7 +21,7 @@ import {
     type AskedQuestion,
     type Round,
 } from "../round.ts";
-import { type Rules } from "../content.ts";
+import { type Rules, valueForSize } from "../content.ts";
 import { GameError } from "../errors.ts";
 
 /**
@@ -207,9 +207,43 @@ export const questionAction = (
         case "ask-photo": {
             const round = requireRound(game);
             requireCanAsk(game, round, me, now);
-            const categoryRules = game.content!.rules.categories.photo;
+            const rules = game.content!.rules;
+            const categoryRules = rules.categories.photo;
             if (!categoryRules) {
-                throw new GameError("Foto-vragen staan niet in de regels");
+                throw new GameError(
+                    "Foto-vragen staan niet in de regels van dit spel",
+                );
+            }
+            if (!!action.text === !!action.question) {
+                throw new GameError("Kies een foto-vraag of typ er een");
+            }
+            let text = action.text ?? "";
+            let subject: string | null = null;
+            let answerMinutes = categoryRules.answerMinutes;
+            if (action.question) {
+                const preset = rules.questionMenu?.photo.find(
+                    (q) => q.id === action.question,
+                );
+                if (!preset) {
+                    throw new GameError("Onbekende foto-vraag", 404);
+                }
+                subject = `photo:${preset.id}`;
+                if (round.asked.some((q) => q.subject === subject)) {
+                    throw new GameError(
+                        "Deze foto-vraag is deze ronde al gesteld",
+                    );
+                }
+                text = preset.text;
+                if (preset.answerMinutes !== undefined) {
+                    answerMinutes = valueForSize(
+                        preset.answerMinutes,
+                        game.size,
+                    );
+                }
+            } else if (rules.questionMenu?.customPhoto === false) {
+                throw new GameError(
+                    "Zelf een foto-vraag typen staat uit: kies er een uit de lijst",
+                );
             }
             // Foto-vragen staan niet in de kaart-app; ze krijgen een eigen
             // (negatieve) sleutel, zodat ze nooit botsen met kaartvragen.
@@ -219,11 +253,11 @@ export const questionAction = (
             const asked: AskedQuestion = {
                 key,
                 category: "photo",
-                subject: null,
-                text: action.text,
+                subject,
+                text,
                 askedBy: me.id,
                 askedAt: now,
-                deadline: now + categoryRules.answerMinutes * 60_000,
+                deadline: now + answerMinutes * 60_000,
                 answeredAt: null,
                 late: false,
             };
