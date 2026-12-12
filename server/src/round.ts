@@ -44,7 +44,9 @@ export type CurseCost = {
     noEffectOn?: "even" | "odd";
     roll?: number;
     /** Voorwaarde voor de zoekers (bevestigd door de verstoppers). */
+    text?: string;
     minDistanceKm?: number;
+    maxDistanceKm?: number;
     /** Aantal weggegooide kaarten (welke zien alleen de verstoppers in het logboek). */
     discarded?: number;
     /** Bewijs (bestand staat in `photos/<code>/`). */

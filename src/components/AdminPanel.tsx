@@ -197,10 +197,12 @@ const SizeFields = ({
     label,
     value,
     onChange,
+    step = 0.5,
 }: {
     label: string;
     value: unknown;
     onChange: (value: PerSize) => void;
+    step?: number;
 }) => (
     <fieldset className="flex flex-col gap-1">
         <legend className="text-sm">{label}</legend>
@@ -209,7 +211,7 @@ const SizeFields = ({
                 <NumberField
                     key={size}
                     label={SIZE_LABELS[size]}
-                    step={0.5}
+                    step={step}
                     value={bonusPerSize(value)[size]}
                     onChange={(n) =>
                         onChange({ ...bonusPerSize(value), [size]: n })
@@ -232,6 +234,85 @@ const PROOFS = {
     video: t("Video"),
     "photo-or-video": t("Photo or video"),
     none: t("No proof, hiders confirm"),
+};
+
+/** Voorwaarde voor de zoekers: eigen tekst en eventueel een afstand. */
+const SeekersConditionFields = ({
+    cost,
+    set,
+    full,
+}: {
+    cost: NonNullable<CardForm["castingCost"]>;
+    set: (changes: Record<string, unknown>) => void;
+    full: (value: unknown) => PerSize | undefined;
+}) => {
+    const mode =
+        cost.maxDistanceKm !== undefined
+            ? "max"
+            : cost.minDistanceKm !== undefined
+              ? "min"
+              : "";
+    const distance = cost.maxDistanceKm ?? cost.minDistanceKm;
+    return (
+        <>
+            <label className="flex flex-col gap-1 text-sm">
+                {t("Condition in your own words")}
+                <RawInput
+                    value={(cost.text as string) ?? ""}
+                    placeholder={t("e.g. within {distance} of a lake")}
+                    onChange={(e) =>
+                        set({
+                            text: e.target.value.trim()
+                                ? e.target.value
+                                : undefined,
+                        })
+                    }
+                />
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+                {t("Distance")}
+                <select
+                    className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                    value={mode}
+                    onChange={(e) => {
+                        const next = e.target.value;
+                        const value = distance ?? 1;
+                        set({
+                            minDistanceKm: next === "min" ? value : undefined,
+                            maxDistanceKm: next === "max" ? value : undefined,
+                        });
+                    }}
+                >
+                    <option value="">{t("No distance")}</option>
+                    <option value="min">
+                        {t("At least this far from the hiders")}
+                    </option>
+                    <option value="max">
+                        {t("At most this far (within), see the condition")}
+                    </option>
+                </select>
+            </label>
+            {mode && (
+                <SizeFields
+                    label={t("Distance in km, per game size (0.3 = 300 m)")}
+                    step={0.1}
+                    value={distance}
+                    onChange={(km) =>
+                        set({
+                            [mode === "max"
+                                ? "maxDistanceKm"
+                                : "minDistanceKm"]: full(km) ?? km,
+                        })
+                    }
+                />
+            )}
+            <p className="text-xs text-muted-foreground">
+                {t(
+                    "Use {distance} in the condition; it becomes the distance for the game size.",
+                )}
+            </p>
+        </>
+    );
 };
 
 /** Casting cost van een curse. */
@@ -342,24 +423,7 @@ const CastingCostEditor = ({
                 </div>
             )}
             {cost?.kind === "seekers-condition" && (
-                <>
-                    <CheckField
-                        label={t("Seekers must be a minimum distance away")}
-                        checked={cost.minDistanceKm !== undefined}
-                        onChange={(on) =>
-                            set({ minDistanceKm: on ? 1 : undefined })
-                        }
-                    />
-                    {cost.minDistanceKm !== undefined && (
-                        <SizeFields
-                            label={t("Minimum distance in km, per game size")}
-                            value={cost.minDistanceKm}
-                            onChange={(km) =>
-                                set({ minDistanceKm: full(km) ?? km })
-                            }
-                        />
-                    )}
-                </>
+                <SeekersConditionFields cost={cost} set={set} full={full} />
             )}
             {cost?.kind === "task" || cost?.kind === "seekers-condition" ? (
                 <p className="text-xs text-muted-foreground">

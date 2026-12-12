@@ -51,6 +51,15 @@ const cards = cardsFileSchema.parse({
             kind: "seekers-condition",
             minDistanceKm: { small: 1, medium: 2, large: 3 },
         }),
+        curse("c-binnen", {
+            kind: "seekers-condition",
+            text: "Binnen {distance} van iets verzonnens",
+            maxDistanceKm: { small: 0.2, medium: 0.3, large: 0.5 },
+        }),
+        curse("c-tekst", {
+            kind: "seekers-condition",
+            text: "Allemaal op één been",
+        }),
     ],
 }).cards;
 const rules = rulesSchema.parse({
@@ -201,6 +210,33 @@ test("voorwaarde voor de zoekers moet bevestigd worden", () => {
     fails(() => play(g, "c-afstand#1"), /Bevestig/);
     play(g, "c-afstand#1", { confirmed: true });
     assert.equal(g.game.round!.curses[0].cost?.minDistanceKm, 2);
+});
+
+test("voorwaarde in eigen woorden met een maximale afstand per spelgrootte", () => {
+    const g = setup(["c-binnen#1"]);
+    fails(() => play(g, "c-binnen#1"), /Bevestig/);
+    play(g, "c-binnen#1", { confirmed: true });
+    const cost = g.game.round!.curses[0].cost!;
+    assert.equal(cost.text, "Binnen {distance} van iets verzonnens");
+    assert.equal(cost.maxDistanceKm, 0.3);
+    assert.equal(cost.minDistanceKm, undefined);
+    assert.equal(cost.pending, false);
+});
+
+test("voorwaarde met alleen tekst", () => {
+    const g = setup(["c-tekst#1"]);
+    play(g, "c-tekst#1", { confirmed: true });
+    assert.equal(g.game.round!.curses[0].cost?.text, "Allemaal op één been");
+});
+
+test("lege voorwaardetekst wordt geweigerd", () => {
+    assert.throws(() =>
+        cardsFileSchema.parse({
+            cards: [
+                curse("c-leeg", { kind: "seekers-condition", text: "   " }),
+            ],
+        }),
+    );
 });
 
 test("opdracht met bewijs: de curse gaat pas in na het bewijs", () => {

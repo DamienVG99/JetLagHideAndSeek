@@ -35,6 +35,65 @@ const proofText = (proof: ProofKind | undefined) =>
             ? t("a photo or video as proof")
             : t("no proof, just confirm it");
 
+/** Afstand leesbaar: onder 1 km in meters. */
+export const formatDistance = (km: number) =>
+    km < 1 ? `${Math.round(km * 1000)} m` : `${Math.round(km * 100) / 100} km`;
+
+type Condition = {
+    text?: string;
+    minDistanceKm?: number;
+    maxDistanceKm?: number;
+};
+
+/**
+ * De voorwaarde voor de zoekers in woorden: de eigen tekst van de beheerder
+ * (met `{distance}` ingevuld) en anders een standaardzin per afstand.
+ */
+export const conditionText = (cost: Condition, forHiders: boolean) => {
+    const distanceKm = cost.maxDistanceKm ?? cost.minDistanceKm;
+    const parts: string[] = [];
+    if (cost.text) {
+        parts.push(
+            cost.text.replace(/\{distance\}/g, () =>
+                distanceKm === undefined ? "?" : formatDistance(distanceKm),
+            ),
+        );
+    }
+    const inText = !!cost.text?.includes("{distance}");
+    if (
+        cost.minDistanceKm !== undefined &&
+        (!inText || cost.maxDistanceKm !== undefined)
+    ) {
+        parts.push(
+            forHiders
+                ? t("The seekers must be at least {distance} away from you.", {
+                      distance: formatDistance(cost.minDistanceKm),
+                  })
+                : t(
+                      "The seekers must be at least {distance} away from the hiders.",
+                      {
+                          distance: formatDistance(cost.minDistanceKm),
+                      },
+                  ),
+        );
+    }
+    if (cost.maxDistanceKm !== undefined && !inText) {
+        parts.push(
+            t("The seekers must be within {distance}, as the condition says.", {
+                distance: formatDistance(cost.maxDistanceKm),
+            }),
+        );
+    }
+    if (!parts.length) {
+        return forHiders
+            ? t("Condition: the seekers must meet the condition on the card.")
+            : t("The hiders say the seekers meet the condition.");
+    }
+    return t("Condition for the seekers: {condition}", {
+        condition: parts.join(" "),
+    });
+};
+
 /** Uitleg over de casting cost, voor de verstoppers bij het spelen. */
 export const castingCostText = (cost: CastingCost) => {
     switch (cost.kind) {
@@ -63,14 +122,7 @@ export const castingCostText = (cost: CastingCost) => {
                 },
             );
         case "seekers-condition":
-            return cost.minDistanceKm !== undefined
-                ? t(
-                      "Condition: the seekers must be at least {km} km away from you, and meet the condition on the card.",
-                      { km: cost.minDistanceKm },
-                  )
-                : t(
-                      "Condition: the seekers must meet the condition on the card.",
-                  );
+            return conditionText(cost, true);
     }
 };
 
@@ -187,14 +239,7 @@ export const CurseCostInfo = ({ curse }: { curse: GameCurse }) => {
     return (
         <>
             {cost.kind === "seekers-condition" && (
-                <p className="text-xs">
-                    {cost.minDistanceKm !== undefined
-                        ? t(
-                              "Seekers: you must be at least {km} km away from the hiders, as the card says.",
-                              { km: cost.minDistanceKm },
-                          )
-                        : t("The hiders say the seekers meet the condition.")}
-                </p>
+                <p className="text-xs">{conditionText(cost, false)}</p>
             )}
             {cost.kind === "dice" && cost.roll !== undefined && (
                 <p className="text-xs">{t("Rolled: {n}", { n: cost.roll })}</p>
