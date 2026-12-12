@@ -140,6 +140,7 @@ export const createAdmin = ({
         host: game.players.find((p) => p.id === game.hostId)?.name ?? null,
         round: game.round?.number ?? null,
         size: game.size ?? null,
+        groupCode: game.groupCode,
     });
 
     /**
@@ -168,6 +169,7 @@ export const createAdmin = ({
                 body: {
                     content: summarizeContent(getContent()),
                     games: store.listGames().map(gameSummary),
+                    groups: store.listGroups(),
                     clientErrors: getClientErrors(),
                 },
             };
@@ -218,7 +220,14 @@ export const createAdmin = ({
             const code = game[1].toUpperCase();
             if (!store.deleteGame(code))
                 throw new GameError("Spel niet gevonden", 404);
+            store.deleteGameResults(code);
             onGameDeleted(code);
+            return { status: 200, body: { ok: true } };
+        }
+        const group = path.match(/^\/api\/admin\/groups\/([^/]+)$/);
+        if (group && method === "DELETE") {
+            if (!store.deleteGroup(group[1].toUpperCase()))
+                throw new GameError("Speelgroep niet gevonden", 404);
             return { status: 200, body: { ok: true } };
         }
         if (path === "/api/admin/purge" && method === "POST") {

@@ -6,6 +6,9 @@
 //   *    /api/admin/...                beheer, zie admin.ts (X-Admin-Password)
 //   POST /api/games            {name} nieuw spel; jij bent spelleider
 //   POST /api/games/:code/join {name} meedoen
+//   POST /api/groups           {name} nieuwe speelgroep (eindstand over spellen)
+//   GET  /api/groups/:code            stand van de groep
+//   POST /api/games/:code/group {groupCode|null} spel aan groep koppelen (spelleider)
 //   GET  /api/games/:code             stand (Authorization: Bearer <token>)
 //   POST /api/games/:code/actions {action}
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
@@ -16,6 +19,7 @@ import {
 } from "node:http";
 
 import { WebSocket, WebSocketServer } from "ws";
+import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
@@ -29,6 +33,12 @@ import {
     normalizeCode,
     viewFor,
 } from "./game.ts";
+import {
+    computeStanding,
+    newGroupCode,
+    normalizeGroupCode,
+    resultsOf,
+} from "./groups.ts";
 import { Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
@@ -235,6 +245,31 @@ export const createServer = async ({
         return playerId;
     };
 
+    const groupName = z
+        .string()
+        .trim()
+        .min(1, "Geef de speelgroep een naam")
+        .max(40, "Naam van de speelgroep is te lang");
+    const MAX_GROUPS = 500;
+
+    const loadGroup = (rawCode: unknown) => {
+        const group = store.getGroup(normalizeGroupCode(rawCode));
+        if (!group) throw new GameError("Speelgroep niet gevonden", 404);
+        return group;
+    };
+
+    /** Koppelt een spel aan een groep (of los) en bewaart zijn rondes daar. */
+    const linkGroup = (game: Game, groupCode: string | null): Game => {
+        const next = {
+            ...game,
+            groupCode,
+            version: game.version + 1,
+            updatedAt: Date.now(),
+        };
+        store.syncGroupResults(next, resultsOf(next));
+        return next;
+    };
+
     const bearer = (req: IncomingMessage) =>
         req.headers.authorization?.match(/^Bearer (.+)$/)?.[1];
 
@@ -261,14 +296,40 @@ export const createServer = async ({
         if (path === "/api/push/key" && method === "GET") {
             return send(res, 200, { key: push.publicKey });
         }
-        if (path === "/api/games" && method === "POST") {
+        if (path === "/api/groups" && method === "POST") {
             const { name } = await readBody(req);
+            if (store.listGroups().length >= MAX_GROUPS) {
+                throw new GameError("Te veel speelgroepen");
+            }
+            let code = newGroupCode();
+            while (store.getGroup(code)) code = newGroupCode();
+            const group = {
+                code,
+                name: groupName.parse(name),
+                createdAt: Date.now(),
+            };
+            store.createGroup(group);
+            return send(res, 201, { group });
+        }
+        const groupMatch = path.match(/^\/api\/groups\/([^/]+)$/);
+        if (groupMatch && method === "GET") {
+            const group = loadGroup(groupMatch[1]);
+            return send(
+                res,
+                200,
+                computeStanding(group, store.groupResults(group.code)),
+            );
+        }
+        if (path === "/api/games" && method === "POST") {
+            const { name, groupCode } = await readBody(req);
+            const group = groupCode ? loadGroup(groupCode) : null;
             // Nieuw spel = laatste versie van de bestanden
             await reloadContent();
             let created = createGame(String(name ?? ""));
             while (store.hasGame(created.game.code)) {
                 created = createGame(String(name ?? ""));
             }
+            if (group) created.game.groupCode = group.code;
             store.saveGame(created.game);
             const token = store.createSession(
                 created.game.code,
@@ -282,7 +343,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|group))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -365,6 +426,22 @@ export const createServer = async ({
                 sendPositions(game);
                 return send(res, 200, { ok: true });
             }
+            if (sub === "group" && method === "POST") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                if (playerId !== game.hostId) {
+                    throw new GameError("Alleen de spelleider kan dit", 403);
+                }
+                const { groupCode } = await readBody(req);
+                const group = groupCode ? loadGroup(groupCode) : null;
+                const next = linkGroup(game, group?.code ?? null);
+                store.saveGame(next);
+                broadcast(next);
+                return send(res, 200, {
+                    game: viewFor(next, playerId),
+                    group,
+                });
+            }
             if (sub === "actions" && method === "POST") {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
@@ -378,6 +455,11 @@ export const createServer = async ({
                     }
                 }
                 store.saveGame(next);
+                // Nieuwe rondes ook bij de groep bewaren (blijven bestaan na
+                // opruimen of opnieuw starten van het spel).
+                if (next.groupCode && next.results.length) {
+                    store.syncGroupResults(next, resultsOf(next));
+                }
                 broadcast(next);
                 // Delen uitgezet of spel gestopt: posities vergeten.
                 if (!next.options.shareLocations || next.status !== "playing") {
