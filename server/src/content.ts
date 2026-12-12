@@ -302,11 +302,7 @@ export const hidingZoneSchema = z
 const sizeRulesSchema = z
     .object({
         hidingMinutes: positive.optional(),
-        /**
-         * Verouderd en genegeerd: de straal hangt niet van de spelgrootte af
-         * maar wordt bij het aanmaken van het spel gekozen. Blijft toegestaan
-         * zodat een oudere rules.json niet ongeldig wordt.
-         */
+        /** Straal van het verstopgebied voor deze grootte (leeg = de algemene). */
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive().optional(),
         uniqueQuestions: z.boolean().optional(),
@@ -360,8 +356,9 @@ export const rulesSchema = z
     .object({
         hidingMinutes: positive,
         /**
-         * Standaardstraal van het verstopgebied; de spelleider kan hem per spel
-         * aanpassen in de lobby. Leeg = de spelers stellen hem zelf in.
+         * Standaardstraal van het verstopgebied (per grootte aan te passen
+         * onder `sizes`); de spelleider kan er per spel van afwijken in de
+         * lobby. Leeg = de spelers stellen hem zelf in.
          */
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive(),
@@ -400,12 +397,10 @@ export const rulesForSize = (rules: Rules, size: GameSize | null): Rules => {
     const { sizes, ...base } = rules;
     const found = size ? sizes?.[size] : undefined;
     if (!found) return base;
-    // De straal van het verstopgebied hangt niet van de spelgrootte af.
-    const { hidingZone: _ignored, ...extra } = found;
     return {
         ...base,
-        ...extra,
-        categories: { ...base.categories, ...extra.categories },
+        ...found,
+        categories: { ...base.categories, ...found.categories },
     } as Rules;
 };
 
@@ -574,10 +569,14 @@ export const summarizeContent = (content: Content, lang: Lang = "nl") => {
         categories: Object.keys(content.rules.categories),
         /** Standaardstraal voor nieuwe spellen (de lobby toont hem). */
         hidingZone: content.rules.hidingZone ?? null,
-        sizes: sizesOf(content.rules).map((size) => ({
-            size,
-            hidingMinutes: rulesForSize(content.rules, size).hidingMinutes,
-        })),
+        sizes: sizesOf(content.rules).map((size) => {
+            const rules = rulesForSize(content.rules, size);
+            return {
+                size,
+                hidingMinutes: rules.hidingMinutes,
+                hidingZone: rules.hidingZone ?? null,
+            };
+        }),
     };
 };
 

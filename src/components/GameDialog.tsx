@@ -534,17 +534,26 @@ const ZONE_UNITS: [ZoneUnit, string][] = [
 
 /**
  * Straal van het verstopgebied voor dit spel. Leeg = de standaard van de
- * beheerpagina. Hangt niet van de spelgrootte af.
+ * beheerpagina voor de gekozen spelgrootte.
  */
 const HidingZoneSetting = () => {
     const game = useStore(gameState)!;
     const chosen = game.options?.hidingZone ?? null;
-    const [fallback, setFallback] = useState<ContentSummary["hidingZone"]>();
+    const [summary, setSummary] = useState<ContentSummary | null>();
     useEffect(() => {
         fetchContentSummary()
-            .then((summary) => setFallback(summary.hidingZone ?? null))
-            .catch(() => setFallback(null));
+            .then(setSummary)
+            .catch(() => setSummary(null));
     }, []);
+    const fallback =
+        summary === undefined
+            ? undefined
+            : ((game.size
+                  ? summary?.sizes?.find((s) => s.size === game.size)
+                        ?.hidingZone
+                  : undefined) ??
+              summary?.hidingZone ??
+              null);
     const [radius, setRadius] = useState(chosen ? String(chosen.radius) : "");
     const [unit, setUnit] = useState<ZoneUnit>(
         chosen?.unit ?? fallback?.unit ?? "meters",
@@ -615,7 +624,7 @@ const HidingZoneSetting = () => {
             </div>
             <span className="text-xs text-muted-foreground">
                 {t(
-                    "Applies to every game size. Leave empty for the default from the admin page.",
+                    "Leave empty for the default of the chosen game size from the admin page.",
                 )}
             </span>
         </div>
