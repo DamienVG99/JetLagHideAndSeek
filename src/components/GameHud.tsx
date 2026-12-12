@@ -5,6 +5,11 @@ import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
+import {
+    CurseCostInfo,
+    PendingCurses,
+    useCastingCost,
+} from "@/components/CurseCost";
 import { GameGuideButton } from "@/components/GameGuide";
 import { Button } from "@/components/ui/button";
 import {
@@ -171,6 +176,7 @@ export const GameHud = () => {
 
             {hider && !ended && !hiding && <LockStatus game={game} />}
 
+            <PendingCurses game={game} round={round} />
             <CurseList game={game} round={round} now={now} />
 
             {ended && (
@@ -929,6 +935,7 @@ const PlayCard = ({
         (effect.kind === "discard-draw" ? Number(effect.discard) : 0);
     const [discard, setDiscard] = useState<string[]>([]);
     const [target, setTarget] = useState<string | null>(null);
+    const casting = useCastingCost(card, others, discard);
     const pending = round.asked.find((q) => q.key === round.pendingKey);
 
     let blocked: string | null = null;
@@ -948,11 +955,14 @@ const PlayCard = ({
         });
     } else if (effect.kind === "duplicate" && others.length === 0) {
         blocked = "There is no other card to copy.";
+    } else if (casting.blocked) {
+        blocked = casting.blocked;
     }
 
     const ready =
         !blocked &&
         discard.length === toDiscard &&
+        casting.ready &&
         (effect.kind !== "duplicate" ||
             (target !== null && !discard.includes(target)));
 
@@ -961,6 +971,8 @@ const PlayCard = ({
             type: "play-card",
             card: card.instance,
             discard,
+            castingDiscard: casting.castingDiscard,
+            confirmed: casting.confirmed,
         };
         if (effect.kind === "duplicate") action.target = target;
         if (effect.kind === "randomize") {
@@ -990,6 +1002,7 @@ const PlayCard = ({
             </DialogHeader>
             <CardView card={card} />
             {blocked && <p className="text-sm text-red-500">{blocked}</p>}
+            {casting.view}
             {!blocked && toDiscard > 0 && (
                 <>
                     <p className="text-sm">
@@ -1079,6 +1092,7 @@ const CurseList = ({
                             {curse.card.text}
                         </p>
                     )}
+                    <CurseCostInfo curse={curse} />
                     {curse.blocksQuestions && (
                         <p className="text-xs">
                             {t("No questions while it runs.")}
@@ -1163,6 +1177,8 @@ const LOG_TEXT: Record<string, string> = {
     "curse-done-claim": t("says the curse is done"),
     "curse-done": t("confirmed the curse is done"),
     "curse-done-reject": t("says the curse is not done yet"),
+    "curse-paid": t("paid the casting cost: the curse starts"),
+    "curse-no-effect": t("paid the casting cost: the curse has no effect"),
 };
 
 const time = (at: number) =>

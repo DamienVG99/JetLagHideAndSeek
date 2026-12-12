@@ -131,6 +131,20 @@ Na 10 foute wachtwoorden blokkeert de server dat adres een kwartier.
 | `expand-hand`  | `extra`                                                    | De handlimiet gaat voor de rest van de ronde omhoog.                                                                                                                     |
 | `curse`        | `durationMinutes`, `blocksQuestions`, `requiresCompletion` | Loopt de opgegeven tijd, of tot de zoekers de opdracht deden en de verstoppers dat bevestigen. Met `blocksQuestions` kunnen de zoekers zolang geen vragen stellen.       |
 
+**Casting cost van curses.** Een curse kan naast zijn effect een `castingCost` hebben: wat de verstoppers moeten doen om hem te spelen. Wat de server kan controleren, controleert hij; de rest is een opdracht met bewijs. Getallen mogen één getal zijn (alle groottes) of `{ "small": 1, "medium": 2, "large": 3 }`.
+
+| `castingCost.kind`  | Velden                                                | Wat er gebeurt                                                                                                                                                 |
+| ------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `discard-cards`     | `count`, `cardType` (optioneel)                       | De verstoppers kiezen `count` kaarten uit hun hand (alleen van `cardType`: `time-bonus`, `powerup` of `curse`). De server controleert aantal en soort.         |
+| `discard-hand`      |                                                       | De hele hand gaat weg; de server doet dat zelf.                                                                                                                |
+| `task`              | `proof`: `photo`, `video`, `photo-or-video` of `none` | Een opdracht (tekening, foto van een dier, …). De curse gaat pas in als de verstoppers het bewijs sturen (of, bij `none`, bevestigen dat het gedaan is).       |
+| `dice`              | `sides` (6), `noEffect`: `even` of `odd`              | De verstoppers gooien een dobbelsteen op video (verplicht) en vullen het getal in. Bij `noEffect` heeft de curse geen effect; de zoekers kunnen de video zien. |
+| `seekers-condition` | `minDistanceKm` (optioneel)                           | Voorwaarde voor de zoekers. De server kan posities niet betrouwbaar controleren: de verstoppers bevestigen dat ze klopt. Zoekers zien de voorwaarde.           |
+
+Zet `{naam}` in de `text` van een kaart en definieer `"variables": { "naam": { "small": 1, "medium": 2, "large": 3 } }`: de spelers zien het getal voor de gekozen spelgrootte. Handig voor "op minstens x km" in de tekst van een curse. Het bestaande veld `cost.discard` (kaarten weggooien, geldt voor elke kaart) blijft werken.
+
+Bewijs van een casting cost is een foto (maximaal 5 MB, de app verkleint hem) of een video (mp4, mov of webm, maximaal 40 MB). Het staat net als foto-vragen in `/data/photos/<spelcode>/` en wordt met het spel opgeruimd. Zet de maximale bodygrootte van Traefik/je proxy niet lager dan 40 MB voor `/api`.
+
 **Uitbreidingen.** Heb je uitbreidingen van het spel, maak ze dan op de beheerpagina aan (tabblad Cards, "Expansions") en kies per kaart bij "Belongs to" waar hij bij hoort. In `cards.json` ziet dat er zo uit:
 
 ```json
