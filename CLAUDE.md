@@ -16,7 +16,7 @@ Fork van de Hide and Seek-kaartgenerator, uitgebreid tot een digitaal spel voor 
 - **Spelserver** (`server/`): Node 24 met native TypeScript (geen build), `node:sqlite`, `ws`, zod, `web-push`.
     - `game.ts`: ingang (`createGame`, `addPlayer`, `applyAction` als dispatcher); acties per onderwerp in `actions/` (lobby, round, questions, cards, curses, messages), types in `game-state.ts`, schema's in `game-schema.ts`, hulpfuncties in `game-helpers.ts`, `game-view.ts` (`viewFor`: wat elke speler ziet, hand alleen voor het verstopteam, enz.).
     - `round.ts` (rondes, deck, curses, score), `content.ts` (schema's van `cards.json`/`rules.json`), `notify.ts` (pushmeldingen), `admin.ts` (beheer), `store.ts` (SQLite; `normalizeGame` vult velden van oudere versies aan), `server.ts` (HTTP/WS).
-- **Stack** (`stack.yml`): `app`, `server` (volume `data`), `overpass` (eigen Overpass-server, volume `overpass-db`). Traefik: `/api` → server, `/overpass/` → overpass, de rest → app.
+- **Stack** (`stack.yml`): `app`, `server` (volume `data`). Eigen Overpass-server in een aparte stack (`stack-overpass.yml`, volume `jetlag-overpass-db`, alias `jetlag-overpass`), zodat een redeploy de import niet herstart. Traefik: `/api` → server, `/overpass/` → overpass, de rest → app.
 
 ## Commando's
 
