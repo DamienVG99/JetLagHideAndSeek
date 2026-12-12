@@ -387,6 +387,46 @@ const emptyRules = () => ({
     ),
 });
 
+/** Straal van het verstopgebied (leeg = niet instellen). */
+const ZoneRadiusField = ({
+    value,
+    onChange,
+}: {
+    value: { radius: number; unit: string } | undefined;
+    onChange: (value: { radius: number; unit: string } | undefined) => void;
+}) => (
+    <div className="grid grid-cols-2 gap-2">
+        <NumberField
+            label={t("Hiding zone radius")}
+            optional
+            step={0.05}
+            value={value?.radius}
+            onChange={(radius) =>
+                onChange(
+                    radius === undefined
+                        ? undefined
+                        : { radius, unit: value?.unit ?? "kilometers" },
+                )
+            }
+        />
+        <label className="flex flex-col gap-1 text-sm">
+            {t("Unit")}
+            <select
+                className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                value={value?.unit ?? "kilometers"}
+                disabled={!value}
+                onChange={(e) =>
+                    value && onChange({ ...value, unit: e.target.value })
+                }
+            >
+                <option value="kilometers">{t("Kilometers")}</option>
+                <option value="meters">{t("Meters")}</option>
+                <option value="miles">{t("Miles")}</option>
+            </select>
+        </label>
+    </div>
+);
+
 const RulesEditor = ({
     rules,
     onChange,
@@ -425,6 +465,10 @@ const RulesEditor = ({
                     onChange={(handLimit) => set({ handLimit })}
                 />
             </div>
+            <ZoneRadiusField
+                value={rules.hidingZone}
+                onChange={(hidingZone) => set({ hidingZone })}
+            />
             <CheckField
                 label={t(
                     "The same question (kind and value) only once per round",
@@ -519,6 +563,14 @@ const RulesEditor = ({
                                             setSize(size, { handLimit })
                                         }
                                     />
+                                    <div className="col-span-2">
+                                        <ZoneRadiusField
+                                            value={s.hidingZone}
+                                            onChange={(hidingZone) =>
+                                                setSize(size, { hidingZone })
+                                            }
+                                        />
+                                    </div>
                                 </div>
                             )}
                         </div>

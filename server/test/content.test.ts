@@ -87,3 +87,33 @@ test("kaart met onbekende uitbreiding wordt geweigerd", () => {
         /cards\[0\]\.expansion: uitbreiding "bestaat-niet"/,
     );
 });
+
+test("straal van het verstopgebied: algemeen en per spelgrootte", async () => {
+    const { rulesSchema, rulesForSize } = await import("../src/content.ts");
+    const rules = rulesSchema.parse({
+        hidingMinutes: 30,
+        hidingZone: { radius: 0.5, unit: "miles" },
+        handLimit: 5,
+        categories: Object.fromEntries(
+            ["matching", "measuring", "radius", "thermometer", "tentacles"].map(
+                (c) => [c, { draw: 1, keep: 1, answerMinutes: 5 }],
+            ),
+        ),
+        sizes: { large: { hidingZone: { radius: 1, unit: "kilometers" } } },
+    });
+    assert.deepEqual(rulesForSize(rules, "small").hidingZone, {
+        radius: 0.5,
+        unit: "miles",
+    });
+    assert.deepEqual(rulesForSize(rules, "large").hidingZone, {
+        radius: 1,
+        unit: "kilometers",
+    });
+    assert.equal(
+        rulesSchema.safeParse({
+            ...rules,
+            hidingZone: { radius: 1, unit: "feet" },
+        }).success,
+        false,
+    );
+});

@@ -444,9 +444,56 @@ const GameOptionsBlock = () => {
         <div className="flex w-full flex-col gap-1">
             {toggle(
                 "shareLocations",
-                "Teammates see each other's live location",
+                t("Teammates see each other's live location"),
             )}
-            {toggle("chat", "Messages between players")}
+            {toggle("chat", t("Messages between players"))}
+            {game.status === "lobby" && <StopFilters />}
+        </div>
+    );
+};
+
+/** Welke soorten haltes verstopgebieden zijn (en waar de verstopper vaststaat). */
+const STOP_FILTERS: [string, string][] = [
+    ["[railway=station]", t("Railway Stations")],
+    ["[railway=halt]", t("Railway Halts")],
+    ["[railway=stop]", t("Railway Stops")],
+    ["[railway=tram_stop]", t("Tram Stops")],
+    ["[highway=bus_stop]", t("Bus Stops")],
+    ["[railway=station][subway=yes]", t("Subway Stations")],
+    ["[amenity=ferry_terminal]", t("Ferry Terminals")],
+];
+const StopFilters = () => {
+    const game = useStore(gameState)!;
+    const chosen = game.options?.stopFilters ?? [];
+    return (
+        <div className="flex flex-col gap-1 pt-1">
+            <span className="text-sm">{t("Hiding zones around")}</span>
+            <div className="flex flex-wrap gap-1">
+                {STOP_FILTERS.map(([filter, label]) => {
+                    const on = chosen.includes(filter);
+                    return (
+                        <Button
+                            key={filter}
+                            size="sm"
+                            variant={on ? "default" : "outline"}
+                            onClick={() => {
+                                const next = on
+                                    ? chosen.filter((f) => f !== filter)
+                                    : [...chosen, filter];
+                                if (next.length) {
+                                    sendAction({
+                                        type: "set-stop-filters",
+                                        filters: next,
+                                    });
+                                }
+                            }}
+                        >
+                            {on ? "✓ " : ""}
+                            {label}
+                        </Button>
+                    );
+                })}
+            </div>
         </div>
     );
 };

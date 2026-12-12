@@ -62,15 +62,44 @@ export type Game = {
     messages: Message[];
 };
 
+/**
+ * Soorten haltes die meetellen voor verstopgebieden (OSM-filters, dezelfde
+ * als in de zijbalk van de kaart-app). Alleen deze mogen: ze komen in
+ * Overpass-zoekopdrachten terecht.
+ */
+export const STOP_FILTERS = [
+    "[railway=station]",
+    "[railway=halt]",
+    "[railway=stop]",
+    "[railway=tram_stop]",
+    "[highway=bus_stop]",
+    "[amenity=ferry_terminal]",
+    "[public_transport=platform][platform=ferry]",
+    "[railway=funicular]",
+    "[aerialway=station]",
+    "[railway=station][subway!=yes]",
+    "[railway=station][subway=yes]",
+    "[railway=station][light_rail=yes]",
+    "[railway=halt][light_rail=yes]",
+] as const;
+
 export type GameOptions = {
     /** Teamgenoten zien elkaars live positie. */
     shareLocations: boolean;
     /** Berichten tussen spelers. */
     chat: boolean;
+    /** Welke haltes verstopgebieden zijn (en waar de verstopper vaststaat). */
+    stopFilters: string[];
 };
 export const DEFAULT_OPTIONS: GameOptions = {
     shareLocations: false,
     chat: true,
+    stopFilters: [
+        "[railway=station]",
+        "[railway=halt]",
+        "[railway=tram_stop]",
+        "[highway=bus_stop]",
+    ],
 };
 
 export type Message = {
@@ -167,6 +196,10 @@ export const actionSchema = z.discriminatedUnion("type", [
         type: z.literal("set-option"),
         option: z.enum(["shareLocations", "chat"]),
         value: z.boolean(),
+    }),
+    z.object({
+        type: z.literal("set-stop-filters"),
+        filters: z.array(z.enum(STOP_FILTERS)).min(1).max(STOP_FILTERS.length),
     }),
     z.object({
         type: z.literal("send-message"),
@@ -448,6 +481,17 @@ export const applyAction = (
             return touch({
                 ...game,
                 options: { ...game.options, [action.option]: action.value },
+            });
+
+        case "set-stop-filters":
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            return touch({
+                ...game,
+                options: {
+                    ...game.options,
+                    stopFilters: [...new Set(action.filters)],
+                },
             });
 
         case "send-message": {

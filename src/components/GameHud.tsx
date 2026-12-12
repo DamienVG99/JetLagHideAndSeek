@@ -24,8 +24,10 @@ import {
     type GameRound,
     type GameState,
     gameState,
+    hiderLock,
     isHost,
     lastKnownPosition,
+    lockAtNearestStop,
     type LogEntry,
     replayRound,
     sendAction,
@@ -147,6 +149,8 @@ export const GameHud = () => {
                     {t("says the hiders are found.")}
                 </div>
             )}
+
+            {hider && !ended && !hiding && <LockStatus game={game} />}
 
             <CurseList game={game} round={round} now={now} />
 
@@ -1225,5 +1229,37 @@ const ChatDialog = ({ game }: { game: GameState }) => {
                 </div>
             </form>
         </>
+    );
+};
+
+/** Waar de verstopper vaststaat (na de verstoptijd), of een knop om vast te zetten. */
+const LockStatus = ({ game }: { game: GameState }) => {
+    const lock = useStore(hiderLock);
+    const current =
+        lock?.code === game.code && lock.round === game.round?.number
+            ? lock
+            : null;
+    if (current?.stop) {
+        return (
+            <div className="rounded bg-sky-500/20 px-2 py-1 text-xs">
+                {t("📍 Locked at {stop}", { stop: current.stop.name })}
+                {current.stop.distanceM > 0 &&
+                    ` (${Math.round(current.stop.distanceM)} m)`}
+            </div>
+        );
+    }
+    return (
+        <div className="flex items-center justify-between gap-2 rounded bg-sky-500/20 px-2 py-1 text-xs">
+            <span>
+                {current
+                    ? t("Moving: lock yourself again at your new spot.")
+                    : t("Locking you at the nearest stop…")}
+            </span>
+            {current && (
+                <Button size="sm" onClick={() => lockAtNearestStop()}>
+                    {t("Lock at nearest stop")}
+                </Button>
+            )}
+        </div>
     );
 };

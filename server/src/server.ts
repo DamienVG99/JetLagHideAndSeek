@@ -312,7 +312,7 @@ export const createServer = async ({
             if (sub === "push" && (method === "POST" || method === "DELETE")) {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
-                const { subscription, endpoint } = await readBody(req);
+                const { subscription, endpoint, lang } = await readBody(req);
                 if (method === "DELETE") {
                     if (typeof endpoint === "string") {
                         store.deletePushSubscription(endpoint);
@@ -327,13 +327,18 @@ export const createServer = async ({
                 ) {
                     throw new GameError("Ongeldige aanmelding voor meldingen");
                 }
-                store.savePushSubscription(game.code, playerId, {
-                    endpoint: subscription.endpoint,
-                    keys: {
-                        p256dh: subscription.keys.p256dh,
-                        auth: subscription.keys.auth,
-                    },
-                } as any);
+                store.savePushSubscription(
+                    game.code,
+                    playerId,
+                    {
+                        endpoint: subscription.endpoint,
+                        keys: {
+                            p256dh: subscription.keys.p256dh,
+                            auth: subscription.keys.auth,
+                        },
+                    } as any,
+                    lang === "nl" ? "nl" : "en",
+                );
                 return send(res, 200, { ok: true });
             }
             if (sub === "position" && method === "POST") {

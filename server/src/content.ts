@@ -187,10 +187,19 @@ const categoryRulesSchema = z
 export const GAME_SIZES = ["small", "medium", "large"] as const;
 export type GameSize = (typeof GAME_SIZES)[number];
 
+/** Straal van het verstopgebied rond een station of halte. */
+const hidingZoneSchema = z
+    .object({
+        radius: positive,
+        unit: z.enum(["miles", "kilometers", "meters"]),
+    })
+    .strict();
+
 /** Wat per spelgrootte anders kan; de rest komt van de algemene regels. */
 const sizeRulesSchema = z
     .object({
         hidingMinutes: positive.optional(),
+        hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive().optional(),
         uniqueQuestions: z.boolean().optional(),
         categories: z
@@ -202,6 +211,8 @@ const sizeRulesSchema = z
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
+        /** Straal van het verstopgebied; leeg = de spelers stellen hem zelf in. */
+        hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive(),
         /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
         uniqueQuestions: z.boolean().default(false),

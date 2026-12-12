@@ -809,55 +809,59 @@ export const ZoneSidebar = () => {
                                 <MultiSelect
                                     options={[
                                         {
-                                            label: "Railway Stations",
+                                            label: t("Railway Stations"),
                                             value: "[railway=station]",
                                         },
                                         {
-                                            label: "Railway Halts",
+                                            label: t("Railway Halts"),
                                             value: "[railway=halt]",
                                         },
                                         {
-                                            label: "Railway Stops",
+                                            label: t("Railway Stops"),
                                             value: "[railway=stop]",
                                         },
                                         {
-                                            label: "Tram Stops",
+                                            label: t("Tram Stops"),
                                             value: "[railway=tram_stop]",
                                         },
                                         {
-                                            label: "Bus Stops",
+                                            label: t("Bus Stops"),
                                             value: "[highway=bus_stop]",
                                         },
                                         {
-                                            label: "Ferry Terminals",
+                                            label: t("Ferry Terminals"),
                                             value: "[amenity=ferry_terminal]",
                                         },
                                         {
-                                            label: "Ferry Platforms (public transport)",
+                                            label: t(
+                                                "Ferry Platforms (public transport)",
+                                            ),
                                             value: "[public_transport=platform][platform=ferry]",
                                         },
                                         {
-                                            label: "Funicular Stations",
+                                            label: t("Funicular Stations"),
                                             value: "[railway=funicular]",
                                         },
                                         {
-                                            label: "Aerialway Stations",
+                                            label: t("Aerialway Stations"),
                                             value: "[aerialway=station]",
                                         },
                                         {
-                                            label: "Railway Stations Excluding Subways",
+                                            label: t(
+                                                "Railway Stations Excluding Subways",
+                                            ),
                                             value: "[railway=station][subway!=yes]",
                                         },
                                         {
-                                            label: "Subway Stations",
+                                            label: t("Subway Stations"),
                                             value: "[railway=station][subway=yes]",
                                         },
                                         {
-                                            label: "Light Rail Stations",
+                                            label: t("Light Rail Stations"),
                                             value: "[railway=station][light_rail=yes]",
                                         },
                                         {
-                                            label: "Light Rail Halts",
+                                            label: t("Light Rail Halts"),
                                             value: "[railway=halt][light_rail=yes]",
                                         },
                                     ]}

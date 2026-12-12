@@ -50,7 +50,9 @@ const setup = () => {
 
 test("opties: alleen de spelleider; posities standaard uit, berichten aan", () => {
     const s = setup();
-    assert.deepEqual(s.game.options, { shareLocations: false, chat: true });
+    assert.equal(s.game.options.shareLocations, false);
+    assert.equal(s.game.options.chat, true);
+    assert.ok(s.game.options.stopFilters.includes("[highway=bus_stop]"));
     fails(
         () =>
             s.act(s.anna, {
@@ -66,6 +68,35 @@ test("opties: alleen de spelleider; posities standaard uit, berichten aan", () =
         value: true,
     });
     assert.equal(s.game.options.shareLocations, true);
+});
+
+test("haltes: alleen bekende filters, alleen de spelleider, alleen in de lobby", () => {
+    const s = setup();
+    s.act(s.host, {
+        type: "set-stop-filters",
+        filters: ["[railway=station]", "[highway=bus_stop]"],
+    });
+    assert.deepEqual(s.game.options.stopFilters, [
+        "[railway=station]",
+        "[highway=bus_stop]",
+    ]);
+    // Geen eigen Overpass-filters (die komen in zoekopdrachten terecht)
+    fails(
+        () =>
+            s.act(s.host, {
+                type: "set-stop-filters",
+                filters: ["[amenity=pub](around:1,0,0);out;"],
+            }),
+        /Ongeldige actie/,
+    );
+    fails(
+        () =>
+            s.act(s.anna, {
+                type: "set-stop-filters",
+                filters: ["[railway=station]"],
+            }),
+        /spelleider/,
+    );
 });
 
 test("berichten: teamberichten alleen voor het eigen team", () => {

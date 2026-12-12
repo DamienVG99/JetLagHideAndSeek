@@ -5,11 +5,14 @@ import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
-import { t, tServer } from "@/i18n";
+import { locale, t, tServer } from "@/i18n";
 import {
     additionalMapGeoLocations,
+    displayHidingZonesOptions,
     followMe,
     hiderMode,
+    hidingRadius,
+    hidingRadiusUnits,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -17,6 +20,7 @@ import {
     questions,
 } from "@/lib/context";
 import { hiderifyQuestion } from "@/maps";
+import { getOverpassData } from "@/maps/api";
 import { questionSchema, questionsSchema } from "@/maps/schema";
 
 export type GamePlayer = { id: string; name: string; teamId: string | null };
@@ -156,6 +160,10 @@ export type GameState = {
     role: "hider" | "seeker" | null;
     rules: {
         hidingMinutes: number;
+        hidingZone?: {
+            radius: number;
+            unit: "miles" | "kilometers" | "meters";
+        };
         handLimit: number;
         uniqueQuestions: boolean;
         categories: Record<
@@ -165,7 +173,11 @@ export type GameState = {
     } | null;
     round: GameRound | null;
     results: RoundResult[];
-    options?: { shareLocations: boolean; chat: boolean };
+    options?: {
+        shareLocations: boolean;
+        chat: boolean;
+        stopFilters?: string[];
+    };
     messages?: GameMessage[];
 };
 type GameMap = {
@@ -402,9 +414,11 @@ const startLiveGps = () => {
 
 /** Waar ik nu ben (voor de tijdlijn na de ronde), of null. */
 export const lastKnownPosition = () =>
-    livePosition && Date.now() - livePosition.at < 5 * 60_000
-        ? { lat: livePosition.latitude, lng: livePosition.longitude }
-        : null;
+    activeLock()
+        ? { lat: activeLock()!.lat, lng: activeLock()!.lng }
+        : livePosition && Date.now() - livePosition.at < 5 * 60_000
+          ? { lat: livePosition.latitude, lng: livePosition.longitude }
+          : null;
 
 const stopLiveGps = () => {
     if (liveWatch !== null) navigator.geolocation?.clearWatch(liveWatch);
@@ -480,6 +494,9 @@ let hiderModeByGame = false;
 let hasGpsFix = false;
 
 const followPosition = ({ latitude, longitude }: Position) => {
+    hasGpsFix = true;
+    // Na de verstoptijd staat de verstopper vast op een halte.
+    if (activeLock()) return;
     const current = hiderMode.get();
     const moved =
         current === false
@@ -491,7 +508,183 @@ const followPosition = ({ latitude, longitude }: Position) => {
               );
     // Alleen bij echte verplaatsing: elke update rekent de kaart opnieuw.
     if (moved > 25 || !hasGpsFix) hiderMode.set({ latitude, longitude });
-    hasGpsFix = true;
+};
+
+// ---------- Verstopper vastzetten op een halte ----------
+// Na de verstoptijd ligt de plek van de verstopper vast: het dichtstbijzijnde
+// station of de dichtstbijzijnde halte (de soorten die de spelleider koos).
+// Antwoorden worden dan vanaf die plek berekend, niet meer vanaf de GPS.
+
+export type HiderLock = {
+    code: string;
+    round: number;
+    /** null: losgemaakt (move-kaart), wacht op opnieuw vastzetten. */
+    stop: { lat: number; lng: number; name: string; distanceM: number } | null;
+};
+
+export const hiderLock = persistentAtom<HiderLock | null>("hiderLock", null, {
+    encode: JSON.stringify,
+    decode: JSON.parse,
+});
+
+/** Het vaste punt voor de huidige ronde, of null. */
+const activeLock = () => {
+    const lock = hiderLock.get();
+    const game = gameState.get();
+    if (!lock || !game?.round) return null;
+    if (lock.code !== game.code || lock.round !== game.round.number)
+        return null;
+    return lock.stop;
+};
+
+let locking = false;
+let lockAttempts = 0;
+const MAX_LOCK_ATTEMPTS = 5;
+
+/** Zoekt de dichtstbijzijnde halte en zet de verstopper daar vast. */
+export const lockAtNearestStop = async () => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (!game || !round || locking) return;
+    locking = true;
+    try {
+        const here =
+            livePosition ??
+            (hiderMode.get() !== false
+                ? (hiderMode.get() as { latitude: number; longitude: number })
+                : null);
+        if (!here) {
+            toast.warn(t("No location: cannot lock you at a stop yet."));
+            return;
+        }
+        const filters = game.options?.stopFilters?.length
+            ? game.options.stopFilters
+            : ["[railway=station]"];
+        const zone = game.rules?.hidingZone;
+        const zoneMeters = zone
+            ? turf.convertLength(zone.radius, zone.unit, "meters")
+            : 1000;
+        // Ruim zoeken; de dichtstbijzijnde telt.
+        const around = Math.max(1500, zoneMeters * 3);
+        const query = `[out:json][timeout:25];(${filters
+            .map(
+                (f) =>
+                    `nwr${f}(around:${Math.round(around)},${here.latitude},${here.longitude});`,
+            )
+            .join("")});out center;`;
+        const data: any = await getOverpassData(
+            query,
+            t("Finding the nearest stop..."),
+        );
+        let best: HiderLock["stop"] = null;
+        for (const element of data?.elements ?? []) {
+            const lat = element.lat ?? element.center?.lat;
+            const lng = element.lon ?? element.center?.lon;
+            if (typeof lat !== "number" || typeof lng !== "number") continue;
+            const distanceM = turf.distance(
+                [here.longitude, here.latitude],
+                [lng, lat],
+                { units: "meters" },
+            );
+            if (!best || distanceM < best.distanceM) {
+                best = {
+                    lat,
+                    lng,
+                    name: element.tags?.name ?? t("Unnamed stop"),
+                    distanceM,
+                };
+            }
+        }
+        if (!best && ++lockAttempts < MAX_LOCK_ATTEMPTS) {
+            // Lege uitkomst is vaak een haperende Overpass-server: straks
+            // opnieuw proberen (maybeLock), niet meteen op de GPS vastzetten.
+            return;
+        }
+        if (!best) {
+            // Ook na herhaald zoeken geen halte: dan de huidige plek.
+            best = {
+                lat: here.latitude,
+                lng: here.longitude,
+                name: t("Your location (no stop found)"),
+                distanceM: 0,
+            };
+            toast.warn(t("No stop found nearby: locked at your location."));
+        } else if (zone && best.distanceM > zoneMeters) {
+            toast.warn(
+                t(
+                    "You are {distance} m from {stop}, outside its hiding zone.",
+                    { distance: Math.round(best.distanceM), stop: best.name },
+                ),
+            );
+        }
+        lockAttempts = 0;
+        hiderLock.set({ code: game.code, round: round.number, stop: best });
+        hiderMode.set({ latitude: best.lat, longitude: best.lng });
+        toast.info(t("Locked at {stop}.", { stop: best.name }));
+    } finally {
+        locking = false;
+    }
+};
+
+/** Na de verstoptijd automatisch vastzetten (één keer per ronde). */
+const maybeLock = () => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (
+        !game ||
+        !round ||
+        game.role !== "hider" ||
+        game.status !== "playing" ||
+        round.endedAt !== null ||
+        serverNow.get() < round.hidingEndsAt
+    ) {
+        return;
+    }
+    const lock = hiderLock.get();
+    const sameRound = lock?.code === game.code && lock.round === round.number;
+    // Losgemaakt door een move-kaart: de verstopper zet zelf opnieuw vast.
+    if (sameRound) return;
+    lockAtNearestStop();
+};
+if (typeof window !== "undefined") setInterval(maybeLock, 3000);
+
+/** Move-kaart van het eigen team: los, tot opnieuw vastzetten. */
+const releaseOnMove = (previous: GameState | null, game: GameState) => {
+    const before = previous?.round;
+    const after = game.round;
+    if (game.role !== "hider" || !before || !after) return;
+    if (before.number !== after.number) return;
+    const moved = after.log
+        .slice(before.log.length)
+        .some(
+            (entry) =>
+                entry.kind === "play" && entry.played?.effect?.kind === "move",
+        );
+    if (!moved) return;
+    hiderLock.set({ code: game.code, round: after.number, stop: null });
+    toast.info(
+        t("Move: go to your new spot, then lock yourself at the nearest stop."),
+    );
+};
+
+/** Spelinstellingen ook in de kaart-app: straal en soorten haltes. */
+const syncZoneSettings = (game: GameState) => {
+    if (game.status !== "playing") return;
+    const zone = game.rules?.hidingZone;
+    if (zone) {
+        if (hidingRadius.get() !== zone.radius) hidingRadius.set(zone.radius);
+        if (hidingRadiusUnits.get() !== zone.unit) {
+            hidingRadiusUnits.set(zone.unit);
+        }
+    }
+    const filters = game.options?.stopFilters;
+    if (
+        filters?.length &&
+        JSON.stringify(displayHidingZonesOptions.get()) !==
+            JSON.stringify(filters)
+    ) {
+        displayHidingZonesOptions.set(filters);
+    }
 };
 
 /** Veld met het antwoord, per soort vraag. */
@@ -531,7 +724,10 @@ export const computeAnswer = async (
 const startHiderMode = () => {
     if (hiderModeByGame) return;
     hiderModeByGame = true;
-    if (livePosition) {
+    const lock = activeLock();
+    if (lock) {
+        hiderMode.set({ latitude: lock.lat, longitude: lock.lng });
+    } else if (livePosition) {
         followPosition(livePosition);
     } else if (hiderMode.get() === false) {
         const center = leafletMapContext.get()?.getCenter();
@@ -627,6 +823,7 @@ const setState = (game: GameState) => {
     const previous = gameState.get();
     announcePlays(previous, game);
     announceMessages(previous, game);
+    releaseOnMove(previous, game);
     if (typeof game.serverNow === "number") {
         clockOffset = game.serverNow - Date.now();
         serverNow.set(game.serverNow);
@@ -634,6 +831,7 @@ const setState = (game: GameState) => {
     gameState.set(game);
     applyRemote(game);
     syncHiderMode(game);
+    syncZoneSettings(game);
     // De spelleider zet het speelgebied van zijn telefoon in het spel.
     if (!game.map && isHost.get() && previous?.map !== game.map) pushMap();
 };
@@ -800,7 +998,7 @@ const subscribePush = async () => {
         }));
     await request(
         `/games/${session.code}/push`,
-        { subscription: subscription.toJSON() },
+        { subscription: subscription.toJSON(), lang: locale },
         session.token,
     );
 };
