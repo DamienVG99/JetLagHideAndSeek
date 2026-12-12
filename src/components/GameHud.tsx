@@ -3,6 +3,7 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,11 +13,13 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
 import {
     computeAnswer,
     curseActive,
+    fetchPhoto,
     formatDuration,
     type GameCard,
     gameConnection,
@@ -33,7 +36,9 @@ import {
     sendAction,
     serverNow,
     unreadMessages,
+    uploadPhoto,
 } from "@/lib/game";
+import { shrinkPhoto } from "@/lib/photo";
 import { canRandomize, randomizeQuestion } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
@@ -44,6 +49,7 @@ const CATEGORY_LABEL: Record<string, string> = {
     tentacles: "Tentacles",
     matching: "Matching",
     measuring: "Measuring",
+    photo: "Photo",
 };
 
 /** Antwoordknoppen voor de ja/nee-vragen. */
@@ -66,7 +72,15 @@ export const GameHud = () => {
     const connection = useStore(gameConnection);
     const unread = useStore(unreadMessages);
     const [dialog, setDialog] = useState<
-        null | "answer" | "offer" | "hand" | "log" | "scores" | "chat"
+        | null
+        | "answer"
+        | "offer"
+        | "hand"
+        | "log"
+        | "scores"
+        | "chat"
+        | "ask-photo"
+        | "photos"
     >(null);
 
     const round = game?.status === "playing" ? game.round : null;
@@ -83,6 +97,9 @@ export const GameHud = () => {
     const ended = round.endedAt !== null;
     const hiding = !ended && now < round.hidingEndsAt;
     const pending = round.asked.find((q) => q.key === round.pendingKey);
+    const hasPhotos = [round.asked, ...game.results.map((r) => r.asked)].some(
+        (list) => list.some((q) => q.photo),
+    );
 
     return (
         <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
@@ -132,6 +149,7 @@ export const GameHud = () => {
                                 CATEGORY_LABEL[pending.category] ??
                                 pending.category,
                         })}
+                        {pending.text ? `: ${pending.text}` : ""}
                     </span>
                     <span className="font-mono tabular-nums">
                         {now > pending.deadline
@@ -181,6 +199,28 @@ export const GameHud = () => {
                 {hider && pending && !ended && (
                     <Button size="sm" onClick={() => setDialog("answer")}>
                         {t("Answer")}
+                    </Button>
+                )}
+                {!hider &&
+                    !ended &&
+                    !hiding &&
+                    !pending &&
+                    !round.foundClaim && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDialog("ask-photo")}
+                        >
+                            {t("Photo question")}
+                        </Button>
+                    )}
+                {hasPhotos && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setDialog("photos")}
+                    >
+                        {t("Photos")}
                     </Button>
                 )}
                 {hider && round.offer && (
@@ -316,6 +356,7 @@ export const GameHud = () => {
                             <AnswerDialog
                                 questionKey={pending.key}
                                 category={pending.category}
+                                text={pending.text}
                                 // Na het antwoord opent het kaartenscherm al.
                                 close={() =>
                                     setDialog((d) =>
@@ -324,6 +365,10 @@ export const GameHud = () => {
                                 }
                             />
                         )}
+                        {dialog === "ask-photo" && (
+                            <AskPhotoDialog close={() => setDialog(null)} />
+                        )}
+                        {dialog === "photos" && <PhotosDialog game={game} />}
                         {dialog === "offer" && round.offer?.cards && (
                             <OfferDialog
                                 round={round}
@@ -349,12 +394,19 @@ export const GameHud = () => {
 const AnswerDialog = ({
     questionKey,
     category,
+    text,
     close,
 }: {
     questionKey: number;
     category: string;
+    text?: string;
     close: () => void;
 }) => {
+    if (category === "photo") {
+        return (
+            <PhotoAnswer questionKey={questionKey} text={text} close={close} />
+        );
+    }
     // De app rekent het antwoord uit; de verstopper verstuurt het zelf.
     const [computed, setComputed] = useState<
         "loading" | "failed" | null | { answer: unknown; fromGps: boolean }
@@ -470,6 +522,149 @@ const AnswerDialog = ({
                         )}
                     </p>
                 ))}
+        </>
+    );
+};
+
+/** Zoekers stellen een foto-vraag: vrije tekst over wat er op de foto moet staan. */
+const AskPhotoDialog = ({ close }: { close: () => void }) => {
+    const [text, setText] = useState("");
+    const [busy, setBusy] = useState(false);
+    const ask = async () => {
+        setBusy(true);
+        const ok = await sendAction({ type: "ask-photo", text });
+        setBusy(false);
+        if (ok === true) close();
+    };
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("Photo question")}</DialogTitle>
+                <DialogDescription>
+                    {t(
+                        "Describe what the hiders must take a photo of. Answer time and cards work like other questions.",
+                    )}
+                </DialogDescription>
+            </DialogHeader>
+            <Input
+                value={text}
+                maxLength={200}
+                placeholder={t("A photo of…")}
+                onChange={(e) => setText(e.target.value)}
+            />
+            <Button disabled={busy || !text.trim()} onClick={ask}>
+                {t("Ask")}
+            </Button>
+        </>
+    );
+};
+
+/** Verstoppers: foto nemen of kiezen, verkleinen en versturen. */
+const PhotoAnswer = ({
+    questionKey,
+    text,
+    close,
+}: {
+    questionKey: number;
+    text?: string;
+    close: () => void;
+}) => {
+    const [busy, setBusy] = useState(false);
+    const pick = async (file: File | undefined) => {
+        if (!file) return;
+        setBusy(true);
+        try {
+            const photo = await shrinkPhoto(file);
+            if (await uploadPhoto(questionKey, photo)) close();
+        } catch {
+            toast.error(t("This photo could not be prepared. Try another."));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("Answer the photo question")}</DialogTitle>
+                <DialogDescription>
+                    {text}
+                    {" · "}
+                    {t(
+                        "The photo is shrunk and sent to everyone in the game. It is deleted after the game.",
+                    )}
+                </DialogDescription>
+            </DialogHeader>
+            <label
+                className={cn(
+                    "flex cursor-pointer items-center justify-center rounded-md bg-primary px-4 py-2 text-primary-foreground",
+                    busy && "opacity-50",
+                )}
+            >
+                {busy ? t("Sending…") : t("Take or choose a photo")}
+                <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    className="hidden"
+                    disabled={busy}
+                    onChange={(e) => {
+                        pick(e.target.files?.[0]);
+                        e.target.value = "";
+                    }}
+                />
+            </label>
+        </>
+    );
+};
+
+const PhotoImage = ({ id, alt }: { id: string; alt: string }) => {
+    const [url, setUrl] = useState<string | null | "gone">(null);
+    useEffect(() => {
+        let cancelled = false;
+        fetchPhoto(id)
+            .then((u) => !cancelled && setUrl(u))
+            .catch(() => !cancelled && setUrl("gone"));
+        return () => {
+            cancelled = true;
+        };
+    }, [id]);
+    if (url === "gone") {
+        return (
+            <p className="text-xs text-muted-foreground">
+                {t("This photo has been removed.")}
+            </p>
+        );
+    }
+    if (!url) return <p className="text-xs">{t("Loading…")}</p>;
+    return <img src={url} alt={alt} className="w-full rounded-md" />;
+};
+
+/** Alle foto's van dit spel, voor beide teams. */
+const PhotosDialog = ({ game }: { game: GameState }) => {
+    const rounds = [
+        ...(game.round
+            ? [{ number: game.round.number, asked: game.round.asked }]
+            : []),
+        ...game.results
+            .filter((r) => r.number !== game.round?.number)
+            .map((r) => ({ number: r.number, asked: r.asked })),
+    ];
+    const photos = rounds.flatMap((r) =>
+        r.asked.filter((q) => q.photo).map((q) => ({ ...q, round: r.number })),
+    );
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("Photos")}</DialogTitle>
+            </DialogHeader>
+            {photos.map((q) => (
+                <div key={q.photo!.id} className="flex flex-col gap-1">
+                    <p className="text-sm">
+                        {t("Round")} {q.round}: {q.text}
+                    </p>
+                    <PhotoImage id={q.photo!.id} alt={q.text ?? ""} />
+                </div>
+            ))}
         </>
     );
 };

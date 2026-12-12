@@ -1,6 +1,6 @@
 // Opslag in SQLite op het volume, zodat een herstart geen spel kwijtraakt.
 import { createHash, randomBytes } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -8,6 +8,8 @@ import { DEFAULT_OPTIONS, type Game } from "./game.ts";
 
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
 const MAX_IDLE_DAYS = 14;
+/** Foto's van foto-vragen blijven hooguit zoveel dagen bewaard. */
+export const PHOTO_MAX_DAYS = 7;
 
 /**
  * Vult velden aan die oudere spellen (van voor latere versies) nog niet
@@ -44,9 +46,12 @@ const hash = (token: string) =>
 
 export class Store {
     private db: DatabaseSync;
+    /** Foto's van foto-vragen: `<dataDir>/photos/<spelcode>/<id>`. */
+    readonly photosDir: string;
 
     constructor(dataDir: string) {
         mkdirSync(dataDir, { recursive: true });
+        this.photosDir = join(dataDir, "photos");
         this.db = new DatabaseSync(join(dataDir, "games.sqlite"));
         this.db.exec(`
             PRAGMA journal_mode = WAL;
@@ -192,7 +197,35 @@ export class Store {
         return rows.map((row) => normalizeGame(JSON.parse(row.state)));
     }
 
+    /** Verwijdert alle foto's van een spel (na het spel of bij verwijderen). */
+    deletePhotos(code: string) {
+        rmSync(join(this.photosDir, code), { recursive: true, force: true });
+    }
+
+    /**
+     * Ruimt foto's op die ouder zijn dan `PHOTO_MAX_DAYS`, en van spellen die
+     * niet meer bestaan. Lege mappen verdwijnen mee.
+     */
+    purgePhotos(now = Date.now()) {
+        const cutoff = now - PHOTO_MAX_DAYS * 24 * 60 * 60 * 1000;
+        if (!existsSync(this.photosDir)) return;
+        for (const code of readdirSync(this.photosDir)) {
+            const dir = join(this.photosDir, code);
+            if (!this.hasGame(code)) {
+                rmSync(dir, { recursive: true, force: true });
+                continue;
+            }
+            for (const file of readdirSync(dir)) {
+                if (statSync(join(dir, file)).mtimeMs < cutoff) {
+                    rmSync(join(dir, file), { force: true });
+                }
+            }
+            if (!readdirSync(dir).length) rmSync(dir, { recursive: true });
+        }
+    }
+
     deleteGame(code: string) {
+        this.deletePhotos(code);
         this.db.prepare("DELETE FROM sessions WHERE game_code = ?").run(code);
         this.db
             .prepare("DELETE FROM push_subscriptions WHERE game_code = ?")
@@ -207,6 +240,7 @@ export class Store {
 
     /** Ruimt spellen op die zoveel dagen niet veranderd zijn. */
     purgeIdle(now = Date.now(), days = MAX_IDLE_DAYS) {
+        this.purgePhotos(now);
         const cutoff = now - days * 24 * 60 * 60 * 1000;
         const old = this.db
             .prepare("SELECT code FROM games WHERE updated_at < ?")

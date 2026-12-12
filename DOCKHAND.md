@@ -156,6 +156,12 @@ Terugzetten (stop eerst de stack):
 docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/jetlag-data.tgz -C /data
 ```
 
+## Foto-vragen
+
+Zoekers kunnen een foto-vraag stellen (vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit.
+
+De foto's staan in `/data/photos/<spelcode>/`. Ze worden verwijderd zodra het spel terug naar de lobby gaat of verwijderd wordt, en uiterlijk 7 dagen na het uploaden.
+
 ## Meldingen op de telefoon
 
 In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de eigen telefoon. Ze komen ook als de app op de achtergrond staat. Je krijgt dan een melding bij:

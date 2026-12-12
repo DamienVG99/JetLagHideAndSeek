@@ -8,12 +8,19 @@
 //   POST /api/games/:code/join {name} meedoen
 //   GET  /api/games/:code             stand (Authorization: Bearer <token>)
 //   POST /api/games/:code/actions {action}
+//   POST /api/games/:code/photos?key=N  foto als antwoord op een foto-vraag
+//        (alleen het verstopteam; body = het plaatje, max 5 MB, jpeg/png/webp)
+//   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
 import {
     createServer as createHttpServer,
     type IncomingMessage,
     type ServerResponse,
 } from "node:http";
+
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 import { WebSocket, WebSocketServer } from "ws";
 
@@ -22,6 +29,7 @@ import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
     addPlayer,
+    answerPhoto,
     applyAction,
     createGame,
     type Game,
@@ -32,6 +40,18 @@ import {
 import { Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
+/** Maximale grootte van een foto (foto-vragen). */
+export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+
+/** Toegestane soorten foto, met de eerste bytes waaraan je ze herkent. */
+const PHOTO_TYPES: Record<string, (b: Buffer) => boolean> = {
+    "image/jpeg": (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+    "image/png": (b) =>
+        b.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex")),
+    "image/webp": (b) =>
+        b.subarray(0, 4).toString("latin1") === "RIFF" &&
+        b.subarray(8, 12).toString("latin1") === "WEBP",
+};
 
 export type ServerOptions = {
     dataDir: string;
@@ -213,6 +233,29 @@ export const createServer = async ({
             req.on("error", reject);
         });
 
+    /** Leest de ruwe body (een foto), met een harde grens op de grootte. */
+    const readBinary = (req: IncomingMessage, max: number) =>
+        new Promise<Buffer>((resolve, reject) => {
+            const declared = Number(req.headers["content-length"]);
+            if (declared > max) {
+                req.resume();
+                return reject(
+                    new GameError("Foto is te groot (max 5 MB)", 413),
+                );
+            }
+            let size = 0;
+            const chunks: Buffer[] = [];
+            req.on("data", (chunk: Buffer) => {
+                size += chunk.length;
+                if (size > max) {
+                    reject(new GameError("Foto is te groot (max 5 MB)", 413));
+                    req.destroy();
+                } else chunks.push(chunk);
+            });
+            req.on("end", () => resolve(Buffer.concat(chunks)));
+            req.on("error", reject);
+        });
+
     const send = (res: ServerResponse, status: number, body: unknown) => {
         res.writeHead(status, {
             "Content-Type": "application/json",
@@ -282,10 +325,77 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|photos(?:\/[a-f0-9]+)?))?$/,
         );
         if (match) {
             const [, code, sub] = match;
+            if (sub?.startsWith("photos")) {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const photoId = sub.split("/")[1];
+                if (method === "POST" && !photoId) {
+                    const key = Number(url.searchParams.get("key"));
+                    const type = String(req.headers["content-type"] ?? "")
+                        .split(";")[0]
+                        .trim()
+                        .toLowerCase();
+                    const check = PHOTO_TYPES[type];
+                    if (!check) {
+                        throw new GameError(
+                            "Alleen jpeg, png of webp is toegestaan",
+                            415,
+                        );
+                    }
+                    if (!Number.isInteger(key)) {
+                        throw new GameError("Vraag ontbreekt");
+                    }
+                    // Eerst de regels (verstopteam, open foto-vraag), dan pas lezen.
+                    const id = randomBytes(12).toString("hex");
+                    answerPhoto(game, playerId, key, { id, type });
+                    const bytes = await readBinary(req, MAX_PHOTO_BYTES);
+                    if (!bytes.length || !check(bytes)) {
+                        throw new GameError("Dit is geen geldige foto");
+                    }
+                    // Opnieuw laden: de stand kan tijdens het uploaden veranderd zijn.
+                    const fresh = loadGame(code);
+                    const next = answerPhoto(fresh, playerId, key, {
+                        id,
+                        type,
+                    });
+                    const dir = join(store.photosDir, game.code);
+                    await mkdir(dir, { recursive: true });
+                    await writeFile(join(dir, id), bytes);
+                    store.saveGame(next);
+                    broadcast(next);
+                    for (const note of gameEvents(fresh, next)) {
+                        notify(next, note, playerId);
+                    }
+                    return send(res, 200, { game: viewFor(next, playerId) });
+                }
+                if (method === "GET" && photoId) {
+                    const photo = [
+                        ...(game.round?.asked ?? []),
+                        ...game.results.flatMap((r) => r.asked),
+                    ].find((q) => q.photo?.id === photoId)?.photo;
+                    if (!photo) throw new GameError("Foto niet gevonden", 404);
+                    let bytes: Buffer;
+                    try {
+                        bytes = await readFile(
+                            join(store.photosDir, game.code, photoId),
+                        );
+                    } catch {
+                        throw new GameError("Foto is al opgeruimd", 404);
+                    }
+                    res.writeHead(200, {
+                        "Content-Type": photo.type,
+                        "Content-Length": bytes.length,
+                        "Cache-Control": "private, max-age=3600",
+                        "X-Content-Type-Options": "nosniff",
+                    });
+                    return res.end(bytes);
+                }
+                throw new GameError("Niet gevonden", 404);
+            }
             if (sub === "join" && method === "POST") {
                 const { name } = await readBody(req);
                 const result = addPlayer(loadGame(code), String(name ?? ""));
@@ -378,6 +488,10 @@ export const createServer = async ({
                     }
                 }
                 store.saveGame(next);
+                // Na het spel horen de foto's weg.
+                if (game.status === "playing" && next.status !== "playing") {
+                    store.deletePhotos(next.code);
+                }
                 broadcast(next);
                 // Delen uitgezet of spel gestopt: posities vergeten.
                 if (!next.options.shareLocations || next.status !== "playing") {
