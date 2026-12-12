@@ -30,7 +30,13 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
 } from "@/lib/context";
+import { gameState } from "@/lib/game-core";
 import { whenIdle } from "@/lib/loading";
+import {
+    activeSimulation,
+    simulateQuestions,
+    simulationReport,
+} from "@/lib/simulation";
 import { cn } from "@/lib/utils";
 import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
@@ -227,8 +233,24 @@ export const Map = ({ className }: { className?: string }) => {
                 }
             });
 
+            // Zoekers met een gesimuleerd punt: de kaart alsof de verstopper
+            // daar zit. Op een kopie, de echte vragen blijven ongewijzigd.
+            let shownQuestions = $questions;
+            const simulated = activeSimulation.get();
+            if (simulated && $hiderMode === false) {
+                const result = await simulateQuestions(
+                    $questions,
+                    simulated,
+                    gameState.get(),
+                );
+                shownQuestions = result.questions;
+                simulationReport.set(result.report);
+            } else {
+                simulationReport.set(null);
+            }
+
             mapGeoData = await applyQuestionsToMapGeoData(
-                $questions,
+                shownQuestions,
                 mapGeoData,
                 planningModeEnabled.get(),
                 (geoJSONObj, question) => {
@@ -459,6 +481,20 @@ export const Map = ({ className }: { className?: string }) => {
         $additionalMapGeoLocations,
         $polyGeoJSON,
     ]);
+
+    // Gesimuleerd punt aan/uit of verschoven: opnieuw rekenen, zonder de
+    // kaart te verplaatsen.
+    const $activeSimulation = useStore(activeSimulation);
+    const firstSimulation = useRef(true);
+    useEffect(() => {
+        if (!map) return;
+        if (firstSimulation.current) {
+            firstSimulation.current = false;
+            return;
+        }
+        const timer = setTimeout(() => latestRefresh.current(false), 250);
+        return () => clearTimeout(timer);
+    }, [map, $activeSimulation]);
 
     useEffect(() => {
         const intervalId = setInterval(async () => {

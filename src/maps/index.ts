@@ -1,5 +1,7 @@
 import type { Feature, FeatureCollection } from "geojson";
 
+import type { HiderPoint } from "@/lib/context";
+
 import {
     adjustPerMatching,
     hiderifyMatching,
@@ -29,23 +31,30 @@ import type { Question, Questions } from "./schema";
 
 export * from "./geo-utils";
 
-export const hiderifyQuestion = async (question: Question) => {
+/**
+ * Vul het antwoord in vanaf de plek van de verstopper: hider mode, of een
+ * andere plek (`hider`, bijv. het gesimuleerde punt van de zoekers).
+ */
+export const hiderifyQuestion = async (
+    question: Question,
+    hider?: HiderPoint,
+) => {
     if (question.data.drag) {
         switch (question.id) {
             case "radius":
-                question.data = await hiderifyRadius(question.data);
+                question.data = await hiderifyRadius(question.data, hider);
                 break;
             case "thermometer":
-                question.data = await hiderifyThermometer(question.data);
+                question.data = await hiderifyThermometer(question.data, hider);
                 break;
             case "tentacles":
-                question.data = await hiderifyTentacles(question.data);
+                question.data = await hiderifyTentacles(question.data, hider);
                 break;
             case "matching":
-                question.data = await hiderifyMatching(question.data);
+                question.data = await hiderifyMatching(question.data, hider);
                 break;
             case "measuring":
-                question.data = await hiderifyMeasuring(question.data);
+                question.data = await hiderifyMeasuring(question.data, hider);
                 break;
         }
     }

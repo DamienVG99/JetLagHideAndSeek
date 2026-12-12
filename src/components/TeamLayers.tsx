@@ -9,7 +9,7 @@ import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameState, replayRound, teamPositions } from "@/lib/game";
 
-const CATEGORY: Record<string, string> = {
+export const CATEGORY: Record<string, string> = {
     radius: "Radius",
     thermometer: "Thermometer",
     tentacles: "Tentacles",
@@ -17,7 +17,7 @@ const CATEGORY: Record<string, string> = {
     measuring: "Measuring",
 };
 
-const ANSWER: Record<string, (data: any) => string> = {
+export const ANSWER: Record<string, (data: any) => string> = {
     radius: (d) => (d.within ? t("inside") : t("outside")),
     thermometer: (d) => (d.warmer ? t("warmer") : t("colder")),
     matching: (d) => (d.same ? t("same") : t("different")),

@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 
-import { hiderMode } from "@/lib/context";
+import { hiderMode, type HiderPoint } from "@/lib/context";
 import { intersectWithAsync } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 import type { ThermometerQuestion } from "@/maps/schema";
@@ -23,8 +23,12 @@ export const adjustPerThermometer = async (
     );
 };
 
-export const hiderifyThermometer = (question: ThermometerQuestion) => {
-    const $hiderMode = hiderMode.get();
+export const hiderifyThermometer = (
+    question: ThermometerQuestion,
+    /** Andere plek dan hider mode (zoekers: gesimuleerd punt). */
+    at?: HiderPoint,
+) => {
+    const $hiderMode = at ?? hiderMode.get();
     if ($hiderMode === false) {
         return question;
     }
