@@ -89,16 +89,16 @@ export const questionModified = (..._: any[]) => {
 export const leafletMapContext = atom<Map | null>(null);
 
 export const defaultUnit = persistentAtom<Units>("defaultUnit", "miles");
-export const hiderMode = persistentAtom<
-    | false
-    | {
-          latitude: number;
-          longitude: number;
-      }
->("isHiderMode", false, {
-    encode: JSON.stringify,
-    decode: JSON.parse,
-});
+/** Een plek van de verstopper (hider mode of gesimuleerd punt). */
+export type HiderPoint = { latitude: number; longitude: number };
+export const hiderMode = persistentAtom<false | HiderPoint>(
+    "isHiderMode",
+    false,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
 export const triggerLocalRefresh = atom<number>(0);
 export const displayHidingZones = persistentAtom<boolean>(
     "displayHidingZones",

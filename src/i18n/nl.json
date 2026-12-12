@@ -1082,6 +1082,17 @@
     "Thermometer": "Thermometer",
     "You can ask questions once the hiding time is over.": "Vragen stellen kan pas als de verstoptijd voorbij is.",
     "already asked": "al gesteld",
+    "Simulated hider": "Gesimuleerde verstopper",
+    "Calculating…": "Bezig met rekenen…",
+    "Fits all {n} answers": "Past bij alle {n} antwoorden",
+    "No answers to compare yet": "Nog geen antwoorden om mee te vergelijken",
+    "Does not fit:": "Past niet bij:",
+    "{n}. {category}: answer {actual}, here {simulated}": "{n}. {category}: antwoord {actual}, hier {simulated}",
+    "Actual map": "Actuele kaart",
+    "Simulated point": "Gesimuleerd punt",
+    "Drag the purple point to where you think the hider is. Only you can see it.": "Sleep het paarse punt naar waar je denkt dat de verstopper zit. Alleen jij ziet het.",
+    "{n} answers could not be checked": "{n} antwoorden konden niet worden gecontroleerd",
+    "Move point to map center": "Punt naar het midden van de kaart",
     "Leave empty for the default of the chosen game size from the admin page.": "Laat leeg voor de standaard van de gekozen spelgrootte op de beheerpagina.",
     "Default for new games; each game size can have its own radius below. The game leader can still change it in the lobby.": "Standaard voor nieuwe spellen; elke spelgrootte kan hieronder een eigen straal hebben. De spelleider kan hem in de lobby nog aanpassen."
 }

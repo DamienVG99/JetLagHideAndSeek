@@ -7,6 +7,7 @@ import { toast } from "react-toastify";
 import { t } from "@/i18n";
 import {
     hiderMode,
+    type HiderPoint,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
@@ -334,8 +335,12 @@ export const adjustPerMeasuring = async (
     return modifyMapDataAsync(mapData, buffer, question.hiderCloser);
 };
 
-export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
-    const $hiderMode = hiderMode.get();
+export const hiderifyMeasuring = async (
+    question: MeasuringQuestion,
+    /** Andere plek dan hider mode (zoekers: gesimuleerd punt). */
+    at?: HiderPoint,
+) => {
+    const $hiderMode = at ?? hiderMode.get();
     if ($hiderMode === false) {
         return question;
     }
