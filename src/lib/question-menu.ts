@@ -152,6 +152,11 @@ export const addPresetQuestion = (category: MapMenuCategory, preset: any) => {
                     lngA: lng,
                     latB: b.geometry.coordinates[1],
                     lngB: b.geometry.coordinates[0],
+                    travelKm: turf.convertLength(
+                        preset.distance,
+                        preset.unit,
+                        "kilometers",
+                    ),
                 },
             });
             break;

@@ -1134,5 +1134,18 @@
     "Hider Lower": "Verstopper lager",
     "No street or path with a name found here": "Hier is geen straat of pad met een naam gevonden",
     "No bodies of water found in the play area": "Geen waterlichamen gevonden in het speelgebied",
-    "No elevation data for this location": "Geen hoogtegegevens voor deze plek"
+    "No elevation data for this location": "Geen hoogtegegevens voor deze plek",
+    "You have travelled {done} of the {needed} for this question. Ask anyway?": "Je hebt {done} van de {needed} gereisd voor deze vraag. Toch vragen?",
+    "Start point saved. Travel, then ask from your location.": "Startpunt vastgelegd. Ga reizen en stel de vraag daarna vanaf je locatie.",
+    "Use my GPS location as start anyway": "Toch mijn GPS-plek als start gebruiken",
+    "Thermometer: save your start point, travel at least {km}, then ask from where you are.": "Thermometer: leg je startpunt vast, reis minstens {km} en stel de vraag dan vanaf waar je bent.",
+    "Thermometer: save your start point, travel, then ask from where you are.": "Thermometer: leg je startpunt vast, ga reizen en stel de vraag dan vanaf waar je bent.",
+    "Start here (my location)": "Hier starten (mijn locatie)",
+    "Start saved at {time} · {km} from start": "Start vastgelegd om {time} · {km} van de start",
+    "Start again here": "Opnieuw hier starten",
+    "Use Start on the map as start point": "Start op de kaart als startpunt gebruiken",
+    "GPS off? Set Start on the map (drag or type it), then use it as start point.": "GPS uit? Zet Start op de kaart (slepen of invullen) en gebruik die als startpunt.",
+    "Ask with End on the map": "Vragen met Eind op de kaart",
+    "GPS off? Set End on the map to where you are now, then ask with End on the map.": "GPS uit? Zet Eind op de kaart op waar je nu bent en vraag met Eind op de kaart.",
+    "Ask: I am at the end point (my location)": "Vragen: ik ben bij het eindpunt (mijn locatie)"
 }
