@@ -780,3 +780,22 @@ test("vragenmenu: randomize bij radius valt terug op de stralen uit het menu", (
     const q = g.game.questions.find((x: any) => x.key === 1) as any;
     assert.equal(q.data.radius, 4);
 });
+
+test("move: het getal {move} van de kaart gaat voor rules.json", () => {
+    const withVar = {
+        ...content,
+        cards: content.cards.map((c) =>
+            c.id === "move"
+                ? {
+                      ...c,
+                      variables: { move: { small: 3, medium: 3, large: 3 } },
+                  }
+                : c,
+        ),
+        rules: { ...rules, move: undefined } as typeof rules,
+    };
+    const g = setup(["move#1"], undefined, withVar);
+    g.act(g.bram, { type: "play-card", card: "move#1" }, 32);
+    const m = g.game.round!.moves[0];
+    assert.equal(m.endsAt - m.at, 3 * MIN);
+});

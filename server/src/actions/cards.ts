@@ -164,7 +164,7 @@ const playCard = (
     }
     // Move: de hele hand gaat weg, ook wat je als kosten had gekozen.
     if (effect.kind === "move") {
-        if (!content.rules.move) {
+        if (!content.rules.move && !card.variables?.move) {
             throw new GameError(
                 "De move-tijd staat niet in de regels (rules.json)",
             );
@@ -434,8 +434,10 @@ const playCard = (
             // Verstoptijd staat stil en de zoekers wachten tot de klok om is.
             // De oude halte wordt aan de zoekers getoond; de nieuwe moet weer
             // op een halte vastgezet worden.
+            // Het getal `{move}` van de kaart (per spelgrootte) gaat voor
+            // `move.minutes` uit rules.json: één plek is genoeg.
             const minutes = valueForSize(
-                content.rules.move!.minutes,
+                (card.variables?.move ?? content.rules.move!.minutes)!,
                 game.size,
             );
             round = log(
