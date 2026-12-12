@@ -378,6 +378,7 @@ const Lobby = () => {
                 >
                     Leave game
                 </Button>
+                {host && <GameOptionsBlock />}
                 {host && inLobby && <ContentStatus />}
                 {host &&
                     (inLobby ? (
@@ -402,6 +403,38 @@ const Lobby = () => {
                     ))}
             </div>
         </>
+    );
+};
+
+/** Spelopties (spelleider): posities delen met teamgenoten en berichten. */
+const GameOptionsBlock = () => {
+    const game = useStore(gameState)!;
+    const options = game.options ?? { shareLocations: false, chat: true };
+    const toggle = (option: "shareLocations" | "chat", label: string) => (
+        <label className="flex items-center gap-2 text-sm">
+            <input
+                type="checkbox"
+                className="h-4 w-4"
+                checked={options[option]}
+                onChange={(e) =>
+                    sendAction({
+                        type: "set-option",
+                        option,
+                        value: e.target.checked,
+                    })
+                }
+            />
+            {label}
+        </label>
+    );
+    return (
+        <div className="flex w-full flex-col gap-1">
+            {toggle(
+                "shareLocations",
+                "Teammates see each other's live location",
+            )}
+            {toggle("chat", "Messages between players")}
+        </div>
     );
 };
 

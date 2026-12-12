@@ -31,8 +31,12 @@ export const normalizeGame = (raw: any): Game => ({
         finalHand: r.finalHand ?? [],
         scoreMs: r.scoreMs ?? r.seekingMs,
         asked: r.asked ?? [],
+        questions: r.questions ?? [],
+        hiderLocation: r.hiderLocation ?? null,
         log: r.log ?? [],
     })),
+    options: { shareLocations: false, chat: true, ...raw.options },
+    messages: raw.messages ?? [],
 });
 
 const hash = (token: string) =>

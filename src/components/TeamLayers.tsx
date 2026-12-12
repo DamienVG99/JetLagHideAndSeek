@@ -1,0 +1,153 @@
+// Kaartlagen voor het spel: teamgenoten (als posities delen aan staat) en de
+// tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
+import { useStore } from "@nanostores/react";
+import * as L from "leaflet";
+import { useEffect } from "react";
+
+import { Button } from "@/components/ui/button";
+import { leafletMapContext } from "@/lib/context";
+import { gameState, replayRound, teamPositions } from "@/lib/game";
+
+const CATEGORY: Record<string, string> = {
+    radius: "Radius",
+    thermometer: "Thermometer",
+    tentacles: "Tentacles",
+    matching: "Matching",
+    measuring: "Measuring",
+};
+
+const ANSWER: Record<string, (data: any) => string> = {
+    radius: (d) => (d.within ? "inside" : "outside"),
+    thermometer: (d) => (d.warmer ? "warmer" : "colder"),
+    matching: (d) => (d.same ? "same" : "different"),
+    measuring: (d) => (d.hiderCloser ? "closer" : "further"),
+    tentacles: (d) =>
+        d.location ? (d.location.properties?.name ?? "a place") : "none",
+};
+
+const escape = (text: string) =>
+    text.replace(
+        /[&<>"']/g,
+        (c) =>
+            ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+            })[c]!,
+    );
+
+export const TeamLayers = () => {
+    const map = useStore(leafletMapContext);
+    const positions = useStore(teamPositions);
+    const game = useStore(gameState);
+    const replay = useStore(replayRound);
+
+    // Teamgenoten
+    useEffect(() => {
+        if (!map) return;
+        const layer = L.layerGroup().addTo(map);
+        for (const position of positions) {
+            const name =
+                game?.players.find((p) => p.id === position.playerId)?.name ??
+                "?";
+            const ageMin = Math.round((Date.now() - position.at) / 60_000);
+            // DOM-marker: labels van canvas-cirkels blijven soms staan.
+            L.marker([position.lat, position.lng], {
+                icon: L.divIcon({
+                    className: "",
+                    html: `<div style="width:16px;height:16px;border-radius:9999px;background:#16a34a;border:2px solid #fff;box-shadow:0 0 3px #000"></div>`,
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8],
+                }),
+                keyboard: false,
+            })
+                .bindTooltip(
+                    `${escape(name)}${ageMin >= 1 ? ` (${ageMin} min)` : ""}`,
+                    { permanent: true, direction: "top", offset: [0, -8] },
+                )
+                .addTo(layer);
+        }
+        return () => {
+            layer.remove();
+        };
+    }, [map, positions, game?.players]);
+
+    // Tijdlijn van een afgelopen ronde
+    useEffect(() => {
+        if (!map || !replay) return;
+        const layer = L.featureGroup().addTo(map);
+        const asked = replay.asked ?? [];
+        asked.forEach((info, i) => {
+            const question: any = (replay.questions ?? []).find(
+                (q: any) => q?.key === info.key,
+            );
+            const d = question?.data;
+            if (!d) return;
+            const at =
+                question.id === "thermometer"
+                    ? [d.latB, d.lngB]
+                    : [d.lat, d.lng];
+            if (typeof at[0] !== "number") return;
+            const time = new Date(info.askedAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+            const answer = info.vetoed
+                ? "vetoed"
+                : info.answeredAt
+                  ? (ANSWER[question.id]?.(d) ?? "")
+                  : "no answer";
+            L.marker(at as [number, number], {
+                icon: L.divIcon({
+                    className: "",
+                    html: `<div style="background:#1d4ed8;color:#fff;border-radius:9999px;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-weight:700;border:2px solid #fff">${i + 1}</div>`,
+                    iconSize: [24, 24],
+                    iconAnchor: [12, 12],
+                }),
+            })
+                .bindTooltip(
+                    `${i + 1}. ${escape(CATEGORY[question.id] ?? question.id)} · ${time} · ${escape(answer)}${info.late ? " (late)" : ""}`,
+                )
+                .addTo(layer);
+        });
+        if (replay.hiderLocation) {
+            L.marker([replay.hiderLocation.lat, replay.hiderLocation.lng], {
+                icon: L.divIcon({
+                    className: "",
+                    html: `<div style="font-size:28px;line-height:28px;text-shadow:0 0 3px #000">⭐</div>`,
+                    iconSize: [28, 28],
+                    iconAnchor: [14, 14],
+                }),
+            })
+                .bindTooltip("Hiding spot", {
+                    permanent: true,
+                    direction: "top",
+                })
+                .addTo(layer);
+        }
+        const bounds = layer.getBounds();
+        if (bounds.isValid()) map.fitBounds(bounds.pad(0.3), { maxZoom: 15 });
+        return () => {
+            layer.remove();
+        };
+    }, [map, replay]);
+
+    if (!replay) return null;
+    return (
+        <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
+            <span>
+                Round {replay.number}: {(replay.asked ?? []).length} questions
+                {replay.hiderLocation ? " and the hiding spot (⭐)" : ""}
+            </span>
+            <Button
+                size="sm"
+                variant="outline"
+                onClick={() => replayRound.set(null)}
+            >
+                Close
+            </Button>
+        </div>
+    );
+};
