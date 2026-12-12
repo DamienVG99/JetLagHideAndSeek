@@ -19,7 +19,7 @@ test("de voorbeeldbestanden zijn geldig", async () => {
     const content = await loadContent(examples);
     assert.equal(content.ok, true, content.errors.join("\n"));
     const summary = summarizeContent(content);
-    assert.equal(summary.deckSize, 7);
+    assert.equal(summary.deckSize, 13);
     // De samenvatting bevat geen kaartteksten
     assert.ok(!JSON.stringify(summary).includes("Verzonnen"));
 });
