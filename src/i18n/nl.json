@@ -983,6 +983,8 @@
     "✓ Test your setup with Planning Mode if desired": "✓ Test eventueel met de planningsmodus",
     "✓ Use Hider Mode for automatic question answering": "✓ Gebruik hider mode om vragen automatisch te beantwoorden",
     "📍 Locked at {stop}": "📍 Vast op {stop}",
+    "({distance} m away)": "({distance} m hiervandaan)",
+    "hiding zone {radius}": "verstopgebied {radius}",
     "🔔 Notifications on": "🔔 Meldingen aan",
     "🔕 Notifications off": "🔕 Meldingen uit",
     "Add a number": "Getal toevoegen",

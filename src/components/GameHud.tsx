@@ -1520,8 +1520,11 @@ const ChatDialog = ({ game }: { game: GameState }) => {
 };
 
 /** Waar de verstopper vaststaat (na de verstoptijd), of een knop om vast te zetten. */
+const UNIT_SHORT = { meters: "m", kilometers: "km", miles: "mi" } as const;
+
 const LockStatus = ({ game }: { game: GameState }) => {
     const lock = useStore(hiderLock);
+    const zone = game.rules?.hidingZone;
     const current =
         lock?.code === game.code && lock.round === game.round?.number
             ? lock
@@ -1531,7 +1534,9 @@ const LockStatus = ({ game }: { game: GameState }) => {
             <div className="rounded bg-sky-500/20 px-2 py-1 text-xs">
                 {t("📍 Locked at {stop}", { stop: current.stop.name })}
                 {current.stop.distanceM > 0 &&
-                    ` (${Math.round(current.stop.distanceM)} m)`}
+                    ` ${t("({distance} m away)", { distance: Math.round(current.stop.distanceM) })}`}
+                {zone &&
+                    ` · ${t("hiding zone {radius}", { radius: `${zone.radius} ${UNIT_SHORT[zone.unit]}` })}`}
             </div>
         );
     }
