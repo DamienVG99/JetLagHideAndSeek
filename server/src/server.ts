@@ -22,6 +22,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
+import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { type Content, loadContent, summarizeContent } from "./content.ts";
 import {
@@ -48,13 +49,20 @@ export type ServerOptions = {
     adminPassword?: string;
     /** Contact voor de pushdiensten: https://jouw-domein of mailto:... */
     pushSubject?: string;
+    /** Adres van de eigen Overpass-server, voor de status op de beheerpagina. */
+    overpassUrl?: string;
+    /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
+    alertWebhookUrl?: string;
 };
 
 export const createServer = async ({
     dataDir,
     adminPassword,
     pushSubject,
+    overpassUrl,
+    alertWebhookUrl,
 }: ServerOptions) => {
+    const alerter = createAlerter(alertWebhookUrl);
     const store = new Store(dataDir);
     const push = await createPush(
         dataDir,
@@ -138,6 +146,9 @@ export const createServer = async ({
             return;
         }
         console.warn("Fout in de app:", message);
+        alerter.notify(
+            `${message} (${text(body?.page, 100) ?? "onbekende pagina"})`,
+        );
         clientErrors.set(key, {
             message,
             stack,
@@ -154,6 +165,7 @@ export const createServer = async ({
     };
 
     const admin = createAdmin({
+        getOverpassStatus: () => checkOverpass(overpassUrl),
         getClientErrors: () =>
             [...clientErrors.values()].sort((a, b) => b.last - a.last),
         dataDir,
@@ -567,6 +579,7 @@ export const createServer = async ({
             for (const set of sockets.values()) {
                 for (const { ws } of set) ws.terminate();
             }
+            alerter.stop();
             wss.close();
             await new Promise<void>((resolve) => http.close(() => resolve()));
             store.close();
