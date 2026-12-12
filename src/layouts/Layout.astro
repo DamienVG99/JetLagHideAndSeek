@@ -55,6 +55,8 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
         />
         <script>
             import "@/lib/errorReporting";
+            // Service worker: app werkt zonder netwerk, en meldingen.
+            import "@/pwa";
         </script>
         <meta name="generator" content={Astro.generator} />
         <!-- HTML Meta Tags -->

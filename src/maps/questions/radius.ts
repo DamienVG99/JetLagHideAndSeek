@@ -1,7 +1,7 @@
 import * as turf from "@turf/turf";
 
 import { hiderMode } from "@/lib/context";
-import { arcBuffer, arcDistance, modifyMapData } from "@/maps/geo-utils";
+import { arcBuffer, arcDistance, modifyMapDataAsync } from "@/maps/geo-utils";
 import type { RadiusQuestion } from "@/maps/schema";
 
 export const adjustPerRadius = async (
@@ -17,7 +17,8 @@ export const adjustPerRadius = async (
         question.unit,
     );
 
-    return modifyMapData(mapData, circle, question.within);
+    // Zwaar rekenwerk in de worker (zie geo-utils/offMainThread)
+    return modifyMapDataAsync(mapData, circle, question.within);
 };
 
 export const hiderifyRadius = async (question: RadiusQuestion) => {

@@ -755,8 +755,16 @@ const base64ToBytes = (value: string) => {
     return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 };
 
-/** De service worker voor meldingen (public/push-sw.js), actief. */
+/**
+ * De service worker van de app (sw.js, met de meldingen uit push-sw.js).
+ * Zonder die worker (bijv. tijdens ontwikkelen) alleen push-sw.js.
+ */
 const serviceWorker = async () => {
+    const ready = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+    ]);
+    if (ready) return ready;
     const registration = await navigator.serviceWorker.register(
         `${import.meta.env.BASE_URL.replace(/\/?$/, "/")}push-sw.js`,
     );

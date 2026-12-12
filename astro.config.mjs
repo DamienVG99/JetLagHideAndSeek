@@ -30,9 +30,44 @@ export default defineConfig({
             applyBaseStyles: false,
         }),
         AstroPWA({
+            // Nieuwe versie: meteen gebruiken (geen "update beschikbaar"-knop).
+            registerType: "autoUpdate",
             workbox: {
-                // Rekenmodule van arcgis (2,8 MB) niet in de precache.
+                // Rekenmodule van arcgis (2,8 MB) niet in de precache, wel
+                // bij eerste gebruik bewaard (zie runtimeCaching).
                 globIgnores: ["**/arcgis/**"],
+                // Meldingen van de spelserver (public/push-sw.js)
+                importScripts: ["push-sw.js"],
+                // De spelserver en Overpass nooit vanuit de cache beantwoorden.
+                navigateFallbackDenylist: [/^\/api\//, /^\/overpass\//],
+                runtimeCaching: [
+                    {
+                        // Kaarttegels die je bekeken hebt blijven bewaard,
+                        // zodat de kaart bij slecht bereik blijft werken.
+                        urlPattern: ({ url }) =>
+                            /(^|\.)(basemaps\.cartocdn\.com|tile\.openstreetmap\.org|tile\.thunderforest\.com)$/.test(
+                                url.hostname,
+                            ),
+                        handler: "CacheFirst",
+                        options: {
+                            cacheName: "map-tiles",
+                            expiration: {
+                                maxEntries: 5000,
+                                maxAgeSeconds: 30 * 24 * 60 * 60,
+                            },
+                            cacheableResponse: { statuses: [0, 200] },
+                        },
+                    },
+                    {
+                        // Gegevens van de app zelf (vliegvelden, kustlijn,
+                        // rekenmodule): eerst de cache, op de achtergrond verversen.
+                        urlPattern: ({ url, sameOrigin }) =>
+                            sameOrigin &&
+                            /\.(json|geojson|wasm)$/.test(url.pathname),
+                        handler: "StaleWhileRevalidate",
+                        options: { cacheName: "app-data" },
+                    },
+                ],
             },
             manifest: {
                 name: "Jet Lag Hide and Seek Map Generator",

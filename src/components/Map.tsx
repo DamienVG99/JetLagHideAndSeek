@@ -30,7 +30,7 @@ import {
     triggerLocalRefresh,
 } from "@/lib/context";
 import { cn } from "@/lib/utils";
-import { applyQuestionsToMapGeoData, holedMask } from "@/maps";
+import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
 import { clearCache, determineMapBoundaries } from "@/maps/api";
 
@@ -198,7 +198,7 @@ export const Map = ({ className }: { className?: string }) => {
 
             mapGeoData = {
                 type: "FeatureCollection",
-                features: [holedMask(mapGeoData!)!],
+                features: [(await holedMaskAsync(mapGeoData!))!],
             };
 
             map.eachLayer((layer: any) => {
@@ -216,7 +216,9 @@ export const Map = ({ className }: { className?: string }) => {
             questionFinishedMapData.set(mapGeoData);
 
             if (autoZoom.get() && focus) {
-                const bbox = turf.bbox(holedMask(mapGeoData) as any);
+                const bbox = turf.bbox(
+                    (await holedMaskAsync(mapGeoData as any)) as any,
+                );
                 const bounds = [
                     [bbox[1], bbox[0]],
                     [bbox[3], bbox[2]],

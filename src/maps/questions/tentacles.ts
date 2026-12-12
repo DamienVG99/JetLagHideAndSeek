@@ -6,7 +6,7 @@ import {
     arcBuffer,
     arcDistance,
     geoSpatialVoronoi,
-    safeUnion,
+    intersectWithAsync,
 } from "@/maps/geo-utils";
 import type { TentacleQuestion, Units } from "@/maps/schema";
 
@@ -92,9 +92,7 @@ export const adjustPerTentacle = async (
         question.unit,
     );
 
-    return turf.intersect(
-        turf.featureCollection([safeUnion(mapData), correctPolygon, circle]),
-    );
+    return intersectWithAsync(mapData, correctPolygon as any, circle);
 };
 
 export const hiderifyTentacles = async (question: TentacleQuestion) => {

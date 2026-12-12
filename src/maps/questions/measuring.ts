@@ -28,7 +28,7 @@ import {
     connectToSeparateLines,
     groupObjects,
     holedMask,
-    modifyMapData,
+    modifyMapDataAsync,
 } from "@/maps/geo-utils";
 import type {
     APILocations,
@@ -330,7 +330,7 @@ export const adjustPerMeasuring = async (
 
     if (buffer === false) return mapData;
 
-    return modifyMapData(mapData, buffer, question.hiderCloser);
+    return modifyMapDataAsync(mapData, buffer, question.hiderCloser);
 };
 
 export const hiderifyMeasuring = async (question: MeasuringQuestion) => {
