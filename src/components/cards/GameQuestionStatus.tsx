@@ -1,5 +1,6 @@
 // Status van een vraag in een spel: stellen, wachten op antwoord, beantwoord.
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 import { useState } from "react";
 import { toast } from "react-toastify";
 
@@ -16,6 +17,9 @@ import {
     serverNow,
 } from "@/lib/game";
 import { cn } from "@/lib/utils";
+
+const formatKm = (km: number) =>
+    km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(1)} km`;
 
 /** Slechter dan dit (meters) en de app vraagt eerst of de GPS-plek klopt. */
 const GPS_ACCURACY_LIMIT_M = 50;
@@ -37,6 +41,8 @@ export const GameQuestionStatus = ({
             accuracy: number | null;
         };
         accuracy: number;
+        /** Startpunt van een thermometer vastleggen, of de vraag stellen. */
+        purpose: "start" | "ask";
     } | null>(null);
     const round = game?.status === "playing" ? game.round : null;
     if (!game || !round) return null;
@@ -84,12 +90,38 @@ export const GameQuestionStatus = ({
         }
     };
 
-    /** De marker van de vraag op een positie zetten. */
-    const moveMarker = (latitude: number, longitude: number) => {
-        const question = $questions.find((q) => q.key === questionKey);
+    const question = $questions.find((q) => q.key === questionKey);
+    const thermometer = question?.id === "thermometer";
+    const thermo: any = thermometer ? question!.data : null;
+    /** Thermometer: startpunt (A) is vastgelegd; pas dan reizen en vragen. */
+    const started = !!thermo?.startedAt;
+    const travelled = thermo
+        ? turf.distance(
+              [thermo.lngA, thermo.latA],
+              [thermo.lngB, thermo.latB],
+              { units: "kilometers" },
+          )
+        : 0;
+
+    /**
+     * De marker van de vraag op een positie zetten. Bij een thermometer is
+     * "start" punt A (begin van de reis) en "ask" punt B (waar je nu bent).
+     */
+    const moveMarker = (
+        latitude: number,
+        longitude: number,
+        purpose: "start" | "ask" = "ask",
+    ) => {
         if (!question) return;
         const data: any = question.data;
-        if (question.id === "thermometer") {
+        if (thermometer && purpose === "start") {
+            data.latA = latitude;
+            data.lngA = longitude;
+            // B begint op A; hij schuift mee als je bij het stellen je plek gebruikt.
+            data.latB = latitude;
+            data.lngB = longitude;
+            data.startedAt = Date.now();
+        } else if (thermometer) {
             data.latB = latitude;
             data.lngB = longitude;
         } else {
@@ -99,11 +131,31 @@ export const GameQuestionStatus = ({
         questionModified();
     };
 
+    /** Thermometer: genoeg gereisd? Anders eerst bevestigen. */
+    const travelledEnough = (latitude: number, longitude: number) => {
+        if (!thermo?.travelKm) return true;
+        const km = turf.distance(
+            [thermo.lngA, thermo.latA],
+            [longitude, latitude],
+            { units: "kilometers" },
+        );
+        if (km >= thermo.travelKm) return true;
+        return confirm(
+            t(
+                "You have travelled {done} of the {needed} for this question. Ask anyway?",
+                { done: formatKm(km), needed: formatKm(thermo.travelKm) },
+            ),
+        );
+    };
+
     /**
      * Vraag stellen vanaf de GPS-positie. Is die onnauwkeurig, dan eerst
      * vragen: toch versturen, of de marker zelf goed zetten (overrule).
      */
-    const askFromLocation = async (force = false) => {
+    const askFromLocation = async (
+        force = false,
+        purpose: "start" | "ask" = "ask",
+    ) => {
         setAsking(true);
         try {
             const position = force
@@ -122,10 +174,22 @@ export const GameQuestionStatus = ({
                 position.accuracy !== null &&
                 position.accuracy > GPS_ACCURACY_LIMIT_M
             ) {
-                setUnsure({ position, accuracy: position.accuracy });
+                setUnsure({ position, accuracy: position.accuracy, purpose });
                 return;
             }
             setUnsure(null);
+            if (purpose === "start") {
+                moveMarker(position.latitude, position.longitude, "start");
+                toast.success(
+                    t(
+                        "Start point saved. Travel, then ask from your location.",
+                    ),
+                );
+                return;
+            }
+            if (!travelledEnough(position.latitude, position.longitude)) {
+                return;
+            }
             moveMarker(position.latitude, position.longitude);
             await send();
         } finally {
@@ -135,6 +199,7 @@ export const GameQuestionStatus = ({
 
     /** Overrule: de vraag stellen op de plek van de marker, zonder GPS. */
     const askAtMarker = async () => {
+        if (thermo && !travelledEnough(thermo.latB, thermo.lngB)) return;
         setAsking(true);
         setUnsure(null);
         try {
@@ -157,9 +222,11 @@ export const GameQuestionStatus = ({
                     <Button
                         size="sm"
                         disabled={disabled}
-                        onClick={() => askFromLocation(true)}
+                        onClick={() => askFromLocation(true, unsure.purpose)}
                     >
-                        {t("Ask at my GPS location anyway")}
+                        {unsure.purpose === "start"
+                            ? t("Use my GPS location as start anyway")
+                            : t("Ask at my GPS location anyway")}
                     </Button>
                     <Button
                         size="sm"
@@ -170,6 +237,7 @@ export const GameQuestionStatus = ({
                             moveMarker(
                                 unsure.position.latitude,
                                 unsure.position.longitude,
+                                unsure.purpose,
                             );
                             setUnsure(null);
                         }}
@@ -184,29 +252,107 @@ export const GameQuestionStatus = ({
                         {t("Cancel")}
                     </Button>
                 </div>
+            ) : thermometer && !started ? (
+                <>
+                    <span className="text-center text-xs text-muted-foreground">
+                        {thermo?.travelKm
+                            ? t(
+                                  "Thermometer: save your start point, travel at least {km}, then ask from where you are.",
+                                  { km: formatKm(thermo.travelKm) },
+                              )
+                            : t(
+                                  "Thermometer: save your start point, travel, then ask from where you are.",
+                              )}
+                    </span>
+                    <Button
+                        size="sm"
+                        disabled={asking || round.endedAt !== null}
+                        onClick={() => askFromLocation(false, "start")}
+                    >
+                        {t("Start here (my location)")}
+                    </Button>
+                </>
             ) : (
-                <Button
-                    size="sm"
-                    disabled={disabled}
-                    onClick={() => askFromLocation()}
-                >
-                    {asking ? t("Asking…") : t("Ask from my location")}
-                </Button>
+                <>
+                    {thermometer && (
+                        <span className="text-center text-xs text-muted-foreground">
+                            {t("Start saved at {time} · {km} from start", {
+                                time: new Date(
+                                    thermo.startedAt,
+                                ).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                }),
+                                km: formatKm(travelled),
+                            })}
+                        </span>
+                    )}
+                    <Button
+                        size="sm"
+                        disabled={disabled}
+                        onClick={() => askFromLocation()}
+                    >
+                        {asking
+                            ? t("Asking…")
+                            : thermometer
+                              ? t("Ask: I am at the end point (my location)")
+                              : t("Ask from my location")}
+                    </Button>
+                    {thermometer && (
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={asking}
+                            onClick={() => askFromLocation(false, "start")}
+                        >
+                            {t("Start again here")}
+                        </Button>
+                    )}
+                </>
             )}
             {/* Overrule: als de GPS niet klopt, de marker gebruiken. */}
-            <Button
-                size="sm"
-                variant="outline"
-                disabled={disabled}
-                onClick={askAtMarker}
-            >
-                {t("Ask at the marker")}
-            </Button>
-            <span className="text-center text-xs text-muted-foreground">
-                {t(
-                    "GPS off? Drag the marker on the map to where you are, then ask at the marker.",
-                )}
-            </span>
+            {thermometer && !started ? (
+                <>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={asking}
+                        onClick={() => {
+                            thermo.startedAt = Date.now();
+                            questionModified();
+                        }}
+                    >
+                        {t("Use Start on the map as start point")}
+                    </Button>
+                    <span className="text-center text-xs text-muted-foreground">
+                        {t(
+                            "GPS off? Set Start on the map (drag or type it), then use it as start point.",
+                        )}
+                    </span>
+                </>
+            ) : (
+                <>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={disabled}
+                        onClick={askAtMarker}
+                    >
+                        {thermometer
+                            ? t("Ask with End on the map")
+                            : t("Ask at the marker")}
+                    </Button>
+                    <span className="text-center text-xs text-muted-foreground">
+                        {thermometer
+                            ? t(
+                                  "GPS off? Set End on the map to where you are now, then ask with End on the map.",
+                              )
+                            : t(
+                                  "GPS off? Drag the marker on the map to where you are, then ask at the marker.",
+                              )}
+                    </span>
+                </>
+            )}
             {(hiding || busy || cursed) && (
                 <span className="text-center text-xs text-muted-foreground">
                     {hiding

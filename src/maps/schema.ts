@@ -72,6 +72,10 @@ const thermometerQuestionSchema = z
             .min(-180, "Longitude must not overlap with the antemeridian")
             .max(180, "Longitude must not overlap with the antemeridian"),
         warmer: z.boolean().default(true),
+        /** Spel: moment waarop de zoekers hun startpunt (A) vastlegden. */
+        startedAt: z.number().optional(),
+        /** Spel: afstand die de zoekers moeten reizen (uit het vragenmenu), in km. */
+        travelKm: z.number().positive().optional(),
         colorA: iconColorSchema.default(() => randomColorExcluding(["green"])),
         colorB: iconColorSchema.default(() => randomColorExcluding(["green"])),
         /** Note that drag is now synonymous with unlocked */
