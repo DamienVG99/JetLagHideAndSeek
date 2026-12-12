@@ -3,6 +3,7 @@
 //   GET  /healthcheck
 //   GET  /api/content                 samenvatting kaarten/regels (zonder teksten)
 //   POST /api/content/reload          bestanden opnieuw inlezen (beheer of lokaal)
+//   GET  /api/tiles/map.pmtiles       eigen kaartbestand (Range), zie tiles.ts
 //   *    /api/admin/...                beheer, zie admin.ts (X-Admin-Password)
 //   POST /api/games            {name} nieuw spel; jij bent spelleider
 //   POST /api/games/:code/join {name} meedoen
@@ -30,6 +31,7 @@ import {
     viewFor,
 } from "./game.ts";
 import { Store } from "./store.ts";
+import { serveTiles } from "./tiles.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
 
@@ -249,6 +251,12 @@ export const createServer = async ({
         }
         if (path === "/api/content" && method === "GET") {
             return send(res, 200, summarizeContent(content));
+        }
+        if (
+            path === "/api/tiles/map.pmtiles" &&
+            (method === "GET" || method === "HEAD")
+        ) {
+            return serveTiles(dataDir, req, res);
         }
         const adminAnswer = await admin.handle(req, path, method, () =>
             readBody(req),

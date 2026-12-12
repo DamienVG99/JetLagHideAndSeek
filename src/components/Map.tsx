@@ -39,6 +39,7 @@ import { clearCache, determineMapBoundaries } from "@/maps/api";
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
 import { MapPrint } from "./MapPrint";
+import { OfflineMapLayer } from "./OfflineMapLayer";
 import { PolygonDraw } from "./PolygonDraw";
 
 const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
@@ -92,6 +93,9 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
                     />
                 );
             break;
+
+        case "offline":
+            return <OfflineMapLayer />;
 
         case "osmcarto":
             return (
