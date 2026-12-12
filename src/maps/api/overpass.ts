@@ -521,12 +521,19 @@ export const findPlacesSpecificInZone = async (
     );
 };
 
+const MAX_NEAREST_RADIUS_MILES = 300;
+
 export const nearestToQuestion = async (
     question: HomeGameMatchingQuestions | HomeGameMeasuringQuestions,
 ) => {
     let radius = 30;
     let instances: any = { features: [] };
+    // Zonder grens liep dit eindeloos door als Overpass faalde (elk antwoord
+    // leeg), en bleef de telefoon van de verstopper de rest van het spel laden.
     while (instances.features.length === 0) {
+        if (radius > MAX_NEAREST_RADIUS_MILES) {
+            throw new Error(`No ${question.type} found nearby`);
+        }
         instances = await findTentacleLocations(
             {
                 lat: question.lat,

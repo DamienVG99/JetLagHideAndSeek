@@ -38,6 +38,7 @@ import {
     trainStations,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
+import { whenIdle } from "@/lib/loading";
 import { cn } from "@/lib/utils";
 import {
     BLANK_GEOJSON,
@@ -113,6 +114,8 @@ export const ZoneSidebar = () => {
     const setStations = trainStations.set;
     const sidebarRef = useRef<HTMLDivElement>(null);
     const [importUrl, setImportUrl] = useState("");
+    const [zonesRetry, setZonesRetry] = useState(0);
+    const [showRetry, setShowRetry] = useState(0);
 
     const removeHidingZones = () => {
         if (!map) return;
@@ -179,7 +182,13 @@ export const ZoneSidebar = () => {
     };
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        if (!map) return;
+        // Bezig (bijv. de kaart rekent de antwoorden van de verstopper uit):
+        // daarna opnieuw proberen, in plaats van de haltes nooit te laden.
+        if (isLoading.get()) {
+            whenIdle("hiding-zones", () => setZonesRetry((n) => n + 1));
+            return;
+        }
 
         const initializeHidingZones = async () => {
             isLoading.set(true);
@@ -363,8 +372,12 @@ export const ZoneSidebar = () => {
 
                     const englishName = extractStationName(nearestTrainStation);
 
-                    if (!englishName)
-                        return toast.error(t("No English name found"));
+                    if (!englishName) {
+                        // Alleen dit filter overslaan; met return bleef de
+                        // app op "laden" staan.
+                        toast.warning(t("No English name found"));
+                        continue;
+                    }
 
                     if (question.data.type === "same-first-letter-station") {
                         const letter = englishName[0].toUpperCase();
@@ -449,15 +462,22 @@ export const ZoneSidebar = () => {
         };
 
         if ($displayHidingZones && $questionFinishedMapData) {
-            initializeHidingZones().catch((error) => {
-                console.log("Error in hiding zone initialization:", error);
-                toast.error(
-                    t("An error occurred during hiding zone initialization"),
-                    { toastId: "hiding-zone-initialization-error" },
-                );
-            });
+            initializeHidingZones()
+                .catch((error) => {
+                    console.log("Error in hiding zone initialization:", error);
+                    toast.error(
+                        t(
+                            "An error occurred during hiding zone initialization",
+                        ),
+                        { toastId: "hiding-zone-initialization-error" },
+                    );
+                })
+                // Nooit op "laden" laten staan: dat blokkeerde elke latere
+                // kaartverversing en het zoeken naar haltes tot herladen.
+                .finally(() => isLoading.set(false));
         }
     }, [
+        zonesRetry,
         $questionFinishedMapData,
         $displayHidingZones,
         $displayHidingZonesOptions,
@@ -469,7 +489,11 @@ export const ZoneSidebar = () => {
     ]);
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        if (!map) return;
+        if (isLoading.get()) {
+            whenIdle("hiding-zones-show", () => setShowRetry((n) => n + 1));
+            return;
+        }
 
         if ($displayHidingZones && hidingZoneModeStationID) {
             const hiderStation = _.find(
@@ -509,6 +533,7 @@ export const ZoneSidebar = () => {
             removeHidingZones();
         }
     }, [
+        showRetry,
         $disabledStations,
         $displayHidingZones,
         $displayHidingZonesStyle,
