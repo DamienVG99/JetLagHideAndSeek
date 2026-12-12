@@ -30,6 +30,7 @@ De stack heeft twee containers:
     | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `le`.                                              |
     | `JLHS_IMAGE`           | nee       | Ander image of vaste versie, bijv. `ghcr.io/damienvg99/jetlaghideandseek:sha-abc1234`. |
     | `JLHS_ADMIN_PASSWORD`  | nee       | Wachtwoord voor de beheerpagina `/admin`. Zonder wachtwoord staat beheer uit.          |
+    | `JLHS_TRUSTED_PROXIES` | nee       | Aantal proxies voor de server (standaard 1: alleen Traefik; 2 met Cloudflare ervoor).  |
     | `JLHS_SERVER_IMAGE`    | nee       | Idem voor de spelserver.                                                               |
     | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder).           |
     | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                                 |
@@ -196,3 +197,9 @@ De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overb
 - Een nieuwe versie uitrollen: merge naar `master`, wacht tot de Action klaar is en herstart (redeploy) de stack in Dockhand. Door `pull_policy: always` haalt hij dan het nieuwe image op.
 - Spelers met de app al open krijgen de nieuwe versie bij de volgende keer laden; de service worker wordt nooit gecachet.
 - De Traefik-labels zijn voor Traefik met de Docker-provider (`--providers.docker`), v2 of v3.
+
+## Beveiliging
+
+- **Limieten per IP-adres:** maximaal 20 spellen per uur aanmaken en 30 keer meedoen per 10 minuten (ook foute codes tellen mee). Daarna krijgt de telefoon een melding "Te veel pogingen". Het adres komt uit `X-Forwarded-For`; staat er meer dan Traefik voor de server, zet dan `JLHS_TRUSTED_PROXIES` goed, anders deelt iedereen één adres (of kan een client zijn adres vervalsen).
+- **Sessies verlopen** na 30 dagen zonder gebruik. Wie daarna terugkomt, moet opnieuw met de spelcode meedoen.
+- **Beveiligingsheaders** (`docker/security-headers.conf`): Content-Security-Policy, Permissions-Policy (alleen locatie voor de site zelf), `nosniff`, en geen inbedding in een frame. De CSP staat `https:` toe voor kaarttegels en Overpass/Photon/Nominatim, zodat ook zelf ingestelde servers werken. Merk je dat iets geblokkeerd wordt, kijk dan in de console van de browser naar "Content-Security-Policy".
