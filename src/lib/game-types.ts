@@ -167,6 +167,8 @@ export type TeamPosition = {
     lat: number;
     lng: number;
     at: number;
+    /** Positie van een zoeker (alleen het verstopteam krijgt die). */
+    seeker?: boolean;
 };
 export type GameSize = "small" | "medium" | "large";
 export type HidingZone = {

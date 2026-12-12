@@ -205,7 +205,7 @@ const until = async (check: () => boolean) => {
     }
 };
 
-test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", async () => {
+test("posities: teamgenoten als delen aan staat, zoekers altijd voor het verstopteam", async () => {
     const host = await api("/api/games", { name: "Host" });
     const code = host.body.game.code;
     const anna = await api(`/api/games/${code}/join`, { name: "Anna" });
@@ -239,12 +239,15 @@ test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", asy
     const bramWs = await listen(code, bram.body.token);
     await api(`/api/games/${code}/position`, position, anna.body.token);
     await until(() => (hostWs.latest?.length ?? 0) > 0);
-    // Teamgenoot ziet Anna, de verstopper niet
+    // Teamgenoot ziet Anna; de verstopper ook, als zoeker
     assert.equal(hostWs.latest![0].playerId, anna.body.playerId);
     assert.equal(hostWs.latest![0].lat, 52.37);
-    assert.deepEqual(bramWs.latest ?? [], []);
+    assert.equal(hostWs.latest![0].seeker, undefined);
+    await until(() => (bramWs.latest?.length ?? 0) > 0);
+    assert.equal(bramWs.latest![0].playerId, anna.body.playerId);
+    assert.equal(bramWs.latest![0].seeker, true);
 
-    // Delen uit: posities verdwijnen
+    // Delen uit: teamgenoten verdwijnen, het verstopteam ziet de zoeker nog
     await act(host.body.token, {
         type: "set-option",
         option: "shareLocations",
@@ -252,6 +255,7 @@ test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", asy
     });
     await until(() => hostWs.latest?.length === 0);
     assert.deepEqual(hostWs.latest, []);
+    assert.equal(bramWs.latest![0].playerId, anna.body.playerId);
     hostWs.ws.close();
     bramWs.ws.close();
 });

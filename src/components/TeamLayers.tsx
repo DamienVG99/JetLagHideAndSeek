@@ -1,8 +1,8 @@
-// Kaartlagen voor het spel: teamgenoten (als posities delen aan staat) en de
-// tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
+// Kaartlagen voor het spel: teamgenoten (als posities delen aan staat), voor
+// het verstopteam altijd de zoekers, en de tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -44,8 +44,15 @@ export const TeamLayers = () => {
     const positions = useStore(teamPositions);
     const game = useStore(gameState);
     const replay = useStore(replayRound);
+    // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
+    const [tick, setTick] = useState(0);
+    useEffect(() => {
+        if (!positions.length) return;
+        const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+        return () => clearInterval(timer);
+    }, [positions.length]);
 
-    // Teamgenoten
+    // Teamgenoten (groen) en zoekers (rood, alleen voor het verstopteam)
     useEffect(() => {
         if (!map) return;
         const layer = L.layerGroup().addTo(map);
@@ -54,18 +61,25 @@ export const TeamLayers = () => {
                 game?.players.find((p) => p.id === position.playerId)?.name ??
                 "?";
             const ageMin = Math.round((Date.now() - position.at) / 60_000);
+            const details = [
+                position.seeker ? t("seeker") : "",
+                ageMin >= 1 ? `${ageMin} min` : "",
+            ].filter(Boolean);
+            const color = position.seeker ? "#dc2626" : "#16a34a";
             // DOM-marker: labels van canvas-cirkels blijven soms staan.
             L.marker([position.lat, position.lng], {
                 icon: L.divIcon({
                     className: "",
-                    html: `<div style="width:16px;height:16px;border-radius:9999px;background:#16a34a;border:2px solid #fff;box-shadow:0 0 3px #000"></div>`,
+                    html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2px solid #fff;box-shadow:0 0 3px #000"></div>`,
                     iconSize: [16, 16],
                     iconAnchor: [8, 8],
                 }),
                 keyboard: false,
+                // Oude posities doorzichtiger
+                opacity: ageMin >= 5 ? 0.6 : 1,
             })
                 .bindTooltip(
-                    `${escape(name)}${ageMin >= 1 ? ` (${ageMin} min)` : ""}`,
+                    `${escape(name)}${details.length ? ` (${escape(details.join(", "))})` : ""}`,
                     { permanent: true, direction: "top", offset: [0, -8] },
                 )
                 .addTo(layer);
@@ -73,7 +87,7 @@ export const TeamLayers = () => {
         return () => {
             layer.remove();
         };
-    }, [map, positions, game?.players]);
+    }, [map, positions, game?.players, tick]);
 
     // Tijdlijn van een afgelopen ronde
     useEffect(() => {
