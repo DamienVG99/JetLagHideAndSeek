@@ -5,7 +5,7 @@ import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
-import { locale, t, tServer } from "@/i18n";
+import { locale, t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     displayHidingZonesOptions,
@@ -162,6 +162,8 @@ export type GameState = {
     teams: GameTeam[];
     hiderTeamId: string | null;
     size: GameSize | null;
+    /** Speelgroep (code) voor de eindstand over meerdere spellen. */
+    groupCode?: string | null;
     /** Uitbreidingen die uit staan in dit spel. */
     disabledExpansions?: string[];
     map: GameMap | null;
@@ -260,6 +262,8 @@ const request = async (
         method: method ?? (body === undefined ? "GET" : "POST"),
         headers: {
             "Content-Type": "application/json",
+            // De server antwoordt in de taal van de app (keuze in Opties)
+            "Accept-Language": locale,
             ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -1136,8 +1140,63 @@ const start = (session: Session, game: GameState) => {
     connect();
 };
 
-export const createGame = async (name: string) => {
-    const { token, playerId, game } = await request("/games", { name });
+export type GroupStanding = {
+    group: { code: string; name: string };
+    teams: {
+        names: string[];
+        members: string[];
+        rounds: number;
+        bestMs: number;
+        totalMs: number;
+    }[];
+    players: {
+        name: string;
+        rounds: number;
+        bestMs: number;
+        totalMs: number;
+    }[];
+    games: {
+        code: string;
+        startedAt: number;
+        results: {
+            round: number;
+            teamName: string;
+            members: string[];
+            scoreMs: number;
+        }[];
+    }[];
+};
+
+const cleanCode = (code: string) =>
+    code.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** Maakt een nieuwe speelgroep; geeft zijn naam en code. */
+export const createGroup = async (
+    name: string,
+): Promise<{ code: string; name: string }> =>
+    (await request("/groups", { name })).group;
+
+/** Eindstand van een speelgroep over alle gekoppelde spellen. */
+export const fetchStanding = (code: string): Promise<GroupStanding> =>
+    request(`/groups/${cleanCode(code)}`);
+
+/** Spelleider: koppelt dit spel aan een speelgroep (null = losmaken). */
+export const setGameGroup = async (groupCode: string | null) => {
+    const session = gameSession.get();
+    if (!session) return;
+    const { game } = await request(
+        `/games/${session.code}/group`,
+        { groupCode: groupCode ? cleanCode(groupCode) : null },
+        session.token,
+    );
+    setState(game);
+};
+
+export const createGame = async (name: string, groupCode?: string) => {
+    const { token, playerId, game } = await request("/games", {
+        name,
+        groupCode: groupCode ? cleanCode(groupCode) : undefined,
+    });
     start({ code: game.code, token, playerId }, game);
 };
 
@@ -1191,7 +1250,7 @@ export const sendAction = async (
             else reconnectNow();
             return "offline";
         }
-        toast.error(tServer(error.message), { toastId: "game-action" });
+        toast.error(error.message, { toastId: "game-action" });
         return false;
     }
 };
@@ -1210,6 +1269,7 @@ export const uploadPhoto = async (
                 method: "POST",
                 headers: {
                     "Content-Type": photo.type,
+                    "Accept-Language": locale,
                     Authorization: `Bearer ${session.token}`,
                 },
                 body: photo,
@@ -1217,7 +1277,7 @@ export const uploadPhoto = async (
         );
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-            toast.error(tServer(data.error ?? `Fout ${res.status}`), {
+            toast.error(data.error ?? `Fout ${res.status}`, {
                 toastId: "game-action",
             });
             return false;

@@ -27,6 +27,7 @@ import {
     readBackup,
 } from "./backup.ts";
 import { GameError } from "./errors.ts";
+import { pickLang } from "./i18n.ts";
 import type { Game } from "./game.ts";
 import type { Store } from "./store.ts";
 
@@ -151,6 +152,7 @@ export const createAdmin = ({
         host: game.players.find((p) => p.id === game.hostId)?.name ?? null,
         round: game.round?.number ?? null,
         size: game.size ?? null,
+        groupCode: game.groupCode,
     });
 
     /**
@@ -167,7 +169,10 @@ export const createAdmin = ({
             if (!isLocal(req)) requireAdmin(req);
             return {
                 status: 200,
-                body: summarizeContent(await reloadContent()),
+                body: summarizeContent(
+                    await reloadContent(),
+                    pickLang(req.headers["accept-language"]),
+                ),
             };
         }
         if (!path.startsWith("/api/admin")) return undefined;
@@ -177,8 +182,12 @@ export const createAdmin = ({
             return {
                 status: 200,
                 body: {
-                    content: summarizeContent(getContent()),
+                    content: summarizeContent(
+                        getContent(),
+                        pickLang(req.headers["accept-language"]),
+                    ),
                     games: store.listGames().map(gameSummary),
+                    groups: store.listGroups(),
                     clientErrors: getClientErrors(),
                     overpass: await getOverpassStatus(),
                 },
@@ -199,7 +208,11 @@ export const createAdmin = ({
             const { text, dryRun } = await body();
             if (typeof text !== "string")
                 throw new GameError("Tekst ontbreekt");
-            const errors = checkFileText(name, text);
+            const errors = checkFileText(
+                name,
+                text,
+                pickLang(req.headers["accept-language"]),
+            );
             if (errors.length || dryRun) {
                 return {
                     status: errors.length ? 422 : 200,
@@ -220,7 +233,10 @@ export const createAdmin = ({
                 body: {
                     ok: true,
                     errors: [],
-                    content: summarizeContent(content),
+                    content: summarizeContent(
+                        content,
+                        pickLang(req.headers["accept-language"]),
+                    ),
                 },
             };
         }
@@ -250,7 +266,14 @@ export const createAdmin = ({
             const code = game[1].toUpperCase();
             if (!store.deleteGame(code))
                 throw new GameError("Spel niet gevonden", 404);
+            store.deleteGameResults(code);
             onGameDeleted(code);
+            return { status: 200, body: { ok: true } };
+        }
+        const group = path.match(/^\/api\/admin\/groups\/([^/]+)$/);
+        if (group && method === "DELETE") {
+            if (!store.deleteGroup(group[1].toUpperCase()))
+                throw new GameError("Speelgroep niet gevonden", 404);
             return { status: 200, body: { ok: true } };
         }
         if (path === "/api/admin/purge" && method === "POST") {

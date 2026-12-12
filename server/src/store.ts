@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { DEFAULT_OPTIONS, type Game } from "./game.ts";
+import type { Group, GroupResult } from "./groups.ts";
 
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
 const MAX_IDLE_DAYS = 14;
@@ -18,6 +19,7 @@ export const PHOTO_MAX_DAYS = 7;
 export const normalizeGame = (raw: any): Game => ({
     ...raw,
     size: raw.size ?? null,
+    groupCode: raw.groupCode ?? null,
     disabledExpansions: raw.disabledExpansions ?? [],
     content: raw.content ?? null,
     round: raw.round
@@ -41,6 +43,10 @@ export const normalizeGame = (raw: any): Game => ({
     options: { ...DEFAULT_OPTIONS, ...raw.options },
     messages: raw.messages ?? [],
 });
+
+/** Sessies die zoveel dagen niet gebruikt zijn, verlopen. */
+export const SESSION_MAX_IDLE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const hash = (token: string) =>
     createHash("sha256").update(token).digest("base64url");
@@ -67,6 +73,19 @@ export class Store {
                 player_id TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS sessions_game ON sessions (game_code);
+            CREATE TABLE IF NOT EXISTS groups (
+                code TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS group_results (
+                group_code TEXT NOT NULL,
+                game_code TEXT NOT NULL,
+                started_at INTEGER NOT NULL,
+                result TEXT NOT NULL,
+                PRIMARY KEY (game_code, started_at)
+            );
+            CREATE INDEX IF NOT EXISTS group_results_group ON group_results (group_code);
             CREATE TABLE IF NOT EXISTS push_subscriptions (
                 endpoint TEXT PRIMARY KEY,
                 game_code TEXT NOT NULL,
@@ -75,6 +94,23 @@ export class Store {
             );
         `);
         this.ensureLangColumn();
+        this.ensureLastUsedColumn();
+    }
+
+    /** Laatste gebruik van een sessie (kolom van een latere versie). */
+    private ensureLastUsedColumn() {
+        const columns = this.db
+            .prepare("PRAGMA table_info(sessions)")
+            .all() as { name: string }[];
+        if (!columns.some((c) => c.name === "last_used")) {
+            this.db.exec(
+                "ALTER TABLE sessions ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0",
+            );
+            // Bestaande sessies beginnen met een volle periode.
+            this.db
+                .prepare("UPDATE sessions SET last_used = ?")
+                .run(Date.now());
+        }
     }
 
     /** Taal van meldingen per aanmelding (kolom van een latere versie). */
@@ -116,19 +152,45 @@ export class Store {
         const token = randomBytes(24).toString("base64url");
         this.db
             .prepare(
-                "INSERT INTO sessions (token_hash, game_code, player_id) VALUES (?, ?, ?)",
+                "INSERT INTO sessions (token_hash, game_code, player_id, last_used) VALUES (?, ?, ?, ?)",
             )
-            .run(hash(token), code, playerId);
+            .run(hash(token), code, playerId, Date.now());
         return token;
     }
 
-    findSession(code: string, token: string) {
+    findSession(code: string, token: string, now = Date.now()) {
         const row = this.db
             .prepare(
-                "SELECT player_id FROM sessions WHERE token_hash = ? AND game_code = ?",
+                "SELECT player_id, last_used FROM sessions WHERE token_hash = ? AND game_code = ?",
             )
-            .get(hash(token), code) as { player_id: string } | undefined;
-        return row?.player_id ?? null;
+            .get(hash(token), code) as
+            | { player_id: string; last_used: number }
+            | undefined;
+        if (!row) return null;
+        if (now - row.last_used > SESSION_MAX_IDLE_DAYS * DAY_MS) {
+            // Verlopen: meteen weg, ook als de opruiming nog niet draaide.
+            this.db
+                .prepare("DELETE FROM sessions WHERE token_hash = ?")
+                .run(hash(token));
+            return null;
+        }
+        // Hooguit eens per uur bijwerken: niet bij elk verzoek schrijven.
+        if (now - row.last_used > 60 * 60 * 1000) {
+            this.db
+                .prepare(
+                    "UPDATE sessions SET last_used = ? WHERE token_hash = ?",
+                )
+                .run(now, hash(token));
+        }
+        return row.player_id;
+    }
+
+    /** Verwijdert sessies die zoveel dagen niet gebruikt zijn. */
+    purgeSessions(now = Date.now(), days = SESSION_MAX_IDLE_DAYS) {
+        const result = this.db
+            .prepare("DELETE FROM sessions WHERE last_used < ?")
+            .run(now - days * DAY_MS);
+        return Number(result.changes);
     }
 
     deleteSessions(code: string, playerId: string) {
@@ -183,6 +245,98 @@ export class Store {
             ...JSON.parse(row.subscription),
             lang: row.lang === "nl" ? "nl" : "en",
         }));
+    }
+
+    // ---------- Speelgroepen ----------
+
+    createGroup(group: Group) {
+        this.db
+            .prepare(
+                "INSERT INTO groups (code, name, created_at) VALUES (?, ?, ?)",
+            )
+            .run(group.code, group.name, group.createdAt);
+    }
+
+    getGroup(code: string): Group | null {
+        const row = this.db
+            .prepare(
+                "SELECT code, name, created_at AS createdAt FROM groups WHERE code = ?",
+            )
+            .get(code) as Group | undefined;
+        return row ? { ...row } : null;
+    }
+
+    listGroups(): (Group & { games: number; rounds: number })[] {
+        const rows = this.db
+            .prepare(
+                `SELECT g.code, g.name, g.created_at AS createdAt,
+                    COUNT(DISTINCT r.game_code) AS games, COUNT(r.game_code) AS rounds
+                 FROM groups g LEFT JOIN group_results r ON r.group_code = g.code
+                 GROUP BY g.code ORDER BY g.created_at DESC`,
+            )
+            .all() as any[];
+        return rows.map((row) => ({
+            code: row.code,
+            name: row.name,
+            createdAt: Number(row.createdAt),
+            games: Number(row.games),
+            rounds: Number(row.rounds),
+        }));
+    }
+
+    /** Verwijdert de groep en zijn stand; spellen worden losgekoppeld. */
+    deleteGroup(code: string) {
+        for (const game of this.listGames()) {
+            if (game.groupCode === code) {
+                this.saveGame({ ...game, groupCode: null });
+            }
+        }
+        this.db
+            .prepare("DELETE FROM group_results WHERE group_code = ?")
+            .run(code);
+        return (
+            Number(
+                this.db.prepare("DELETE FROM groups WHERE code = ?").run(code)
+                    .changes,
+            ) > 0
+        );
+    }
+
+    /** Bewaart de rondes van een spel bij zijn groep (of haalt ze weg bij null). */
+    syncGroupResults(game: Game, results: GroupResult[]) {
+        if (!game.groupCode) {
+            this.db
+                .prepare("DELETE FROM group_results WHERE game_code = ?")
+                .run(game.code);
+            return;
+        }
+        const upsert = this.db.prepare(
+            `INSERT INTO group_results (group_code, game_code, started_at, result)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (game_code, started_at) DO UPDATE SET
+               group_code = excluded.group_code, result = excluded.result`,
+        );
+        for (const result of results) {
+            upsert.run(
+                game.groupCode,
+                game.code,
+                result.startedAt,
+                JSON.stringify(result),
+            );
+        }
+    }
+
+    groupResults(code: string): GroupResult[] {
+        const rows = this.db
+            .prepare("SELECT result FROM group_results WHERE group_code = ?")
+            .all(code) as { result: string }[];
+        return rows.map((row) => JSON.parse(row.result));
+    }
+
+    deleteGameResults(gameCode: string) {
+        this.db
+            .prepare("DELETE FROM group_results WHERE game_code = ?")
+            .run(gameCode);
     }
 
     /** Spellen die nu lopen (voor de klokken). */

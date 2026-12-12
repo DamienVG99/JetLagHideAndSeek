@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
-import { t, tServer } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
@@ -21,6 +21,7 @@ const request = async (
         method: init.method ?? (init.body ? "POST" : "GET"),
         headers: {
             "Content-Type": "application/json",
+            "Accept-Language": locale,
             "X-Admin-Password": password,
         },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -610,7 +611,7 @@ const useFile = (password: string, name: FileName) => {
                 method: "PUT",
                 body: { text: json, dryRun },
             });
-            setErrors(body.errors ?? (body.error ? [tServer(body.error)] : []));
+            setErrors(body.errors ?? (body.error ? [body.error] : []));
             if (body.ok) {
                 setMessage(
                     dryRun
@@ -1061,10 +1062,12 @@ const RulesTab = ({ password }: { password: string }) => {
 const GamesTab = ({
     password,
     games,
+    groups,
     refresh,
 }: {
     password: string;
     games: any[];
+    groups: any[];
     refresh: () => void;
 }) => {
     const [days, setDays] = useState<number | undefined>(7);
@@ -1078,6 +1081,51 @@ const GamesTab = ({
     };
     return (
         <div className="flex flex-col gap-2">
+            {groups.length > 0 && (
+                <div className="flex flex-col gap-2 border-b pb-2">
+                    <h2 className="font-semibold">{t("Play groups")}</h2>
+                    {groups.map((group) => (
+                        <div
+                            key={group.code}
+                            className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm"
+                        >
+                            <div>
+                                <span className="font-semibold">
+                                    {group.name}
+                                </span>{" "}
+                                <span className="font-mono">{group.code}</span>
+                                <div className="text-xs text-muted-foreground">
+                                    {group.games} {t("games ·")} {group.rounds}{" "}
+                                    {t("rounds")}
+                                </div>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={async () => {
+                                    if (
+                                        confirm(
+                                            t(
+                                                "Delete play group {name}? Its standing is lost; the games stay.",
+                                                { name: group.name },
+                                            ),
+                                        )
+                                    ) {
+                                        await request(
+                                            `/admin/groups/${group.code}`,
+                                            password,
+                                            { method: "DELETE" },
+                                        );
+                                        refresh();
+                                    }
+                                }}
+                            >
+                                {t("Delete")}
+                            </Button>
+                        </div>
+                    ))}
+                </div>
+            )}
             {games.length === 0 && (
                 <p className="text-sm text-muted-foreground">
                     {t("No games.")}
@@ -1096,6 +1144,7 @@ const GamesTab = ({
                             · {game.status}
                             {game.round ? ` · round ${game.round}` : ""}
                             {game.size ? ` · ${game.size}` : ""}
+                            {game.groupCode ? ` · ${game.groupCode}` : ""}
                         </div>
                         <div className="text-xs text-muted-foreground">
                             {game.host ?? "?"} · {game.players} {t("players ·")}{" "}
@@ -1173,7 +1222,7 @@ const BackupsTab = ({ password }: { password: string }) => {
     const load = async () => {
         const { status, body } = await request("/admin/backups", password);
         if (status === 200) setBackups(body.backups);
-        else setMessage(tServer(body.error ?? "Error"));
+        else setMessage(body.error ?? "Error");
     };
     useEffect(() => {
         load();
@@ -1203,8 +1252,7 @@ const BackupsTab = ({ password }: { password: string }) => {
                             { body: {} },
                         );
                         setBusy(false);
-                        if (status !== 200)
-                            setMessage(tServer(body.error ?? "Error"));
+                        if (status !== 200) setMessage(body.error ?? "Error");
                         await load();
                     }}
                 >
@@ -1238,7 +1286,7 @@ const BackupsTab = ({ password }: { password: string }) => {
                             );
                             if (status === 200)
                                 download(backup.name, body.text);
-                            else setMessage(tServer(body.error ?? "Error"));
+                            else setMessage(body.error ?? "Error");
                         }}
                     >
                         {t("Download")}
@@ -1350,7 +1398,7 @@ export const AdminPanel = () => {
             setPassword(pw);
             sessionStorage.setItem(PASSWORD_KEY, pw);
         } else {
-            setError(body.error ? tServer(body.error) : `Error ${code}`);
+            setError(body.error ? body.error : `Error ${code}`);
             setPassword("");
             sessionStorage.removeItem(PASSWORD_KEY);
         }
@@ -1483,6 +1531,7 @@ export const AdminPanel = () => {
                 <GamesTab
                     password={password}
                     games={status.games}
+                    groups={status.groups ?? []}
                     refresh={() => refresh()}
                 />
             )}

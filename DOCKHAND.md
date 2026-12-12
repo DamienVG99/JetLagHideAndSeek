@@ -30,6 +30,7 @@ De stack heeft twee containers:
     | `TRAEFIK_CERTRESOLVER` | nee       | Certresolver van Traefik. Standaard `le`.                                              |
     | `JLHS_IMAGE`           | nee       | Ander image of vaste versie, bijv. `ghcr.io/damienvg99/jetlaghideandseek:sha-abc1234`. |
     | `JLHS_ADMIN_PASSWORD`  | nee       | Wachtwoord voor de beheerpagina `/admin`. Zonder wachtwoord staat beheer uit.          |
+    | `JLHS_TRUSTED_PROXIES` | nee       | Aantal proxies voor de server (standaard 1: alleen Traefik; 2 met Cloudflare ervoor).  |
     | `JLHS_SERVER_IMAGE`    | nee       | Idem voor de spelserver.                                                               |
     | `OVERPASS_PLANET_URL`  | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder).           |
     | `OVERPASS_DIFF_URL`    | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                                 |
@@ -62,6 +63,21 @@ Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 G
 **Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
 
 **Ander gebied of opnieuw beginnen.** Stop de stack, verwijder het volume `overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
+
+## Eigen kaart voor offline gebruik
+
+De kaartstijlen van CARTO en OpenStreetMap kun je niet vooraf downloaden: het gebruiksbeleid van OpenStreetMap verbiedt bulk-downloaden van tegels, en de gratis CARTO-tegels zijn alleen voor weergave in de browser. Daarom kan de spelserver zelf een kaart van **alleen het speelgebied** aanbieden, als één PMTiles-bestand (OpenStreetMap-data, vectortegels van [Protomaps](https://docs.protomaps.com/pmtiles/)). Spelers kiezen in Opties de kaartstijl "Eigen kaart (offline)" en drukken op "Kaart offline beschikbaar maken": het bestand wordt dan op de telefoon bewaard en de kaart werkt zonder bereik.
+
+**Bestand maken** (eenmalig, op je eigen computer met de [pmtiles-opdracht](https://docs.protomaps.com/pmtiles/cli)). Kies de datum van een recente build op <https://maps.protomaps.com/builds/> en je speelgebied als `west,zuid,oost,noord`:
+
+```bash
+pmtiles extract https://build.protomaps.com/20260101.pmtiles map.pmtiles \
+  --bbox=4.5,52.0,5.5,52.6 --maxzoom=15
+```
+
+Een stad of provincie is meestal enkele tientallen MB; houd het bestand klein, want elke speler downloadt het geheel.
+
+**Op de server zetten.** Kopieer het als `map.pmtiles` naar het volume `data` (naast `cards.json`), bijvoorbeeld `docker cp map.pmtiles <servercontainer>:/data/map.pmtiles`. Vervang je het bestand later, dan kunnen spelers in Opties op "Kaart bijwerken" drukken. Zonder bestand blijft alles zoals het was.
 
 ## Kaarten en regels
 
@@ -175,6 +191,10 @@ Zoekers kunnen een foto-vraag stellen (vrije tekst); de verstoppers beantwoorden
 
 De foto's staan in `/data/photos/<spelcode>/`. Ze worden verwijderd zodra het spel terug naar de lobby gaat of verwijderd wordt, en uiterlijk 7 dagen na het uploaden.
 
+## Speelgroepen en eindstand
+
+Een speelgroep (naam + code) koppelt spellen aan elkaar, bijvoorbeeld voor een spelavond of een vaste groep spelers. De spelleider maakt of kiest een groep in de lobby (of vult de code in bij "Nieuw spel"); iedereen in het spel ziet daarna de **Eindstand**: per team (spelers met dezelfde namen tellen samen, ook als het team per spel anders heet), per speler en per spel. De rondes staan in `games.sqlite` bij de groep en blijven dus bestaan als het spel wordt opgeruimd. Op `/admin` (tab Spellen) zie en verwijder je groepen.
+
 ## Meldingen op de telefoon
 
 In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de eigen telefoon. Ze komen ook als de app op de achtergrond staat. Je krijgt dan een melding bij:
@@ -231,3 +251,9 @@ De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overb
 - Een nieuwe versie uitrollen: merge naar `master`, wacht tot de Action klaar is en herstart (redeploy) de stack in Dockhand. Door `pull_policy: always` haalt hij dan het nieuwe image op.
 - Spelers met de app al open krijgen de nieuwe versie bij de volgende keer laden; de service worker wordt nooit gecachet.
 - De Traefik-labels zijn voor Traefik met de Docker-provider (`--providers.docker`), v2 of v3.
+
+## Beveiliging
+
+- **Limieten per IP-adres:** maximaal 20 spellen per uur aanmaken en 30 keer meedoen per 10 minuten (ook foute codes tellen mee). Daarna krijgt de telefoon een melding "Te veel pogingen". Het adres komt uit `X-Forwarded-For`; staat er meer dan Traefik voor de server, zet dan `JLHS_TRUSTED_PROXIES` goed, anders deelt iedereen één adres (of kan een client zijn adres vervalsen).
+- **Sessies verlopen** na 30 dagen zonder gebruik. Wie daarna terugkomt, moet opnieuw met de spelcode meedoen.
+- **Beveiligingsheaders** (`docker/security-headers.conf`): Content-Security-Policy, Permissions-Policy (alleen locatie voor de site zelf), `nosniff`, en geen inbedding in een frame. De CSP staat `https:` toe voor kaarttegels en Overpass/Photon/Nominatim, zodat ook zelf ingestelde servers werken. Merk je dat iets geblokkeerd wordt, kijk dan in de console van de browser naar "Content-Security-Policy".

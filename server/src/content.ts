@@ -5,6 +5,9 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { type Lang, type Localized, both } from "./i18n.ts";
+import { describeIssue } from "./issues.ts";
+
 export const CARDS_FILE = "cards.json";
 export const RULES_FILE = "rules.json";
 
@@ -108,7 +111,9 @@ export const cardSchema = z
             ctx.addIssue({
                 code: "custom",
                 path: ["type"],
-                message: `effect "${kind}" hoort bij type "${expected}", niet "${card.type}"`,
+                message:
+                    'effect "{kind}" hoort bij type "{expected}", niet "{type}"',
+                params: { kind, expected, type: card.type },
             });
         }
     });
@@ -140,7 +145,8 @@ export const cardsFileSchema = z
                 ctx.addIssue({
                     code: "custom",
                     path: ["expansions", i, "id"],
-                    message: `id "${expansion.id}" komt al voor`,
+                    message: 'id "{id}" komt al voor',
+                    params: { id: expansion.id },
                 });
             }
             expansionIds.add(expansion.id);
@@ -150,7 +156,9 @@ export const cardsFileSchema = z
                 ctx.addIssue({
                     code: "custom",
                     path: ["cards", i, "expansion"],
-                    message: `uitbreiding "${card.expansion}" staat niet in "expansions"`,
+                    message:
+                        'uitbreiding "{expansion}" staat niet in "expansions"',
+                    params: { expansion: card.expansion },
                 });
             }
         });
@@ -161,7 +169,8 @@ export const cardsFileSchema = z
                 ctx.addIssue({
                     code: "custom",
                     path: ["cards", i, "id"],
-                    message: `id "${card.id}" komt al voor bij cards[${first}]`,
+                    message: 'id "{id}" komt al voor bij cards[{first}]',
+                    params: { id: card.id, first },
                 });
             } else {
                 seen.set(card.id, i);
@@ -269,7 +278,14 @@ export type Content =
           errors: [];
           loadedAt: number;
       }
-    | { ok: false; errors: string[]; loadedAt: number };
+    | {
+          ok: false;
+          /** Nederlandse meldingen (logs, CLI, tests). */
+          errors: string[];
+          /** Dezelfde meldingen in beide talen, voor de beheerpagina. */
+          issues: Localized[];
+          loadedAt: number;
+      };
 
 const formatPath = (path: (string | number)[]) =>
     path
@@ -279,10 +295,12 @@ const formatPath = (path: (string | number)[]) =>
         .join("");
 
 /** Zod-fouten als leesbare regels, bijv. `cards.json: cards[3].effect.minutes: ...` */
-export const formatIssues = (file: string, error: z.ZodError) =>
+export const formatIssues = (file: string, error: z.ZodError): Localized[] =>
     error.issues.map((issue) => {
         const where = formatPath(issue.path);
-        return `${file}: ${where ? `${where}: ` : ""}${issue.message}`;
+        const text = describeIssue(issue);
+        const prefix = `${file}: ${where ? `${where}: ` : ""}`;
+        return { nl: prefix + text.nl, en: prefix + text.en };
     });
 
 const readJson = async (dir: string, file: string) => {
@@ -291,36 +309,62 @@ const readJson = async (dir: string, file: string) => {
         text = await readFile(join(dir, file), "utf8");
     } catch (e: any) {
         if (e?.code === "ENOENT") {
-            return { error: `${file}: bestand ontbreekt in ${dir}` };
+            return {
+                error: both("{file}: bestand ontbreekt in {dir}", {
+                    file,
+                    dir,
+                }),
+            };
         }
-        return { error: `${file}: kan niet gelezen worden (${e?.message})` };
+        return {
+            error: both("{file}: kan niet gelezen worden ({reason})", {
+                file,
+                reason: e?.message,
+            }),
+        };
     }
     try {
         return { data: JSON.parse(text) as unknown };
     } catch (e: any) {
-        return { error: `${file}: geen geldige JSON (${e?.message})` };
+        return {
+            error: both("{file}: geen geldige JSON ({reason})", {
+                file,
+                reason: e?.message,
+            }),
+        };
     }
 };
 
-/** Controleert de tekst van één bestand (beheerpagina); lege lijst = goed. */
+/**
+ * Controleert de tekst van één bestand (beheerpagina) en geeft de fouten in
+ * taal `lang`; lege lijst = goed.
+ */
 export const checkFileText = (
     file: typeof CARDS_FILE | typeof RULES_FILE,
     text: string,
+    lang: Lang = "nl",
 ): string[] => {
     let data: unknown;
     try {
         data = JSON.parse(text);
     } catch (e: any) {
-        return [`${file}: geen geldige JSON (${e?.message})`];
+        return [
+            both("{file}: geen geldige JSON ({reason})", {
+                file,
+                reason: e?.message,
+            })[lang],
+        ];
     }
     const schema = file === CARDS_FILE ? cardsFileSchema : rulesSchema;
     const parsed = schema.safeParse(data);
-    return parsed.success ? [] : formatIssues(file, parsed.error);
+    return parsed.success
+        ? []
+        : formatIssues(file, parsed.error).map((issue) => issue[lang]);
 };
 
 /** Leest en controleert cards.json en rules.json uit `dir`. */
 export const loadContent = async (dir: string): Promise<Content> => {
-    const errors: string[] = [];
+    const issues: Localized[] = [];
     const loadedAt = Date.now();
 
     const cardsJson = await readJson(dir, CARDS_FILE);
@@ -329,36 +373,41 @@ export const loadContent = async (dir: string): Promise<Content> => {
     let cards: Card[] | undefined;
     let expansions: Expansion[] = [];
     if ("error" in cardsJson) {
-        errors.push(cardsJson.error!);
+        issues.push(cardsJson.error!);
     } else {
         const parsed = cardsFileSchema.safeParse(cardsJson.data);
         if (parsed.success) {
             cards = parsed.data.cards;
             expansions = parsed.data.expansions;
-        } else errors.push(...formatIssues(CARDS_FILE, parsed.error));
+        } else issues.push(...formatIssues(CARDS_FILE, parsed.error));
     }
 
     let rules: Rules | undefined;
     if ("error" in rulesJson) {
-        errors.push(rulesJson.error!);
+        issues.push(rulesJson.error!);
     } else {
         const parsed = rulesSchema.safeParse(rulesJson.data);
         if (parsed.success) rules = parsed.data;
-        else errors.push(...formatIssues(RULES_FILE, parsed.error));
+        else issues.push(...formatIssues(RULES_FILE, parsed.error));
     }
 
-    if (errors.length || !cards || !rules) {
-        return { ok: false, errors, loadedAt };
+    if (issues.length || !cards || !rules) {
+        return {
+            ok: false,
+            errors: issues.map((issue) => issue.nl),
+            issues,
+            loadedAt,
+        };
     }
     return { ok: true, cards, expansions, rules, errors: [], loadedAt };
 };
 
 /** Samenvatting zonder kaartteksten, voor de app en de beheerpagina. */
-export const summarizeContent = (content: Content) => {
+export const summarizeContent = (content: Content, lang: Lang = "nl") => {
     if (!content.ok) {
         return {
             ok: false,
-            errors: content.errors,
+            errors: content.issues.map((issue) => issue[lang]),
             loadedAt: content.loadedAt,
         };
     }
