@@ -49,6 +49,8 @@
         "open-location-code": "^1.0.3",
         "osmtogeojson": "3.0.0-beta.5",
         "papaparse": "^5.5.3",
+        "pmtiles": "^3.2.1",
+        "protomaps-leaflet": "^5.1.0",
         "qrcode": "^1.5.4",
         "react": "19.1.0",
         "react-dom": "19.1.0",

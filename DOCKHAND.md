@@ -64,6 +64,21 @@ Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 G
 
 **Ander gebied of opnieuw beginnen.** Stop de stack, verwijder het volume `overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
+## Eigen kaart voor offline gebruik
+
+De kaartstijlen van CARTO en OpenStreetMap kun je niet vooraf downloaden: het gebruiksbeleid van OpenStreetMap verbiedt bulk-downloaden van tegels, en de gratis CARTO-tegels zijn alleen voor weergave in de browser. Daarom kan de spelserver zelf een kaart van **alleen het speelgebied** aanbieden, als één PMTiles-bestand (OpenStreetMap-data, vectortegels van [Protomaps](https://docs.protomaps.com/pmtiles/)). Spelers kiezen in Opties de kaartstijl "Eigen kaart (offline)" en drukken op "Kaart offline beschikbaar maken": het bestand wordt dan op de telefoon bewaard en de kaart werkt zonder bereik.
+
+**Bestand maken** (eenmalig, op je eigen computer met de [pmtiles-opdracht](https://docs.protomaps.com/pmtiles/cli)). Kies de datum van een recente build op <https://maps.protomaps.com/builds/> en je speelgebied als `west,zuid,oost,noord`:
+
+```bash
+pmtiles extract https://build.protomaps.com/20260101.pmtiles map.pmtiles \
+  --bbox=4.5,52.0,5.5,52.6 --maxzoom=15
+```
+
+Een stad of provincie is meestal enkele tientallen MB; houd het bestand klein, want elke speler downloadt het geheel.
+
+**Op de server zetten.** Kopieer het als `map.pmtiles` naar het volume `data` (naast `cards.json`), bijvoorbeeld `docker cp map.pmtiles <servercontainer>:/data/map.pmtiles`. Vervang je het bestand later, dan kunnen spelers in Opties op "Kaart bijwerken" drukken. Zonder bestand blijft alles zoals het was.
+
 ## Kaarten en regels
 
 Kaarten en regels staan nooit in de repo of in het image, alleen in het volume van de spelserver (`/data` in de container).

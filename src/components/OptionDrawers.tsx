@@ -61,6 +61,7 @@ import { questionsSchema } from "@/maps/schema";
 
 import { GameButton } from "./GameDialog";
 import { LatitudeLongitude } from "./LatLngPicker";
+import { OfflineMapSettings } from "./OfflineMapSettings";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Input } from "./ui/input";
@@ -601,12 +602,14 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     neighbourhood:
                                         "Thunderforest Neighbourhood",
                                     osmcarto: "OpenStreetMap Carto",
+                                    offline: t("Own map (offline)"),
                                 }}
                                 value={$baseTileLayer}
                                 onValueChange={(v) =>
                                     baseTileLayer.set(v as any)
                                 }
                             />
+                            <OfflineMapSettings />
                             <div className="flex flex-col items-center gap-2">
                                 <Label>{t("Thunderforest API Key")}</Label>
                                 <Input
