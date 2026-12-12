@@ -30,6 +30,7 @@ import {
     SidebarGroupLabel,
     SidebarMenu,
 } from "@/components/ui/sidebar-l";
+import { t } from "@/i18n";
 import { isLoading, questions } from "@/lib/context";
 import { cn } from "@/lib/utils";
 
@@ -109,15 +110,12 @@ export const QuestionCard = ({
                                 <DialogContent>
                                     <DialogHeader>
                                         <DialogTitle className="text-2xl">
-                                            Share this Question!
+                                            {t("Share this Question!")}
                                         </DialogTitle>
                                         <DialogDescription>
-                                            Below you can access the JSON
-                                            representing the question. Send this
-                                            to another player for them to copy.
-                                            They can then click &ldquo;Paste
-                                            Question&rdquo; at the bottom of the
-                                            &ldquo;Questions&rdquo; sidebar.
+                                            {t(
+                                                "Below you can access the JSON representing the question. Send this to another player for them to copy. They can then click “Paste Question” at the bottom of the “Questions” sidebar.",
+                                            )}
                                         </DialogDescription>
                                     </DialogHeader>
                                     <Button
@@ -180,7 +178,7 @@ export const QuestionCard = ({
                                                 });
                                         }}
                                     >
-                                        Copy to Clipboard
+                                        {t("Copy to Clipboard")}
                                     </Button>
                                     <textarea
                                         className="w-full h-[300px] bg-slate-900 text-white rounded-md p-2"
@@ -208,24 +206,24 @@ export const QuestionCard = ({
                                 <AlertDialogContent>
                                     <AlertDialogHeader>
                                         <AlertDialogTitle>
-                                            Are you absolutely sure?
+                                            {t("Are you absolutely sure?")}
                                         </AlertDialogTitle>
                                         <AlertDialogDescription>
-                                            This action cannot be undone. This
-                                            will permanently delete the
-                                            question.
+                                            {t(
+                                                "This action cannot be undone. This will permanently delete the question.",
+                                            )}
                                         </AlertDialogDescription>
                                     </AlertDialogHeader>
                                     <AlertDialogFooter>
                                         <AlertDialogCancel>
-                                            Cancel
+                                            {t("Cancel")}
                                         </AlertDialogCancel>
                                         <AlertDialogAction
                                             onClick={() => {
                                                 questions.set([]);
                                             }}
                                         >
-                                            Delete All Questions
+                                            {t("Delete All Questions")}
                                         </AlertDialogAction>
                                         <AlertDialogAction
                                             onClick={() => {
@@ -239,7 +237,7 @@ export const QuestionCard = ({
                                             }}
                                             className="mb-2 sm:mb-0"
                                         >
-                                            Delete Question
+                                            {t("Delete Question")}
                                         </AlertDialogAction>
                                     </AlertDialogFooter>
                                 </AlertDialogContent>

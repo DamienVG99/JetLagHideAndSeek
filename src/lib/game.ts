@@ -5,6 +5,7 @@ import * as turf from "@turf/turf";
 import { atom, computed } from "nanostores";
 import { toast } from "react-toastify";
 
+import { t, tServer } from "@/i18n";
 import {
     additionalMapGeoLocations,
     followMe,
@@ -541,7 +542,7 @@ const startHiderMode = () => {
     }
     positionListeners.add(followPosition);
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-        toast.info("Hider mode is on. Set your location in the options.");
+        toast.info(t("Hider mode is on. Set your location in the options."));
     }
 };
 
@@ -707,7 +708,7 @@ const connect = () => {
         socket = null;
         gameConnection.set("offline");
         if (event.code === 4403) {
-            toast.info("Je bent uit het spel verwijderd");
+            toast.info(t("You were removed from the game"));
             return leaveGame();
         }
         if (!gameSession.get()) return;
@@ -815,18 +816,20 @@ export const enableNotifications = async () => {
     }
     if ((await Notification.requestPermission()) !== "granted") {
         toast.info(
-            "Notifications are blocked. Allow them for this site in your browser settings.",
+            t(
+                "Notifications are blocked. Allow them for this site in your browser settings.",
+            ),
         );
         return false;
     }
     try {
         await subscribePush();
         notificationsOn.set(true);
-        toast.success("Notifications are on for this phone.");
+        toast.success(t("Notifications are on for this phone."));
         return true;
     } catch (error) {
         console.warn(error);
-        toast.error("Could not turn on notifications.");
+        toast.error(t("Could not turn on notifications."));
         return false;
     }
 };
@@ -928,7 +931,7 @@ export const sendAction = async (
             else reconnectNow();
             return "offline";
         }
-        toast.error(error.message, { toastId: "game-action" });
+        toast.error(tServer(error.message), { toastId: "game-action" });
         return false;
     }
 };

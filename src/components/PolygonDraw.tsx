@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { FeatureGroup, Marker, Polygon, Polyline } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 
+import { t } from "@/i18n";
 import {
     autoSave,
     drawingQuestionKey,
@@ -109,7 +110,7 @@ const TentacleMarker = ({
                                     className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
                                     onClick={save}
                                 >
-                                    Save
+                                    {t("Save")}
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                         )}
@@ -167,7 +168,7 @@ const MatchingPointMarker = ({
                                     className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
                                     onClick={save}
                                 >
-                                    Save
+                                    {t("Save")}
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                         )}
@@ -225,7 +226,7 @@ const MeasuringPointMarker = ({
                                     className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
                                     onClick={save}
                                 >
-                                    Save
+                                    {t("Save")}
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
                         )}

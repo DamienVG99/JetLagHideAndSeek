@@ -9,6 +9,7 @@ import { useEffect, useMemo } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     addQuestion,
@@ -163,7 +164,7 @@ export const Map = ({ className }: { className?: string }) => {
                         })
                         .catch((error) => console.log(error)),
                     {
-                        error: "Error refreshing map data",
+                        error: t("Error refreshing map data"),
                     },
                 );
             }
@@ -235,7 +236,7 @@ export const Map = ({ className }: { className?: string }) => {
 
             isLoading.set(false);
             if (document.querySelectorAll(".Toastify__toast").length === 0) {
-                return toast.error("No solutions found / error occurred");
+                return toast.error(t("No solutions found / error occurred"));
             }
         } finally {
             isLoading.set(false);
@@ -347,7 +348,9 @@ export const Map = ({ className }: { className?: string }) => {
                         callback: (e: any) => {
                             if (!navigator || !navigator.clipboard) {
                                 toast.error(
-                                    "Clipboard API not supported in your browser",
+                                    t(
+                                        "Clipboard API not supported in your browser",
+                                    ),
                                 );
                                 return;
                             }
@@ -362,9 +365,9 @@ export const Map = ({ className }: { className?: string }) => {
                                     )}°${longitude > 0 ? "E" : "W"}`,
                                 ),
                                 {
-                                    pending: "Writing to clipboard...",
-                                    success: "Coordinates copied!",
-                                    error: "An error occurred while copying",
+                                    pending: t("Writing to clipboard..."),
+                                    success: t("Coordinates copied!"),
+                                    error: t("An error occurred while copying"),
                                 },
                                 { autoClose: 1000 },
                             );
@@ -391,7 +394,7 @@ export const Map = ({ className }: { className?: string }) => {
                         "leaflet-control-easyPrint",
                         "leaflet-draw",
                     ]}
-                    title="Print"
+                    title={t("Print")}
                 />
             </MapContainer>
         ),
@@ -483,7 +486,7 @@ export const Map = ({ className }: { className?: string }) => {
                 }
             },
             () => {
-                toast.error("Unable to access your location.");
+                toast.error(t("Unable to access your location."));
                 followMe.set(false);
             },
             { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 },
@@ -534,7 +537,7 @@ export const Map = ({ className }: { className?: string }) => {
             overlay.addTo(map);
             overlay.bringToBack();
         } catch (e) {
-            toast.error(`Failed to display GeoJSON overlay: ${e}`);
+            toast.error(t("Failed to display GeoJSON overlay: {0}", { 0: e }));
         }
     }, [$permanentOverlay, map]);
 

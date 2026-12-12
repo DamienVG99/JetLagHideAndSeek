@@ -12,6 +12,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
 import {
     computeAnswer,
@@ -45,14 +46,14 @@ const CATEGORY_LABEL: Record<string, string> = {
 
 /** Antwoordknoppen voor de ja/nee-vragen. */
 const BOOLEAN_ANSWERS: Record<string, [string, string]> = {
-    radius: ["Yes, within", "No, outside"],
-    thermometer: ["Warmer", "Colder"],
-    matching: ["Same", "Different"],
-    measuring: ["Closer", "Further"],
+    radius: [t("Yes, within"), t("No, outside")],
+    thermometer: [t("Warmer"), t("Colder")],
+    matching: [t("Same"), t("Different")],
+    measuring: [t("Closer"), t("Further")],
 };
 
 const teamName = (game: GameState, teamId: string | null | undefined) =>
-    game.teams.find((t) => t.id === teamId)?.name ?? "?";
+    game.teams.find((team) => team.id === teamId)?.name ?? "?";
 const playerName = (game: GameState, playerId: string | null | undefined) =>
     game.players.find((p) => p.id === playerId)?.name ?? "?";
 
@@ -85,25 +86,32 @@ export const GameHud = () => {
         <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
             <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">
-                    Round {round.number}
+                    {t("Round")} {round.number}
                     {game.size ? ` (${game.size})` : ""} ·{" "}
                     {hider
-                        ? "You hide"
-                        : `${teamName(game, round.hiderTeamId)} hides`}
+                        ? t("You hide")
+                        : t("{team} hides", {
+                              team: teamName(game, round.hiderTeamId),
+                          })}
                 </span>
                 <span className="font-mono tabular-nums">
                     {ended
-                        ? "Found"
+                        ? t("Found")
                         : hiding
-                          ? `Hiding ${formatDuration(round.hidingEndsAt - now)}`
-                          : `Seeking ${formatDuration(now - round.hidingEndsAt)}`}
+                          ? t("Hiding {time}", {
+                                time: formatDuration(round.hidingEndsAt - now),
+                            })
+                          : t("Seeking {time}", {
+                                time: formatDuration(now - round.hidingEndsAt),
+                            })}
                 </span>
             </div>
 
             {connection !== "connected" && (
                 <div className="rounded bg-red-500/20 px-2 py-1 text-xs">
-                    Offline: reconnecting… Nothing you do is sent until the
-                    connection is back.
+                    {t(
+                        "Offline: reconnecting… Nothing you do is sent until the connection is back.",
+                    )}
                 </div>
             )}
 
@@ -117,12 +125,17 @@ export const GameHud = () => {
                     )}
                 >
                     <span>
-                        {CATEGORY_LABEL[pending.category] ?? pending.category}{" "}
-                        question
+                        {t("{category} question", {
+                            category:
+                                CATEGORY_LABEL[pending.category] ??
+                                pending.category,
+                        })}
                     </span>
                     <span className="font-mono tabular-nums">
                         {now > pending.deadline
-                            ? `late ${formatDuration(now - pending.deadline)}`
+                            ? t("late {time}", {
+                                  time: formatDuration(now - pending.deadline),
+                              })
                             : formatDuration(pending.deadline - now)}
                     </span>
                 </div>
@@ -130,8 +143,8 @@ export const GameHud = () => {
 
             {round.foundClaim && !ended && (
                 <div className="rounded bg-blue-500/20 px-2 py-1">
-                    {playerName(game, round.foundClaim.by)} says the hiders are
-                    found.
+                    {playerName(game, round.foundClaim.by)}{" "}
+                    {t("says the hiders are found.")}
                 </div>
             )}
 
@@ -139,15 +152,22 @@ export const GameHud = () => {
 
             {ended && (
                 <div className="rounded bg-green-500/20 px-2 py-1">
-                    Found after{" "}
+                    {t("Found after")}{" "}
                     {formatDuration((round.endedAt ?? 0) - round.hidingEndsAt)}{" "}
-                    of seeking.
+                    {t("of seeking.")}
                     {(() => {
                         const result = game.results.find(
                             (r) => r.number === round.number,
                         );
                         return result?.bonusMinutes
-                            ? ` Time bonus +${result.bonusMinutes} min: score ${formatDuration(result.scoreMs)}.`
+                            ? " " +
+                                  t(
+                                      "Time bonus +{minutes} min: score {score}.",
+                                      {
+                                          minutes: result.bonusMinutes,
+                                          score: formatDuration(result.scoreMs),
+                                      },
+                                  )
                             : "";
                     })()}
                 </div>
@@ -156,12 +176,12 @@ export const GameHud = () => {
             <div className="flex flex-wrap gap-1">
                 {hider && pending && !ended && (
                     <Button size="sm" onClick={() => setDialog("answer")}>
-                        Answer
+                        {t("Answer")}
                     </Button>
                 )}
                 {hider && round.offer && (
                     <Button size="sm" onClick={() => setDialog("offer")}>
-                        Choose cards
+                        {t("Choose cards")}
                     </Button>
                 )}
                 {hiding && (hider || host) && (
@@ -170,14 +190,16 @@ export const GameHud = () => {
                         onClick={() => {
                             if (
                                 confirm(
-                                    "End the hiding time now? The seekers can start right away.",
+                                    t(
+                                        "End the hiding time now? The seekers can start right away.",
+                                    ),
                                 )
                             ) {
                                 sendAction({ type: "end-hiding" });
                             }
                         }}
                     >
-                        Start seeking now
+                        {t("Start seeking now")}
                     </Button>
                 )}
                 {hider && (
@@ -186,7 +208,7 @@ export const GameHud = () => {
                         variant="outline"
                         onClick={() => setDialog("hand")}
                     >
-                        Hand {round.handCount}/{round.handLimit ?? "?"}
+                        {t("Hand")} {round.handCount}/{round.handLimit ?? "?"}
                     </Button>
                 )}
                 {hider && round.foundClaim && !ended && (
@@ -194,7 +216,9 @@ export const GameHud = () => {
                         <Button
                             size="sm"
                             onClick={() => {
-                                if (confirm("Confirm that you were found?")) {
+                                if (
+                                    confirm(t("Confirm that you were found?"))
+                                ) {
                                     sendAction({
                                         type: "confirm-found",
                                         // Voor de tijdlijn op de kaart
@@ -204,14 +228,14 @@ export const GameHud = () => {
                                 }
                             }}
                         >
-                            Yes, found
+                            {t("Yes, found")}
                         </Button>
                         <Button
                             size="sm"
                             variant="outline"
                             onClick={() => sendAction({ type: "reject-found" })}
                         >
-                            Not found
+                            {t("Not found")}
                         </Button>
                     </>
                 )}
@@ -220,18 +244,19 @@ export const GameHud = () => {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                            if (confirm("Did you find the hiders?")) {
+                            if (confirm(t("Did you find the hiders?"))) {
                                 sendAction({ type: "claim-found" });
                             }
                         }}
                     >
-                        Found them!
+                        {t("Found them!")}
                     </Button>
                 )}
                 {!hider && (
                     <span className="self-center text-xs text-muted-foreground">
-                        Hiders hold {round.handCount} card
-                        {round.handCount === 1 ? "" : "s"}
+                        {t("Hiders hold {cards}", {
+                            cards: cardCount(round.handCount),
+                        })}
                     </span>
                 )}
                 {ended && host && (
@@ -239,7 +264,7 @@ export const GameHud = () => {
                         size="sm"
                         onClick={() => sendAction({ type: "next-round" })}
                     >
-                        Next round
+                        {t("Next round")}
                     </Button>
                 )}
                 <Button
@@ -247,7 +272,7 @@ export const GameHud = () => {
                     variant="ghost"
                     onClick={() => setDialog("log")}
                 >
-                    Log
+                    {t("Log")}
                 </Button>
                 {game.results.length > 0 && (
                     <Button
@@ -255,7 +280,7 @@ export const GameHud = () => {
                         variant="ghost"
                         onClick={() => setDialog("scores")}
                     >
-                        Scores
+                        {t("Scores")}
                     </Button>
                 )}
                 {game.options?.chat && (
@@ -267,7 +292,7 @@ export const GameHud = () => {
                             setDialog("chat");
                         }}
                     >
-                        Chat
+                        {t("Chat")}
                         {unread > 0 && (
                             <span className="ml-1 rounded-full bg-red-500 px-1.5 text-xs text-white">
                                 {unread}
@@ -367,43 +392,51 @@ const AnswerDialog = ({
         <>
             <DialogHeader>
                 <DialogTitle>
-                    Answer the {CATEGORY_LABEL[category] ?? category} question
+                    {t("Answer the {category} question", {
+                        category: CATEGORY_LABEL[category] ?? category,
+                    })}
                 </DialogTitle>
                 <DialogDescription>
-                    The app works out the answer from your location. You send it
-                    yourself, within the answer time.
+                    {t(
+                        "The app works out the answer from your location. You send it yourself, within the answer time.",
+                    )}
                 </DialogDescription>
             </DialogHeader>
-            {computed === "loading" && <p>Working out the answer…</p>}
+            {computed === "loading" && <p>{t("Working out the answer…")}</p>}
             {typeof computed === "object" && computed && !manual && (
                 <div className="flex flex-col gap-2">
                     <p>
-                        Your answer:{" "}
+                        {t("Your answer:")}{" "}
                         <strong>{describe(computed.answer)}</strong>
                     </p>
                     {!computed.fromGps && (
                         <p className="text-xs text-muted-foreground">
-                            Based on the location set in hider mode (no GPS
-                            yet).
+                            {t(
+                                "Based on the location set in hider mode (no GPS yet).",
+                            )}
                         </p>
                     )}
                     <Button onClick={() => answer(computed.answer)}>
-                        Send answer
+                        {t("Send answer")}
                     </Button>
                     <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => setManual(true)}
                     >
-                        Answer manually instead
+                        {t("Answer manually instead")}
                     </Button>
                 </div>
             )}
             {(computed === null || computed === "failed") && (
                 <p className="text-sm">
                     {computed === null
-                        ? "Your location is unknown, so choose the answer yourself."
-                        : "The answer could not be worked out, so choose it yourself."}
+                        ? t(
+                              "Your location is unknown, so choose the answer yourself.",
+                          )
+                        : t(
+                              "The answer could not be worked out, so choose it yourself.",
+                          )}
                 </p>
             )}
             {(computed === null || computed === "failed" || manual) &&
@@ -427,7 +460,11 @@ const AnswerDialog = ({
                 ) : category === "tentacles" ? (
                     <TentacleAnswer questionKey={questionKey} answer={answer} />
                 ) : (
-                    <p>This kind of question cannot be answered in the app.</p>
+                    <p>
+                        {t(
+                            "This kind of question cannot be answered in the app.",
+                        )}
+                    </p>
                 ))}
         </>
     );
@@ -468,7 +505,7 @@ const TentacleAnswer = ({
         };
     }, [question]);
 
-    if (!places) return <p>Loading places…</p>;
+    if (!places) return <p>{t("Loading places…")}</p>;
     return (
         <div className="flex flex-col gap-2">
             {places.map((place: any, i: number) => (
@@ -477,7 +514,7 @@ const TentacleAnswer = ({
                 </Button>
             ))}
             <Button onClick={() => answer(false)}>
-                I&apos;m not within range
+                {t("I'm not within range")}
             </Button>
         </div>
     );
@@ -535,12 +572,16 @@ const OfferDialog = ({
         <>
             <DialogHeader>
                 <DialogTitle>
-                    You drew {offer.count} card{offer.count === 1 ? "" : "s"}
+                    {t("You drew {cards}", { cards: cardCount(offer.count) })}
                 </DialogTitle>
                 <DialogDescription>
-                    Keep {offer.keep}; the rest is discarded.
+                    {t("Keep {n}; the rest is discarded.", { n: offer.keep })}
                     {room < offer.keep &&
-                        ` Your hand is full: discard ${offer.keep - room} card${offer.keep - room === 1 ? "" : "s"} from your hand first.`}
+                        " " +
+                            t(
+                                "Your hand is full: discard {cards} from your hand first.",
+                                { cards: cardCount(offer.keep - room) },
+                            )}
                 </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-2">
@@ -567,7 +608,7 @@ const OfferDialog = ({
                     }
                 }}
             >
-                Keep {chosen.length}/{offer.keep}
+                {t("Keep")} {chosen.length}/{offer.keep}
             </Button>
         </>
     );
@@ -587,14 +628,18 @@ const HandList = ({
                     <div className="flex justify-end gap-1 pt-1">
                         {onPlay && card.type !== "time-bonus" && (
                             <Button size="sm" onClick={() => onPlay(card)}>
-                                Play
+                                {t("Play")}
                             </Button>
                         )}
                         <Button
                             size="sm"
                             variant="outline"
                             onClick={() => {
-                                if (confirm(`Discard "${card.title}"?`)) {
+                                if (
+                                    confirm(
+                                        t('Discard "{0}"?', { 0: card.title }),
+                                    )
+                                ) {
                                     sendAction({
                                         type: "discard-card",
                                         card: card.instance,
@@ -602,14 +647,14 @@ const HandList = ({
                                 }
                             }}
                         >
-                            Discard
+                            {t("Discard")}
                         </Button>
                     </div>
                 </CardView>
             ))
         ) : (
             <p className="text-sm text-muted-foreground">
-                No cards in your hand.
+                {t("No cards in your hand.")}
             </p>
         )}
     </div>
@@ -634,12 +679,16 @@ const HandDialog = ({ round }: { round: GameRound }) => {
         <>
             <DialogHeader>
                 <DialogTitle>
-                    Your hand ({round.handCount}/{round.handLimit ?? "?"})
+                    {t("Your hand ({count}/{limit})", {
+                        count: round.handCount,
+                        limit: round.handLimit ?? "?",
+                    })}
                 </DialogTitle>
                 <DialogDescription>
-                    Only your team sees these cards. {round.deckCount} cards
-                    left in the deck. Time bonuses count when they are in your
-                    hand at the end of the round.
+                    {t("Only your team sees these cards.")} {round.deckCount}{" "}
+                    {t(
+                        "cards left in the deck. Time bonuses count when they are in your hand at the end of the round.",
+                    )}
                 </DialogDescription>
             </DialogHeader>
             <HandList round={round} onPlay={setPlaying} />
@@ -648,14 +697,15 @@ const HandDialog = ({ round }: { round: GameRound }) => {
 };
 
 const EFFECT_HELP: Record<string, string> = {
-    veto: "Refuses the open question: it gets no answer.",
-    randomize:
+    veto: t("Refuses the open question: it gets no answer."),
+    randomize: t(
         "Replaces the open question with a random one of the same category, at the same place.",
-    duplicate: "Becomes a copy of another card in your hand.",
-    move: "Tells the seekers you are moving.",
-    "discard-draw": "Discard cards from your hand and draw new ones.",
-    "expand-hand": "Makes your hand bigger for the rest of the round.",
-    curse: "Played on the seekers.",
+    ),
+    duplicate: t("Becomes a copy of another card in your hand."),
+    move: t("Tells the seekers you are moving."),
+    "discard-draw": t("Discard cards from your hand and draw new ones."),
+    "expand-hand": t("Makes your hand bigger for the rest of the round."),
+    curse: t("Played on the seekers."),
 };
 
 /** Een kaart spelen: kosten kiezen, doelkaart, en dan naar de server. */
@@ -688,9 +738,13 @@ const PlayCard = ({
         pending &&
         !canRandomize(pending.category)
     ) {
-        blocked = `${CATEGORY_LABEL[pending.category] ?? pending.category} questions cannot be randomized in the app.`;
+        blocked = t("{category} questions cannot be randomized in the app.", {
+            category: CATEGORY_LABEL[pending.category] ?? pending.category,
+        });
     } else if (others.length < toDiscard) {
-        blocked = `You need ${toDiscard} other card${toDiscard === 1 ? "" : "s"} to discard.`;
+        blocked = t("You need {cards} to discard.", {
+            cards: cardCount(toDiscard),
+        });
     } else if (effect.kind === "duplicate" && others.length === 0) {
         blocked = "There is no other card to copy.";
     }
@@ -713,7 +767,7 @@ const PlayCard = ({
                 $questions.find((q) => q.key === pending?.key),
             );
             if (!replacement) {
-                return alert("No other question of this kind is available.");
+                return alert(t("No other question of this kind is available."));
             }
             action.question = replacement;
         }
@@ -723,10 +777,14 @@ const PlayCard = ({
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Play &ldquo;{card.title}&rdquo;</DialogTitle>
+                <DialogTitle>
+                    {t("Play “")}
+                    {card.title}
+                    {t("”")}
+                </DialogTitle>
                 <DialogDescription>
-                    {EFFECT_HELP[effect.kind] ?? ""} The seekers see which card
-                    you played.
+                    {EFFECT_HELP[effect.kind] ?? ""}{" "}
+                    {t("The seekers see which card you played.")}
                 </DialogDescription>
             </DialogHeader>
             <CardView card={card} />
@@ -734,8 +792,9 @@ const PlayCard = ({
             {!blocked && toDiscard > 0 && (
                 <>
                     <p className="text-sm">
-                        Choose {toDiscard} card{toDiscard === 1 ? "" : "s"} to
-                        discard ({discard.length}/{toDiscard}):
+                        {t("Choose")} {toDiscard} card
+                        {toDiscard === 1 ? "" : "s"} {t("to discard (")}
+                        {discard.length}/{toDiscard}):
                     </p>
                     {others.map((c) => (
                         <CardView
@@ -759,7 +818,7 @@ const PlayCard = ({
             )}
             {!blocked && effect.kind === "duplicate" && (
                 <>
-                    <p className="text-sm">Choose the card to copy:</p>
+                    <p className="text-sm">{t("Choose the card to copy:")}</p>
                     {others
                         .filter((c) => !discard.includes(c.instance))
                         .map((c) => (
@@ -774,10 +833,10 @@ const PlayCard = ({
             )}
             <div className="flex gap-2">
                 <Button variant="outline" onClick={back}>
-                    Back
+                    {t("Back")}
                 </Button>
                 <Button className="flex-1" disabled={!ready} onClick={play}>
-                    Play card
+                    {t("Play card")}
                 </Button>
             </div>
         </>
@@ -806,12 +865,12 @@ const CurseList = ({
                 >
                     <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">
-                            Curse: {curse.card.title}
+                            {t("Curse:")} {curse.card.title}
                         </span>
                         <span className="font-mono tabular-nums">
                             {curse.endsAt !== null
                                 ? formatDuration(curse.endsAt - now)
-                                : "until done"}
+                                : t("until done")}
                         </span>
                     </div>
                     {curse.card.text && (
@@ -820,7 +879,9 @@ const CurseList = ({
                         </p>
                     )}
                     {curse.blocksQuestions && (
-                        <p className="text-xs">No questions while it runs.</p>
+                        <p className="text-xs">
+                            {t("No questions while it runs.")}
+                        </p>
                     )}
                     {curse.requiresCompletion && (
                         <div className="flex flex-wrap items-center gap-1 pt-1">
@@ -834,12 +895,12 @@ const CurseList = ({
                                         })
                                     }
                                 >
-                                    We did it
+                                    {t("We did it")}
                                 </Button>
                             )}
                             {!hider && curse.completionClaim && (
                                 <span className="text-xs">
-                                    Waiting for the hiders to confirm…
+                                    {t("Waiting for the hiders to confirm…")}
                                 </span>
                             )}
                             {hider && curse.completionClaim && (
@@ -849,7 +910,7 @@ const CurseList = ({
                                             game,
                                             curse.completionClaim.by,
                                         )}{" "}
-                                        says it is done.
+                                        {t("says it is done.")}
                                     </span>
                                     <Button
                                         size="sm"
@@ -860,7 +921,7 @@ const CurseList = ({
                                             })
                                         }
                                     >
-                                        Confirm
+                                        {t("Confirm")}
                                     </Button>
                                     <Button
                                         size="sm"
@@ -872,7 +933,7 @@ const CurseList = ({
                                             })
                                         }
                                     >
-                                        Not yet
+                                        {t("Not yet")}
                                     </Button>
                                 </>
                             )}
@@ -885,22 +946,22 @@ const CurseList = ({
 };
 
 const LOG_TEXT: Record<string, string> = {
-    "round-start": "Round started",
-    "hiding-ended": "ended the hiding time: seeking starts",
-    ask: "asked a question",
-    answer: "answered",
-    draw: "drew",
-    keep: "kept",
-    discard: "discarded",
-    "found-claim": "says the hiders are found",
-    "found-reject": "says they were not found",
-    "round-end": "confirmed: found",
-    play: "played",
-    veto: "vetoed the question",
-    randomize: "randomized the question",
-    "curse-done-claim": "says the curse is done",
-    "curse-done": "confirmed the curse is done",
-    "curse-done-reject": "says the curse is not done yet",
+    "round-start": t("Round started"),
+    "hiding-ended": t("ended the hiding time: seeking starts"),
+    ask: t("asked a question"),
+    answer: t("answered"),
+    draw: t("drew"),
+    keep: t("kept"),
+    discard: t("discarded"),
+    "found-claim": t("says the hiders are found"),
+    "found-reject": t("says they were not found"),
+    "round-end": t("confirmed: found"),
+    play: t("played"),
+    veto: t("vetoed the question"),
+    randomize: t("randomized the question"),
+    "curse-done-claim": t("says the curse is done"),
+    "curse-done": t("confirmed the curse is done"),
+    "curse-done-reject": t("says the curse is not done yet"),
 };
 
 const time = (at: number) =>
@@ -933,11 +994,11 @@ const Timeline = ({
                         {entry.played && ` "${entry.played.title}"`}
                         {question &&
                             ` (${CATEGORY_LABEL[question.category] ?? question.category})`}
-                        {entry.late && " — late"}
+                        {entry.late && t(" — late")}
                         {entry.cards
-                            ? `${entry.played ? ", discarding" : ""}: ${entry.cards.map((c) => c.title).join(", ")}`
+                            ? `${entry.played ? t(", discarding") : ""}: ${entry.cards.map((c) => c.title).join(", ")}`
                             : entry.count !== null
-                              ? ` ${entry.played ? "and discarded " : ""}${entry.count} card${entry.count === 1 ? "" : "s"}`
+                              ? ` ${entry.played ? t("and discarded ") : ""}${cardCount(entry.count)}`
                               : ""}
                     </span>
                 </li>
@@ -951,7 +1012,9 @@ const LogDialog = ({ game }: { game: GameState }) => {
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Round {round.number} log</DialogTitle>
+                <DialogTitle>
+                    {t("Round")} {round.number} log
+                </DialogTitle>
             </DialogHeader>
             <Timeline game={game} entries={round.log} asked={round.asked} />
         </>
@@ -979,37 +1042,38 @@ const ScoresDialog = ({
                 total: rounds.reduce((sum, r) => sum + r.scoreMs, 0),
             };
         })
-        .filter((t) => t.rounds > 0)
+        .filter((row) => row.rounds > 0)
         .sort((a, b) => b.best - a.best);
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Scores</DialogTitle>
+                <DialogTitle>{t("Scores")}</DialogTitle>
                 <DialogDescription>
-                    Score = time hidden after the hiding time + time bonuses in
-                    hand at the end.
+                    {t(
+                        "Score = time hidden after the hiding time + time bonuses in hand at the end.",
+                    )}
                 </DialogDescription>
             </DialogHeader>
             <table className="w-full text-sm">
                 <thead>
                     <tr className="text-left text-muted-foreground">
-                        <th>Team</th>
-                        <th className="text-right">Best</th>
-                        <th className="text-right">Total</th>
+                        <th>{t("Team")}</th>
+                        <th className="text-right">{t("Best")}</th>
+                        <th className="text-right">{t("Total")}</th>
                     </tr>
                 </thead>
                 <tbody>
-                    {teams.map((t, i) => (
-                        <tr key={t.team.id}>
+                    {teams.map((row, i) => (
+                        <tr key={row.team.id}>
                             <td>
                                 {i === 0 ? "🏆 " : ""}
-                                {t.team.name}
+                                {row.team.name}
                             </td>
                             <td className="text-right font-mono">
-                                {formatDuration(t.best)}
+                                {formatDuration(row.best)}
                             </td>
                             <td className="text-right font-mono">
-                                {formatDuration(t.total)}
+                                {formatDuration(row.total)}
                             </td>
                         </tr>
                     ))}
@@ -1029,7 +1093,7 @@ const ScoresDialog = ({
                             }
                         >
                             <span className="font-semibold">
-                                Round {result.number}:{" "}
+                                {t("Round")} {result.number}:{" "}
                                 {teamName(game, result.hiderTeamId)}
                             </span>
                             <span className="font-mono">
@@ -1052,12 +1116,12 @@ const ScoresDialog = ({
                                             close();
                                         }}
                                     >
-                                        Show on map
+                                        {t("Show on map")}
                                     </Button>
                                 )}
                                 {result.finalHand.length > 0 && (
                                     <p className="pb-1 text-xs">
-                                        Hand at the end:{" "}
+                                        {t("Hand at the end:")}{" "}
                                         {result.finalHand
                                             .map((c) => c.title)
                                             .join(", ")}
@@ -1088,14 +1152,16 @@ const ChatDialog = ({ game }: { game: GameState }) => {
     return (
         <>
             <DialogHeader>
-                <DialogTitle>Chat</DialogTitle>
+                <DialogTitle>{t("Chat")}</DialogTitle>
                 <DialogDescription>
-                    Team messages are only for your own team.
+                    {t("Team messages are only for your own team.")}
                 </DialogDescription>
             </DialogHeader>
             <ul className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto text-sm">
                 {messages.length === 0 && (
-                    <li className="text-muted-foreground">No messages yet.</li>
+                    <li className="text-muted-foreground">
+                        {t("No messages yet.")}
+                    </li>
                 )}
                 {messages.map((message) => (
                     <li key={message.id}>
@@ -1108,7 +1174,7 @@ const ChatDialog = ({ game }: { game: GameState }) => {
                         {message.to === "team" && (
                             <span className="text-xs text-muted-foreground">
                                 {" "}
-                                (team)
+                                {t("(team)")}
                             </span>
                         )}
                         : {message.text}
@@ -1136,7 +1202,7 @@ const ChatDialog = ({ game }: { game: GameState }) => {
                     maxLength={500}
                     value={text}
                     onChange={(e) => setText(e.target.value)}
-                    placeholder="Message"
+                    placeholder={t("Message")}
                 />
                 <div className="flex gap-2">
                     <Button
@@ -1144,17 +1210,17 @@ const ChatDialog = ({ game }: { game: GameState }) => {
                         variant={to === "team" ? "default" : "outline"}
                         onClick={() => setTo("team")}
                     >
-                        My team
+                        {t("My team")}
                     </Button>
                     <Button
                         type="button"
                         variant={to === "all" ? "default" : "outline"}
                         onClick={() => setTo("all")}
                     >
-                        Everyone
+                        {t("Everyone")}
                     </Button>
                     <Button type="submit" className="flex-1">
-                        Send
+                        {t("Send")}
                     </Button>
                 </div>
             </form>

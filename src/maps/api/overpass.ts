@@ -10,6 +10,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     mapGeoLocation,
@@ -108,7 +109,7 @@ export const getOverpassData = async (
     } catch (e) {
         console.log(e);
         if (selfHostedOnly) return null;
-        toast.error("Could not load data from Overpass", {
+        toast.error(t("Could not load data from Overpass"), {
             toastId: "overpass-error",
         });
         return { elements: [] };

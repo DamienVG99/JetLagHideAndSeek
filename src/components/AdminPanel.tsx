@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
+import { t, tServer } from "@/i18n";
 import { cn } from "@/lib/utils";
 
 const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
@@ -30,15 +31,15 @@ const request = async (
 // ---------- Kaarten ----------
 
 const EFFECTS = {
-    "time-bonus": "Time bonus",
-    veto: "Veto question",
-    randomize: "Randomize question",
-    duplicate: "Duplicate a card",
-    move: "Move",
-    "discard-draw": "Discard and draw",
-    "expand-hand": "Bigger hand",
-    curse: "Curse",
-} as const;
+    "time-bonus": t("Time bonus"),
+    veto: t("Veto question"),
+    randomize: t("Randomize question"),
+    duplicate: t("Duplicate a card"),
+    move: t("Move"),
+    "discard-draw": t("Discard and draw"),
+    "expand-hand": t("Bigger hand"),
+    curse: t("Curse"),
+};
 type EffectKind = keyof typeof EFFECTS;
 
 type CardForm = {
@@ -184,7 +185,7 @@ const CardEditor = ({
     return (
         <div className="flex flex-col gap-2 pt-2">
             <label className="flex flex-col gap-1 text-sm">
-                Title
+                {t("Title")}
                 <RawInput
                     value={card.title}
                     onChange={(e) => {
@@ -201,7 +202,7 @@ const CardEditor = ({
                 />
             </label>
             <label className="flex flex-col gap-1 text-sm">
-                Text
+                {t("Text")}
                 <textarea
                     className="min-h-20 rounded-md border border-input bg-background px-3 py-2 text-sm"
                     value={card.text}
@@ -210,13 +211,13 @@ const CardEditor = ({
             </label>
             <div className="grid grid-cols-2 gap-2">
                 <NumberField
-                    label="Copies in deck"
+                    label={t("Copies in deck")}
                     min={1}
                     value={card.count}
                     onChange={(count) => set({ count: count ?? 1 })}
                 />
                 <label className="flex flex-col gap-1 text-sm">
-                    What it does
+                    {t("What it does")}
                     <select
                         className="h-10 rounded-md border border-input bg-background px-2 text-sm"
                         value={kind}
@@ -238,7 +239,7 @@ const CardEditor = ({
             </div>
             {kind === "time-bonus" && (
                 <NumberField
-                    label="Minutes added to the score"
+                    label={t("Minutes added to the score")}
                     step={0.5}
                     value={card.effect.minutes as number}
                     onChange={(minutes) => setEffect({ minutes })}
@@ -247,12 +248,12 @@ const CardEditor = ({
             {kind === "discard-draw" && (
                 <div className="grid grid-cols-2 gap-2">
                     <NumberField
-                        label="Discard"
+                        label={t("Discard")}
                         value={card.effect.discard as number}
                         onChange={(discard) => setEffect({ discard })}
                     />
                     <NumberField
-                        label="Draw"
+                        label={t("Draw")}
                         value={card.effect.draw as number}
                         onChange={(draw) => setEffect({ draw })}
                     />
@@ -260,7 +261,7 @@ const CardEditor = ({
             )}
             {kind === "expand-hand" && (
                 <NumberField
-                    label="Extra cards in hand"
+                    label={t("Extra cards in hand")}
                     min={1}
                     value={card.effect.extra as number}
                     onChange={(extra) => setEffect({ extra })}
@@ -269,7 +270,7 @@ const CardEditor = ({
             {kind === "curse" && (
                 <>
                     <NumberField
-                        label="Duration in minutes (empty: until done)"
+                        label={t("Duration in minutes (empty: until done)")}
                         optional
                         step={0.5}
                         value={card.effect.durationMinutes as number}
@@ -278,14 +279,16 @@ const CardEditor = ({
                         }
                     />
                     <CheckField
-                        label="Seekers cannot ask questions while it runs"
+                        label={t("Seekers cannot ask questions while it runs")}
                         checked={!!card.effect.blocksQuestions}
                         onChange={(blocksQuestions) =>
                             setEffect({ blocksQuestions })
                         }
                     />
                     <CheckField
-                        label="Seekers must complete a task (hiders confirm)"
+                        label={t(
+                            "Seekers must complete a task (hiders confirm)",
+                        )}
                         checked={!!card.effect.requiresCompletion}
                         onChange={(requiresCompletion) =>
                             setEffect({ requiresCompletion })
@@ -295,7 +298,7 @@ const CardEditor = ({
             )}
             {kind !== "time-bonus" && (
                 <NumberField
-                    label="Cost: cards to discard first"
+                    label={t("Cost: cards to discard first")}
                     value={card.cost?.discard ?? 0}
                     onChange={(discard) =>
                         set({ cost: discard ? { discard } : undefined })
@@ -304,7 +307,7 @@ const CardEditor = ({
             )}
             {expansions.length > 0 && (
                 <label className="flex flex-col gap-1 text-sm">
-                    Belongs to
+                    {t("Belongs to")}
                     <select
                         className="h-10 rounded-md border border-input bg-background px-2 text-sm"
                         value={card.expansion ?? ""}
@@ -312,7 +315,7 @@ const CardEditor = ({
                             set({ expansion: e.target.value || undefined })
                         }
                     >
-                        <option value="">Base game</option>
+                        <option value="">{t("Base game")}</option>
                         {expansions.map((expansion) => (
                             <option key={expansion.id} value={expansion.id}>
                                 {expansion.name}
@@ -322,7 +325,7 @@ const CardEditor = ({
                 </label>
             )}
             <label className="flex flex-col gap-1 text-sm">
-                Id (used inside the app)
+                {t("Id (used inside the app)")}
                 <RawInput
                     value={card.id}
                     onChange={(e) =>
@@ -342,14 +345,17 @@ const effectSummary = (card: CardForm) => {
         case "time-bonus":
             return `+${e.minutes} min`;
         case "discard-draw":
-            return `discard ${e.discard}, draw ${e.draw}`;
+            return t("discard {discard}, draw {draw}", {
+                discard: String(e.discard),
+                draw: String(e.draw),
+            });
         case "expand-hand":
-            return `+${e.extra} hand`;
+            return t("+{n} hand", { n: String(e.extra) });
         case "curse":
             return [
                 e.durationMinutes ? `${e.durationMinutes} min` : null,
-                e.blocksQuestions ? "blocks questions" : null,
-                e.requiresCompletion ? "task" : null,
+                e.blocksQuestions ? t("blocks questions") : null,
+                e.requiresCompletion ? t("task") : null,
             ]
                 .filter(Boolean)
                 .join(", ");
@@ -407,26 +413,28 @@ const RulesEditor = ({
         <div className="flex flex-col gap-4">
             <div className="grid grid-cols-2 gap-2">
                 <NumberField
-                    label="Hiding time (minutes)"
+                    label={t("Hiding time (minutes)")}
                     step={0.5}
                     value={rules.hidingMinutes}
                     onChange={(hidingMinutes) => set({ hidingMinutes })}
                 />
                 <NumberField
-                    label="Hand limit"
+                    label={t("Hand limit")}
                     min={1}
                     value={rules.handLimit}
                     onChange={(handLimit) => set({ handLimit })}
                 />
             </div>
             <CheckField
-                label="The same question (kind and value) only once per round"
+                label={t(
+                    "The same question (kind and value) only once per round",
+                )}
                 checked={!!rules.uniqueQuestions}
                 onChange={(uniqueQuestions) => set({ uniqueQuestions })}
             />
 
             <div className="flex flex-col gap-2">
-                <h3 className="font-semibold">Per question category</h3>
+                <h3 className="font-semibold">{t("Per question category")}</h3>
                 {CATEGORIES.map((category) => {
                     const c = rules.categories?.[category] ?? {};
                     return (
@@ -436,21 +444,21 @@ const RulesEditor = ({
                             </div>
                             <div className="grid grid-cols-3 gap-2">
                                 <NumberField
-                                    label="Draw"
+                                    label={t("Draw")}
                                     value={c.draw}
                                     onChange={(draw) =>
                                         setCategory(category, { draw })
                                     }
                                 />
                                 <NumberField
-                                    label="Keep"
+                                    label={t("Keep")}
                                     value={c.keep}
                                     onChange={(keep) =>
                                         setCategory(category, { keep })
                                     }
                                 />
                                 <NumberField
-                                    label="Answer min"
+                                    label={t("Answer min")}
                                     step={0.5}
                                     value={c.answerMinutes}
                                     onChange={(answerMinutes) =>
@@ -466,10 +474,11 @@ const RulesEditor = ({
             </div>
 
             <div className="flex flex-col gap-2">
-                <h3 className="font-semibold">Game sizes</h3>
+                <h3 className="font-semibold">{t("Game sizes")}</h3>
                 <p className="text-xs text-muted-foreground">
-                    Turn sizes on to let the game leader pick one in the lobby.
-                    Empty fields use the general rules above.
+                    {t(
+                        "Turn sizes on to let the game leader pick one in the lobby. Empty fields use the general rules above.",
+                    )}
                 </p>
                 {SIZES.map((size) => {
                     const s = rules.sizes?.[size];
@@ -493,7 +502,7 @@ const RulesEditor = ({
                             {s && (
                                 <div className="grid grid-cols-2 gap-2 pt-2">
                                     <NumberField
-                                        label="Hiding time (minutes)"
+                                        label={t("Hiding time (minutes)")}
                                         optional
                                         step={0.5}
                                         value={s.hidingMinutes}
@@ -502,7 +511,7 @@ const RulesEditor = ({
                                         }
                                     />
                                     <NumberField
-                                        label="Hand limit"
+                                        label={t("Hand limit")}
                                         optional
                                         min={1}
                                         value={s.handLimit}
@@ -547,12 +556,12 @@ const useFile = (password: string, name: FileName) => {
                 method: "PUT",
                 body: { text: json, dryRun },
             });
-            setErrors(body.errors ?? (body.error ? [body.error] : []));
+            setErrors(body.errors ?? (body.error ? [tServer(body.error)] : []));
             if (body.ok) {
                 setMessage(
                     dryRun
                         ? "No problems found."
-                        : `Saved. ${body.content?.ok ? "The server uses the new version; new games start with it." : "The other file still has problems: see the status above."}`,
+                        : `${t("Saved.")} ${body.content?.ok ? t("The server uses the new version; new games start with it.") : t("The other file still has problems: see the status above.")}`,
                 );
                 if (!dryRun) setMissing(false);
             } else {
@@ -610,23 +619,23 @@ const FileActions = ({
                 disabled={file.busy}
                 onClick={() => file.save(json(), false)}
             >
-                Save
+                {t("Save")}
             </Button>
             <Button
                 variant="outline"
                 disabled={file.busy}
                 onClick={() => file.save(json(), true)}
             >
-                Check
+                {t("Check")}
             </Button>
             <Button variant="outline" onClick={() => download(name, json())}>
-                Download
+                {t("Download")}
             </Button>
             <Button variant="ghost" onClick={() => setRaw(!raw)}>
-                {raw ? "Form" : "JSON"}
+                {raw ? t("Form") : t("JSON")}
             </Button>
             <Button variant="ghost" onClick={onLoadExample}>
-                Load example
+                {t("Load example")}
             </Button>
         </div>
     </div>
@@ -647,10 +656,11 @@ const ExpansionsEditor = ({
     const [name, setName] = useState("");
     return (
         <div className="flex flex-col gap-2 rounded-md border p-2">
-            <div className="text-sm font-semibold">Expansions</div>
+            <div className="text-sm font-semibold">{t("Expansions")}</div>
             <p className="text-xs text-muted-foreground">
-                Cards without an expansion are the base game. The game leader
-                turns expansions on or off per game in the lobby.
+                {t(
+                    "Cards without an expansion are the base game. The game leader turns expansions on or off per game in the lobby.",
+                )}
             </p>
             {expansions.map((expansion, i) => {
                 const count = cards
@@ -679,7 +689,10 @@ const ExpansionsEditor = ({
                             onClick={() => {
                                 if (
                                     confirm(
-                                        `Remove "${expansion.name}"? Its cards move to the base game.`,
+                                        t(
+                                            'Remove "{name}"? Its cards move to the base game.',
+                                            { name: expansion.name },
+                                        ),
                                     )
                                 ) {
                                     setExpansions(
@@ -714,12 +727,12 @@ const ExpansionsEditor = ({
                 }}
             >
                 <RawInput
-                    placeholder="New expansion name"
+                    placeholder={t("New expansion name")}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                 />
                 <Button type="submit" variant="outline">
-                    Add
+                    {t("Add")}
                 </Button>
             </form>
         </div>
@@ -768,8 +781,13 @@ const CardsTab = ({ password }: { password: string }) => {
         <div className="flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">
                 {file.missing
-                    ? "There is no cards.json yet. Add your cards and save, or start from the example."
-                    : `${cards.length} different cards, ${deckSize} in the deck.`}
+                    ? t(
+                          "There is no cards.json yet. Add your cards and save, or start from the example.",
+                      )
+                    : t("{unique} different cards, {deck} in the deck.", {
+                          unique: cards.length,
+                          deck: deckSize,
+                      })}
             </p>
             {raw ? (
                 <textarea
@@ -793,7 +811,7 @@ const CardsTab = ({ password }: { password: string }) => {
                             >
                                 <span>
                                     <span className="font-semibold">
-                                        {card.title || "(no title)"}
+                                        {card.title || t("(no title)")}
                                     </span>{" "}
                                     <span className="text-xs text-muted-foreground">
                                         ×{card.count} ·{" "}
@@ -840,7 +858,7 @@ const CardsTab = ({ password }: { password: string }) => {
                                                 setOpen(i + 1);
                                             }}
                                         >
-                                            Copy
+                                            {t("Copy")}
                                         </Button>
                                         <Button
                                             size="sm"
@@ -848,7 +866,9 @@ const CardsTab = ({ password }: { password: string }) => {
                                             onClick={() => {
                                                 if (
                                                     confirm(
-                                                        `Remove "${card.title}"?`,
+                                                        t('Remove "{0}"?', {
+                                                            0: card.title,
+                                                        }),
                                                     )
                                                 ) {
                                                     setCards(
@@ -860,7 +880,7 @@ const CardsTab = ({ password }: { password: string }) => {
                                                 }
                                             }}
                                         >
-                                            Remove
+                                            {t("Remove")}
                                         </Button>
                                     </div>
                                 </>
@@ -870,7 +890,9 @@ const CardsTab = ({ password }: { password: string }) => {
                     <Button
                         variant="outline"
                         onClick={() => {
-                            const title = `New card ${cards.length + 1}`;
+                            const title = t("New card {n}", {
+                                n: cards.length + 1,
+                            });
                             setCards([
                                 ...cards,
                                 {
@@ -884,7 +906,7 @@ const CardsTab = ({ password }: { password: string }) => {
                             setOpen(cards.length);
                         }}
                     >
-                        Add card
+                        {t("Add card")}
                     </Button>
                 </>
             )}
@@ -901,7 +923,9 @@ const CardsTab = ({ password }: { password: string }) => {
                 onLoadExample={async () => {
                     if (
                         confirm(
-                            "Replace what you see with the example cards? Nothing is saved until you press Save.",
+                            t(
+                                "Replace what you see with the example cards? Nothing is saved until you press Save.",
+                            ),
                         )
                     ) {
                         fromText(await file.load("examples"));
@@ -938,8 +962,9 @@ const RulesTab = ({ password }: { password: string }) => {
         <div className="flex flex-col gap-2">
             {file.missing && (
                 <p className="text-sm text-muted-foreground">
-                    There is no rules.json yet. Fill in the numbers from your
-                    rulebook and save.
+                    {t(
+                        "There is no rules.json yet. Fill in the numbers from your rulebook and save.",
+                    )}
                 </p>
             )}
             {raw ? (
@@ -964,7 +989,9 @@ const RulesTab = ({ password }: { password: string }) => {
                 onLoadExample={async () => {
                     if (
                         confirm(
-                            "Replace what you see with the example rules (placeholder numbers)? Nothing is saved until you press Save.",
+                            t(
+                                "Replace what you see with the example rules (placeholder numbers)? Nothing is saved until you press Save.",
+                            ),
                         )
                     ) {
                         fromText(await file.load("examples"));
@@ -989,14 +1016,18 @@ const GamesTab = ({
     const [days, setDays] = useState<number | undefined>(7);
     const ago = (at: number) => {
         const minutes = Math.round((Date.now() - at) / 60000);
-        if (minutes < 60) return `${minutes} min ago`;
-        if (minutes < 48 * 60) return `${Math.round(minutes / 60)} h ago`;
-        return `${Math.round(minutes / 1440)} days ago`;
+        if (minutes < 60) return t("{n} min ago", { n: minutes });
+        if (minutes < 48 * 60) {
+            return t("{n} h ago", { n: Math.round(minutes / 60) });
+        }
+        return t("{n} days ago", { n: Math.round(minutes / 1440) });
     };
     return (
         <div className="flex flex-col gap-2">
             {games.length === 0 && (
-                <p className="text-sm text-muted-foreground">No games.</p>
+                <p className="text-sm text-muted-foreground">
+                    {t("No games.")}
+                </p>
             )}
             {games.map((game) => (
                 <div
@@ -1013,8 +1044,9 @@ const GamesTab = ({
                             {game.size ? ` · ${game.size}` : ""}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                            {game.host ?? "?"} · {game.players} players ·{" "}
-                            {game.teams} teams · changed {ago(game.updatedAt)}
+                            {game.host ?? "?"} · {game.players} {t("players ·")}{" "}
+                            {game.teams} {t("teams · changed")}{" "}
+                            {ago(game.updatedAt)}
                         </div>
                     </div>
                     <Button
@@ -1023,7 +1055,10 @@ const GamesTab = ({
                         onClick={async () => {
                             if (
                                 confirm(
-                                    `Delete game ${game.code}? Everyone in it is sent out.`,
+                                    t(
+                                        "Delete game {code}? Everyone in it is sent out.",
+                                        { code: game.code },
+                                    ),
                                 )
                             ) {
                                 await request(
@@ -1035,13 +1070,13 @@ const GamesTab = ({
                             }
                         }}
                     >
-                        Delete
+                        {t("Delete")}
                     </Button>
                 </div>
             ))}
             <div className="flex items-end gap-2 border-t pt-2">
                 <NumberField
-                    label="Remove games unchanged for (days)"
+                    label={t("Remove games unchanged for (days)")}
                     value={days}
                     onChange={setDays}
                 />
@@ -1056,15 +1091,19 @@ const GamesTab = ({
                                 body: { days },
                             },
                         );
-                        alert(`${body.removed ?? 0} game(s) removed.`);
+                        alert(
+                            t("{0} game(s) removed.", { 0: body.removed ?? 0 }),
+                        );
                         refresh();
                     }}
                 >
-                    Clean up
+                    {t("Clean up")}
                 </Button>
             </div>
             <p className="text-xs text-muted-foreground">
-                Games unchanged for 14 days are also removed automatically.
+                {t(
+                    "Games unchanged for 14 days are also removed automatically.",
+                )}
             </p>
         </div>
     );
@@ -1075,11 +1114,12 @@ const GamesTab = ({
 const ErrorsTab = ({ errors }: { errors: any[] }) => (
     <div className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">
-            Unexpected errors from players&apos; phones since the server started
-            (the latest 100). They are also in the server logs.
+            {t(
+                "Unexpected errors from players' phones since the server started (the latest 100). They are also in the server logs.",
+            )}
         </p>
         {errors.length === 0 && (
-            <p className="text-sm text-muted-foreground">No errors.</p>
+            <p className="text-sm text-muted-foreground">{t("No errors.")}</p>
         )}
         {errors.map((error, i) => (
             <details key={i} className="rounded-md border p-2 text-sm">
@@ -1087,8 +1127,8 @@ const ErrorsTab = ({ errors }: { errors: any[] }) => (
                     <span className="font-semibold">{error.message}</span>
                     <span className="text-xs text-muted-foreground">
                         {" "}
-                        · {error.count}× · last{" "}
-                        {new Date(error.last).toLocaleString()}
+                        · {error.count}
+                        {t("× · last")} {new Date(error.last).toLocaleString()}
                     </span>
                 </summary>
                 <div className="pt-1 text-xs text-muted-foreground">
@@ -1126,7 +1166,7 @@ export const AdminPanel = () => {
             setPassword(pw);
             sessionStorage.setItem(PASSWORD_KEY, pw);
         } else {
-            setError(body.error ?? `Error ${code}`);
+            setError(body.error ? tServer(body.error) : `Error ${code}`);
             setPassword("");
             sessionStorage.removeItem(PASSWORD_KEY);
         }
@@ -1139,7 +1179,7 @@ export const AdminPanel = () => {
     if (!password || !status) {
         return (
             <div className="mx-auto flex max-w-sm flex-col gap-3 p-6">
-                <h1 className="text-2xl font-semibold">Game admin</h1>
+                <h1 className="text-2xl font-semibold">{t("Game admin")}</h1>
                 <form
                     className="flex flex-col gap-2"
                     onSubmit={(e) => {
@@ -1149,19 +1189,19 @@ export const AdminPanel = () => {
                 >
                     <RawInput
                         type="password"
-                        placeholder="Admin password"
+                        placeholder={t("Admin password")}
                         autoComplete="current-password"
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                     />
-                    <Button type="submit">Log in</Button>
+                    <Button type="submit">{t("Log in")}</Button>
                 </form>
                 {error && <p className="text-sm text-red-500">{error}</p>}
                 <a
                     className="text-sm text-muted-foreground underline"
                     href={import.meta.env.BASE_URL}
                 >
-                    Back to the map
+                    {t("Back to the map")}
                 </a>
             </div>
         );
@@ -1171,11 +1211,11 @@ export const AdminPanel = () => {
     return (
         <div className="mx-auto flex max-w-2xl flex-col gap-3 p-4">
             <div className="flex items-center justify-between">
-                <h1 className="text-2xl font-semibold">Game admin</h1>
+                <h1 className="text-2xl font-semibold">{t("Game admin")}</h1>
                 <div className="flex gap-2">
                     <a href={import.meta.env.BASE_URL}>
                         <Button variant="ghost" size="sm">
-                            Map
+                            {t("Map")}
                         </Button>
                     </a>
                     <Button
@@ -1187,7 +1227,7 @@ export const AdminPanel = () => {
                             setStatus(null);
                         }}
                     >
-                        Log out
+                        {t("Log out")}
                     </Button>
                 </div>
             </div>
@@ -1200,8 +1240,8 @@ export const AdminPanel = () => {
             >
                 {content.ok ? (
                     <>
-                        Cards and rules are fine: {content.deckSize} cards in
-                        the deck
+                        {t("Cards and rules are fine:")} {content.deckSize}{" "}
+                        {t("cards in the deck")}
                         {content.sizes?.length
                             ? `, sizes ${content.sizes.map((s: any) => `${s.size} (${s.hidingMinutes} min)`).join(", ")}`
                             : ""}
@@ -1209,7 +1249,9 @@ export const AdminPanel = () => {
                     </>
                 ) : (
                     <>
-                        <p className="font-semibold">Games cannot start yet:</p>
+                        <p className="font-semibold">
+                            {t("Games cannot start yet:")}
+                        </p>
                         <ul className="list-disc pl-5 text-xs">
                             {content.errors.map((e: string) => (
                                 <li key={e}>{e}</li>

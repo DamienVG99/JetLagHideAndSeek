@@ -11,6 +11,7 @@ import {
     DialogTrigger,
 } from "@/components/ui/dialog";
 import { SidebarMenuButton } from "@/components/ui/sidebar-l";
+import { t } from "@/i18n";
 import {
     addQuestion,
     defaultCustomQuestions,
@@ -104,7 +105,7 @@ export const AddQuestionDialog = ({
 
     const runPasteQuestion = async () => {
         if (!navigator || !navigator.clipboard) {
-            toast.error("Clipboard API not supported in your browser");
+            toast.error(t("Clipboard API not supported in your browser"));
             return false;
         }
 
@@ -122,9 +123,9 @@ export const AddQuestionDialog = ({
                     return addQuestion(question);
                 }),
                 {
-                    pending: "Reading from clipboard",
-                    success: "Question added from clipboard!",
-                    error: "No valid question found in clipboard",
+                    pending: t("Reading from clipboard"),
+                    success: t("Question added from clipboard!"),
+                    error: t("No valid question found in clipboard"),
                 },
                 { autoClose: 1000 },
             );
@@ -139,9 +140,9 @@ export const AddQuestionDialog = ({
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>{children}</DialogTrigger>
             <DialogContent>
-                <DialogTitle>Add Question</DialogTitle>
+                <DialogTitle>{t("Add Question")}</DialogTitle>
                 <DialogDescription>
-                    Select which question type you would like to add.
+                    {t("Select which question type you would like to add.")}
                 </DialogDescription>
 
                 <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -151,7 +152,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Add Radius
+                        {t("Add Radius")}
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
@@ -159,7 +160,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Add Thermometer
+                        {t("Add Thermometer")}
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
@@ -167,7 +168,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Add Tentacles
+                        {t("Add Tentacles")}
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
@@ -175,7 +176,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Add Matching
+                        {t("Add Matching")}
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
@@ -183,7 +184,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Add Measuring
+                        {t("Add Measuring")}
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={async () => {
@@ -192,7 +193,7 @@ export const AddQuestionDialog = ({
                         }}
                         disabled={$isLoading}
                     >
-                        Paste Question
+                        {t("Paste Question")}
                     </SidebarMenuButton>
                 </div>
             </DialogContent>
