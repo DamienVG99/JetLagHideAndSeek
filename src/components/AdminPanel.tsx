@@ -701,6 +701,7 @@ const emptyRules = () => ({
     hidingMinutes: undefined,
     handLimit: undefined,
     uniqueQuestions: false,
+    lateAnswer: { pauseHiderTime: true, noCards: true },
     categories: Object.fromEntries(
         CATEGORIES.map((c) => [
             c,
@@ -807,6 +808,34 @@ const RulesEditor = ({
                 )}
                 checked={!!rules.uniqueQuestions}
                 onChange={(uniqueQuestions) => set({ uniqueQuestions })}
+            />
+            <CheckField
+                label={t(
+                    "Late answer: the hiding time is paused until the question is answered",
+                )}
+                checked={rules.lateAnswer?.pauseHiderTime ?? true}
+                onChange={(pauseHiderTime) =>
+                    set({
+                        lateAnswer: {
+                            noCards: true,
+                            ...rules.lateAnswer,
+                            pauseHiderTime,
+                        },
+                    })
+                }
+            />
+            <CheckField
+                label={t("Late answer: the hiders get no cards for it")}
+                checked={rules.lateAnswer?.noCards ?? true}
+                onChange={(noCards) =>
+                    set({
+                        lateAnswer: {
+                            pauseHiderTime: true,
+                            ...rules.lateAnswer,
+                            noCards,
+                        },
+                    })
+                }
             />
 
             <div className="flex flex-col gap-2">

@@ -155,9 +155,9 @@ test("antwoord: komt op de kaart, te laat wordt gemarkeerd, kaarten getrokken", 
     assert.equal((g.game.questions[0] as any).data.within, false);
     assert.equal(round.pendingKey, null);
     assert.equal(round.asked[0].late, true);
-    assert.equal(round.offer?.cards.length, 2);
-    assert.equal(round.offer?.keep, 1);
-    assert.equal(round.deck.length, 11);
+    // Te laat: volgens de standaardregels geen kaarten voor dit antwoord.
+    assert.equal(round.offer, null);
+    assert.equal(round.deck.length, 13);
 });
 
 test("kaarten kiezen: precies 'keep', rest weg; handlimiet", () => {

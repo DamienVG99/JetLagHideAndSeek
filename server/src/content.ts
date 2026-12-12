@@ -314,6 +314,22 @@ const sizeRulesSchema = z
     })
     .strict();
 
+/** Gevolg als de verstoppers te laat antwoorden (instelbaar, uit het regelboek). */
+export const lateAnswerSchema = z
+    .object({
+        /** De verstoptijd (de score) staat stil tot de vraag beantwoord is. */
+        pauseHiderTime: z.boolean().default(true),
+        /** De verstoppers krijgen geen kaarten voor een te laat antwoord. */
+        noCards: z.boolean().default(true),
+    })
+    .strict();
+export type LateAnswerRules = z.infer<typeof lateAnswerSchema>;
+
+export const DEFAULT_LATE_ANSWER: LateAnswerRules = {
+    pauseHiderTime: true,
+    noCards: true,
+};
+
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
@@ -325,6 +341,8 @@ export const rulesSchema = z
         handLimit: z.number().int().positive(),
         /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
         uniqueQuestions: z.boolean().default(false),
+        /** Wat er gebeurt bij een te laat antwoord. */
+        lateAnswer: lateAnswerSchema.default(DEFAULT_LATE_ANSWER),
         categories: z.record(z.enum(CATEGORIES), categoryRulesSchema),
         /** Afwijkingen per spelgrootte; de spelleider kiest de grootte. */
         sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),

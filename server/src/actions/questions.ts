@@ -14,6 +14,7 @@ import {
 } from "../game-helpers.ts";
 import {
     log,
+    lateRules,
     mergeQuestions,
     parseAnswer,
     questionSubject,
@@ -41,7 +42,9 @@ const finishAnswer = (
         game.content!.rules.categories[
             asked.category as keyof Rules["categories"]
         ]!;
-    const drawn = round.deck.slice(0, categoryRules.draw);
+    // Te laat: volgens de regels geen kaarten voor dit antwoord.
+    const noCards = late && lateRules(game.content!.rules).noCards;
+    const drawn = noCards ? [] : round.deck.slice(0, categoryRules.draw);
     let next: Round = {
         ...round,
         pendingKey: null,

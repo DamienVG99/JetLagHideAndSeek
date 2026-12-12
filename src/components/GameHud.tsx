@@ -38,6 +38,7 @@ import {
     lastKnownPosition,
     lockAtNearestStop,
     type LogEntry,
+    pausedTime,
     replayRound,
     sendAction,
     serverNow,
@@ -127,7 +128,11 @@ export const GameHud = () => {
                                 time: formatDuration(round.hidingEndsAt - now),
                             })
                           : t("Seeking {time}", {
-                                time: formatDuration(now - round.hidingEndsAt),
+                                time: formatDuration(
+                                    now -
+                                        round.hidingEndsAt -
+                                        pausedTime(round, game.rules, now),
+                                ),
                             })}
                 </span>
             </div>
@@ -167,6 +172,20 @@ export const GameHud = () => {
                 </div>
             )}
 
+            {pending &&
+                !ended &&
+                !hiding &&
+                now > pending.deadline &&
+                game.rules?.lateAnswer?.pauseHiderTime !== false && (
+                    <div className="rounded bg-red-500/20 px-2 py-1 text-xs">
+                        {t(
+                            "Late answer: the hiding time is paused until the question is answered.",
+                        )}
+                        {game.rules?.lateAnswer?.noCards !== false &&
+                            " " + t("No cards for this answer.")}
+                    </div>
+                )}
+
             {round.foundClaim && !ended && (
                 <div className="rounded bg-blue-500/20 px-2 py-1">
                     {playerName(game, round.foundClaim.by)}{" "}
@@ -182,8 +201,23 @@ export const GameHud = () => {
             {ended && (
                 <div className="rounded bg-green-500/20 px-2 py-1">
                     {t("Found after")}{" "}
-                    {formatDuration((round.endedAt ?? 0) - round.hidingEndsAt)}{" "}
+                    {formatDuration(
+                        game.results.find((r) => r.number === round.number)
+                            ?.seekingMs ??
+                            (round.endedAt ?? 0) - round.hidingEndsAt,
+                    )}{" "}
                     {t("of seeking.")}
+                    {(() => {
+                        const paused = game.results.find(
+                            (r) => r.number === round.number,
+                        )?.pausedMs;
+                        return paused
+                            ? " " +
+                                  t("Paused by late answers: {time}.", {
+                                      time: formatDuration(paused),
+                                  })
+                            : "";
+                    })()}
                     {(() => {
                         const result = game.results.find(
                             (r) => r.number === round.number,
