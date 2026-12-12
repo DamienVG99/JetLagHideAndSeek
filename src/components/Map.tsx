@@ -121,9 +121,18 @@ const getTileLayer = (tileLayer: string, thunderforestApiKey: string) => {
     );
 };
 
+/** Sleutel van het speelgebied: verandert als locatie, extra gebieden of de getekende vorm wijzigen. */
+const zoneKey = () =>
+    JSON.stringify([
+        mapGeoLocation.get(),
+        additionalMapGeoLocations.get(),
+        polyGeoJSON.get(),
+    ]);
+
 export const Map = ({ className }: { className?: string }) => {
-    useStore(additionalMapGeoLocations);
+    const $additionalMapGeoLocations = useStore(additionalMapGeoLocations);
     const $mapGeoLocation = useStore(mapGeoLocation);
+    const $polyGeoJSON = useStore(polyGeoJSON);
     const $questions = useStore(questions);
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
@@ -140,6 +149,9 @@ export const Map = ({ className }: { className?: string }) => {
         () => ({ current: null as number | null }),
         [],
     );
+
+    /** Het speelgebied waar `mapGeoJSON` bij hoort. */
+    const drawnZone = useRef<string | null>(null);
 
     const refreshQuestions = async (focus: boolean = false) => {
         if (!map) return;
@@ -159,18 +171,23 @@ export const Map = ({ className }: { className?: string }) => {
                 await clearCache();
             }
 
-            let mapGeoData = mapGeoJSON.get();
+            // Is het speelgebied veranderd sinds de grenzen berekend zijn
+            // (bijv. de spelserver stuurt een nieuwe zone), dan opnieuw
+            // berekenen in plaats van de oude grenzen te tekenen.
+            const zone = zoneKey();
+            let mapGeoData =
+                drawnZone.current === zone ? mapGeoJSON.get() : null;
 
             if (!mapGeoData) {
                 const polyGeoData = polyGeoJSON.get();
                 if (polyGeoData) {
                     mapGeoData = polyGeoData;
                     mapGeoJSON.set(polyGeoData);
+                    drawnZone.current = zone;
                 } else {
                     await toast.promise(
                         determineMapBoundaries()
                             .then((x) => {
-                                mapGeoJSON.set(x);
                                 mapGeoData = x;
                             })
                             .catch((error) => console.log(error)),
@@ -178,6 +195,14 @@ export const Map = ({ className }: { className?: string }) => {
                             error: t("Error refreshing map data"),
                         },
                     );
+                    // Tijdens het ophalen (zonder cache kan dat lang duren)
+                    // kwam er een nieuwe zone binnen: deze grenzen zijn oud.
+                    // De verversing voor de nieuwe zone staat al klaar.
+                    if (zoneKey() !== zone) return;
+                    if (mapGeoData) {
+                        mapGeoJSON.set(mapGeoData);
+                        drawnZone.current = zone;
+                    }
                 }
             }
 
@@ -426,7 +451,14 @@ export const Map = ({ className }: { className?: string }) => {
         // updates, GPS steps) into one recalculation.
         const timer = setTimeout(() => refreshQuestions(true), 250);
         return () => clearTimeout(timer);
-    }, [$questions, map, $hiderMode]);
+    }, [
+        $questions,
+        map,
+        $hiderMode,
+        $mapGeoLocation,
+        $additionalMapGeoLocations,
+        $polyGeoJSON,
+    ]);
 
     useEffect(() => {
         const intervalId = setInterval(async () => {
