@@ -22,8 +22,8 @@ describe("vragenmenu", () => {
                 unit: "miles",
             }),
         ).toBe("tentacles:zoo:3miles");
-        expect(presetSubject("matching", { type: "zone" })).toBe(
-            "matching:zone",
+        expect(presetSubject("matching", { type: "park" })).toBe(
+            "matching:park",
         );
         expect(
             presetSubject("thermometer", { distance: 1, unit: "meters" }),
@@ -35,5 +35,29 @@ describe("vragenmenu", () => {
             presetLabel("thermometer", { distance: 500, unit: "meters" }),
         ).toContain("m");
         expect(presetLabel("measuring", { type: "onbekend" })).toBe("onbekend");
+    });
+});
+
+describe("vragenmenu: vrije straal, niveau en metro", () => {
+    it("vrije straal heeft geen vast onderwerp", () => {
+        expect(presetSubject("radius", { free: true })).toBeNull();
+    });
+    it("zone- en grensvragen per niveau", () => {
+        expect(presetSubject("matching", { type: "zone", adminLevel: 8 })).toBe(
+            "matching:zone:8",
+        );
+        // Standaardniveau van de kaart-app voor zonevragen
+        expect(presetSubject("matching", { type: "zone" })).toBe(
+            "matching:zone:3",
+        );
+        expect(presetSubject("measuring", { type: "admin-measure" })).toBe(
+            "measuring:admin-measure",
+        );
+        expect(
+            presetSubject("measuring", { type: "coastline", adminLevel: 4 }),
+        ).toBe("measuring:coastline");
+    });
+    it("metrolijnen staan in de tentacles-soorten", () => {
+        expect(MENU_TYPES.tentacles()).toHaveProperty("metro_line");
     });
 });

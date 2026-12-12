@@ -222,7 +222,10 @@ export const questionSubject = (question: any): string | null => {
     switch (question?.id) {
         case "matching":
         case "measuring":
-            return `${question.id}:${d.type}`;
+            // Zone- en grensvragen per bestuurlijk niveau zijn aparte vragen.
+            return d.cat?.adminLevel !== undefined
+                ? `${question.id}:${d.type}:${d.cat.adminLevel}`
+                : `${question.id}:${d.type}`;
         case "radius":
             return `radius:${d.radius}${d.unit}`;
         case "tentacles":

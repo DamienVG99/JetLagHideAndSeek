@@ -254,6 +254,9 @@ In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per catego
 
 - `sizes` (optioneel, bij elke vraag): alleen bij die spelgroottes; zonder `sizes` altijd.
 - `type` en `locationType` zijn de soorten uit de kaart-app; de beheerpagina biedt ze als keuzelijst.
+- Radius met `{ "free": true }` (beheerpagina: "Vrije keuze") zet een radiusvraag in het menu waarvan de zoekers zelf de straal kiezen.
+- Zone- en grensvragen (`zone`, `letter-zone`, `admin-measure`) krijgen met `adminLevel` (2 t/m 10, het OSM `admin_level`) een vast bestuurlijk niveau; elk niveau telt als een eigen vraag. Zonder `adminLevel` geldt het standaardniveau van de kaart-app.
+- Tentacles met `"locationType": "metro_line"`: welke metrolijn (OSM `route=subway`) het dichtst bij de verstoppers ligt, van de lijnen binnen de straal. Straal en spelgrootte vul je zelf in.
 - Foto-vragen hebben een vaste `id` (de beheerpagina maakt die zelf) zodat de server weet welke al gesteld is: elke foto-vraag kan één keer per ronde. Een eigen antwoordtijd kan met `answerMinutes` (ook per spelgrootte); anders geldt die van de categorie `photo`.
 - `customPhoto: false`: zoekers kunnen alleen foto-vragen uit de lijst stellen, niet zelf typen.
 

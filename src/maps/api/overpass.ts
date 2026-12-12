@@ -37,8 +37,12 @@ import { CacheType } from "./types";
 
 type TentacleLocationQuery = Pick<
     EncompassingTentacleQuestionSchema,
-    "lat" | "lng" | "radius" | "unit" | "locationType"
->;
+    "lat" | "lng" | "radius" | "unit"
+> & {
+    locationType:
+        | EncompassingTentacleQuestionSchema["locationType"]
+        | "metro_line";
+};
 
 /**
  * Overpass mirrors sometimes answer 200 with an HTML error page (e.g. a
@@ -255,10 +259,95 @@ export const determineGeoJSON = (
     return promise;
 };
 
+/** Afstand tussen de punten waarmee een metrolijn benaderd wordt. */
+const METRO_SAMPLE_KM = 0.25;
+const METRO_MAX_SAMPLES = 6000;
+
+/**
+ * Metrolijnen (route=subway) die binnen de straal komen, als punten langs de
+ * lijn met de naam van de lijn. Zo werkt de Voronoi van tentacles ook voor
+ * lijnen: de cellen met dezelfde naam samen zijn "het dichtst bij die lijn".
+ */
+export const findMetroLineSamples = async (
+    question: TentacleLocationQuery,
+    text: string = "Determining metro lines...",
+) => {
+    const query = `
+[out:json][timeout:60];
+rel["route"="subway"](around:${turf.convertLength(
+        question.radius,
+        question.unit,
+        "meters",
+    )}, ${question.lat}, ${question.lng});
+out geom;
+    `;
+    const data = await getOverpassData(query, text);
+    const lines: { name: string; ways: [number, number][][] }[] = [];
+    for (const element of data.elements ?? []) {
+        if (element.type !== "relation") continue;
+        const tags = element.tags ?? {};
+        const name: string | undefined =
+            tags.ref ?? tags["name:en"] ?? tags.name;
+        if (!name) continue;
+        const ways = (element.members ?? [])
+            .filter((m: any) => m.type === "way" && m.geometry?.length > 1)
+            .map((m: any) =>
+                m.geometry.map((g: any) => [g.lon, g.lat] as [number, number]),
+            );
+        // Beide richtingen van een lijn zijn aparte relaties: één naam.
+        const known = lines.find((l) => l.name === name);
+        if (known) known.ways.push(...ways);
+        else lines.push({ name, ways });
+    }
+    const length = lines
+        .flatMap((l) => l.ways)
+        .reduce((sum, way) => sum + turf.length(turf.lineString(way)), 0);
+    const step = Math.max(METRO_SAMPLE_KM, length / METRO_MAX_SAMPLES);
+    const samples = turf.points([]);
+    const seen = new Set<string>();
+    for (const line of lines) {
+        for (const way of line.ways) {
+            const ls = turf.lineString(way);
+            const wayLength = turf.length(ls);
+            for (let d = 0; d <= wayLength; d += step) {
+                const [lng, lat] = turf.along(ls, d).geometry.coordinates;
+                // Dezelfde plek één keer (gedeeld spoor, heen en terug).
+                const key = `${lng.toFixed(4)},${lat.toFixed(4)}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                samples.features.push(
+                    turf.point([lng, lat], { name: line.name }),
+                );
+            }
+        }
+    }
+    return samples;
+};
+
+/** Eén punt per metrolijn: het punt van de lijn dat het dichtst bij het midden ligt. */
+const metroLineLocations = async (
+    question: TentacleLocationQuery,
+    text?: string,
+) => {
+    const samples = await findMetroLineSamples(question, text);
+    const center = turf.point([question.lng, question.lat]);
+    const nearest = new Map<string, { d: number; f: any }>();
+    for (const f of samples.features) {
+        const d = turf.distance(center, f);
+        const name = f.properties!.name as string;
+        const best = nearest.get(name);
+        if (!best || d < best.d) nearest.set(name, { d, f });
+    }
+    return turf.featureCollection([...nearest.values()].map(({ f }) => f));
+};
+
 export const findTentacleLocations = async (
     question: TentacleLocationQuery,
     text: string = "Determining tentacle locations...",
 ) => {
+    if (question.locationType === "metro_line") {
+        return metroLineLocations(question, text);
+    }
     const query = `
 [out:json][timeout:25];
 nwr["${LOCATION_FIRST_TAG[question.locationType]}"="${question.locationType}"](around:${turf.convertLength(

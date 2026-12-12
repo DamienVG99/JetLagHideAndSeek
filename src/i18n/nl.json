@@ -1115,5 +1115,11 @@
     "Becomes a copy of another card in your hand. If you keep it until you are found, it copies your highest time bonus by itself.": "Wordt een kopie van een andere kaart in je hand. Houd je hem tot je gevonden wordt, dan kopieert hij vanzelf je hoogste tijdbonus.",
     "Still in your hand when you are found? Then it counts as a copy of your highest time bonus.": "Nog in je hand als je gevonden wordt? Dan telt hij als kopie van je hoogste tijdbonus.",
     "There is no open question.": "Er staat geen vraag open.",
-    "There is no other card to copy.": "Er is geen andere kaart om te kopiëren."
+    "There is no other card to copy.": "Er is geen andere kaart om te kopiëren.",
+    "Free choice": "Vrije keuze",
+    "level {n}": "niveau {n}",
+    "Level: default": "Niveau: standaard",
+    "Administrative level": "Bestuurlijk niveau",
+    "Metro Lines": "Metrolijnen",
+    "Metro": "Metro"
 }

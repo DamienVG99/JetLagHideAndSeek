@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
 import { t } from "@/i18n";
 import {
+    ADMIN_LEVEL_TYPES,
+    ADMIN_LEVELS,
     MAP_MENU_CATEGORIES,
     MENU_TYPES,
     type QuestionMenu,
@@ -30,6 +32,12 @@ type List = keyof Omit<QuestionMenu, "customPhoto">;
 
 const selectClass =
     "h-9 rounded-md border border-input bg-background px-2 text-sm";
+
+/** Lege velden niet opslaan (`undefined` hoort niet in rules.json). */
+const clean = (row: Row) =>
+    Object.fromEntries(
+        Object.entries(row).filter(([, value]) => value !== undefined),
+    );
 
 const NEW_ROW: Record<List, () => Row> = {
     radius: () => ({ radius: 1, unit: "kilometers" }),
@@ -153,14 +161,40 @@ const RowFields = ({
         case "radius":
             return (
                 <>
-                    <Num
-                        value={row.radius}
-                        onChange={(radius) => set({ radius })}
-                    />
-                    <UnitSelect
-                        value={row.unit}
-                        onChange={(unit) => set({ unit })}
-                    />
+                    {!row.free && (
+                        <>
+                            <Num
+                                value={row.radius}
+                                onChange={(radius) => set({ radius })}
+                            />
+                            <UnitSelect
+                                value={row.unit}
+                                onChange={(unit) => set({ unit })}
+                            />
+                        </>
+                    )}
+                    <label className="flex items-center gap-1 text-sm">
+                        <input
+                            type="checkbox"
+                            checked={!!row.free}
+                            onChange={(e) =>
+                                set(
+                                    e.target.checked
+                                        ? {
+                                              free: true,
+                                              radius: undefined,
+                                              unit: undefined,
+                                          }
+                                        : {
+                                              free: undefined,
+                                              radius: 1,
+                                              unit: "kilometers",
+                                          },
+                                )
+                            }
+                        />
+                        {t("Free choice")}
+                    </label>
                 </>
             );
         case "thermometer":
@@ -197,11 +231,41 @@ const RowFields = ({
         case "matching":
         case "measuring":
             return (
-                <TypeSelect
-                    options={MENU_TYPES[list]()}
-                    value={row.type}
-                    onChange={(type) => set({ type })}
-                />
+                <>
+                    <TypeSelect
+                        options={MENU_TYPES[list]()}
+                        value={row.type}
+                        onChange={(type) =>
+                            set({
+                                type,
+                                ...(ADMIN_LEVEL_TYPES.includes(type)
+                                    ? {}
+                                    : { adminLevel: undefined }),
+                            })
+                        }
+                    />
+                    {ADMIN_LEVEL_TYPES.includes(row.type) && (
+                        <select
+                            className={selectClass}
+                            aria-label={t("Administrative level")}
+                            value={row.adminLevel ?? ""}
+                            onChange={(e) =>
+                                set({
+                                    adminLevel: e.target.value
+                                        ? Number(e.target.value)
+                                        : undefined,
+                                })
+                            }
+                        >
+                            <option value="">{t("Level: default")}</option>
+                            {ADMIN_LEVELS.map((level) => (
+                                <option key={level} value={level}>
+                                    {t("level {n}", { n: level })}
+                                </option>
+                            ))}
+                        </select>
+                    )}
+                </>
             );
         case "photo":
             return (
@@ -263,7 +327,10 @@ export const QuestionMenuEditor = ({
                                             list,
                                             rows.map((r, j) =>
                                                 j === i
-                                                    ? { ...r, ...changes }
+                                                    ? clean({
+                                                          ...r,
+                                                          ...changes,
+                                                      })
                                                     : r,
                                             ),
                                         )

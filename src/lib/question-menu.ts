@@ -17,11 +17,12 @@ type Unit = "miles" | "kilometers" | "meters";
 type Sizes = { sizes?: GameSize[] };
 
 export type QuestionMenu = {
-    radius: ({ radius: number; unit: Unit } & Sizes)[];
+    /** `free`: vrije keuze, de zoekers stellen de straal zelf in. */
+    radius: (({ radius: number; unit: Unit } | { free: true }) & Sizes)[];
     thermometer: ({ distance: number; unit: Unit } & Sizes)[];
     tentacles: ({ locationType: string; radius: number; unit: Unit } & Sizes)[];
-    matching: ({ type: string } & Sizes)[];
-    measuring: ({ type: string } & Sizes)[];
+    matching: ({ type: string; adminLevel?: number } & Sizes)[];
+    measuring: ({ type: string; adminLevel?: number } & Sizes)[];
     photo: ({
         id: string;
         text: string;
@@ -63,6 +64,13 @@ export const MENU_TYPES = {
         typesOf(tentacleQuestionSchema, "locationType", ["custom"]),
 };
 
+/** Soorten met een bestuurlijk niveau (OSM admin_level). */
+export const ADMIN_LEVEL_TYPES = ["zone", "letter-zone", "admin-measure"];
+export const ADMIN_LEVELS = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+/** Standaardniveau in de kaart-app als er geen gekozen is. */
+const defaultAdminLevel = (type: string) =>
+    type === "admin-measure" ? undefined : 3;
+
 const UNIT_SHORT: Record<Unit, string> = {
     kilometers: "km",
     meters: "m",
@@ -75,7 +83,9 @@ export const distanceLabel = (value: number, unit: Unit) =>
 export const presetLabel = (category: MapMenuCategory, preset: any) => {
     switch (category) {
         case "radius":
-            return distanceLabel(preset.radius, preset.unit);
+            return preset.free
+                ? t("Free choice")
+                : distanceLabel(preset.radius, preset.unit);
         case "thermometer":
             return distanceLabel(preset.distance, preset.unit);
         case "tentacles": {
@@ -85,7 +95,10 @@ export const presetLabel = (category: MapMenuCategory, preset: any) => {
         case "matching":
         case "measuring": {
             const name = MENU_TYPES[category]()[preset.type];
-            return name ? t(name) : preset.type;
+            const label = name ? t(name) : preset.type;
+            return preset.adminLevel
+                ? `${label} · ${t("level {n}", { n: preset.adminLevel })}`
+                : label;
         }
     }
 };
@@ -94,12 +107,18 @@ export const presetLabel = (category: MapMenuCategory, preset: any) => {
 export const presetSubject = (category: MapMenuCategory, preset: any) => {
     switch (category) {
         case "radius":
-            return `radius:${preset.radius}${preset.unit}`;
+            return preset.free ? null : `radius:${preset.radius}${preset.unit}`;
         case "tentacles":
             return `tentacles:${preset.locationType}:${preset.radius}${preset.unit}`;
         case "matching":
-        case "measuring":
-            return `${category}:${preset.type}`;
+        case "measuring": {
+            const level = ADMIN_LEVEL_TYPES.includes(preset.type)
+                ? (preset.adminLevel ?? defaultAdminLevel(preset.type))
+                : undefined;
+            return level !== undefined
+                ? `${category}:${preset.type}:${level}`
+                : `${category}:${preset.type}`;
+        }
         default:
             return null;
     }
@@ -114,7 +133,10 @@ export const addPresetQuestion = (category: MapMenuCategory, preset: any) => {
         case "radius":
             addQuestion({
                 id: "radius",
-                data: { lat, lng, radius: preset.radius, unit: preset.unit },
+                // Vrije keuze: standaardstraal, de zoekers passen hem aan.
+                data: preset.free
+                    ? { lat, lng }
+                    : { lat, lng, radius: preset.radius, unit: preset.unit },
             });
             break;
         case "thermometer": {
@@ -150,7 +172,15 @@ export const addPresetQuestion = (category: MapMenuCategory, preset: any) => {
         case "measuring":
             addQuestion({
                 id: category,
-                data: { lat, lng, type: preset.type } as any,
+                data: {
+                    lat,
+                    lng,
+                    type: preset.type,
+                    ...(preset.adminLevel &&
+                    ADMIN_LEVEL_TYPES.includes(preset.type)
+                        ? { cat: { adminLevel: preset.adminLevel } }
+                        : {}),
+                } as any,
             });
             break;
     }
