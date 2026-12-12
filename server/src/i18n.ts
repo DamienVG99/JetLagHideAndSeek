@@ -43,6 +43,7 @@ export const both = (message: string, params?: Params): Localized => ({
 
 export const EN: Record<string, string> = {
     "Ongeldige actie: {reason}": "Invalid action: {reason}",
+    "De verstopplek staat al vast": "The hiding spot is already locked",
     "'Gevonden' is al gemeld": "'Found' has already been reported",
     "Al gemeld; wacht op de verstoppers":
         "Already reported; wait for the hiders",

@@ -144,7 +144,20 @@ Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten we
 
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.
 
-**Back-up:** het volume bevat `games.sqlite`, `cards.json`, `rules.json`, `vapid.json` (sleutels voor meldingen) en `backups/` (oude versies van de kaart- en regelbestanden). Spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd (of eerder via de beheerpagina). De kaart- en regelbestanden kun je op de beheerpagina downloaden. Een back-up van het hele volume maak je op de server met (de volumenaam is `<stacknaam>_data`, bijvoorbeeld `jetlag_data`):
+**Back-up:** het volume bevat `games.sqlite`, `cards.json`, `rules.json`, `vapid.json` (sleutels voor meldingen) en `backups/`. Spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd (of eerder via de beheerpagina).
+
+_Automatisch:_ de server maakt elke nacht (standaard om 04:00 servertijd) een back-up in `/data/backups/data/`: één JSON-bestand met een consistente kopie van de database (`VACUUM INTO`, ook tijdens een spel) en de kaart-, regel- en sleutelbestanden. De laatste 7 blijven bewaard. Instellen met omgevingsvariabelen van de `server`-service: `BACKUP_KEEP` (aantal bewaren, `0` = uit) en `BACKUP_HOUR` (uur, 0-23); in de stack zijn dat `JLHS_BACKUP_KEEP` en `JLHS_BACKUP_HOUR`. Op de beheerpagina, tab **Back-ups**, zie je de lijst, kun je een back-up downloaden en er direct een maken. Download ze af en toe: een back-up op hetzelfde volume helpt niet als de schijf kapotgaat.
+
+_Terugzetten_ uit zo'n bestand: stop eerst de stack, zet het bestand in de huidige map en draai het terugzetscript met het image van de spelserver (het overschrijft de bestanden in het volume):
+
+```bash
+docker run --rm --user node -v jetlag_data:/data -v "$PWD":/backup <serverimage> \
+  node src/restore-cli.ts /backup/backup-2030-01-01T04-00-00-000Z.json /data
+```
+
+Start daarna de stack weer.
+
+_Volledige kopie van het volume_ (bijvoorbeeld voor een verhuizing; de volumenaam is `<stacknaam>_data`, bijvoorbeeld `jetlag_data`):
 
 ```bash
 docker run --rm -v jetlag_data:/data:ro -v "$PWD":/backup alpine tar czf /backup/jetlag-data.tgz -C /data .
@@ -168,6 +181,22 @@ In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de
 Op een **iPhone** werkt dit alleen als de app op het beginscherm staat: open de site in Safari, kies Delen en dan Zet op beginscherm, en open de app vanaf daar. Op **Android** werkt het in Chrome direct.
 
 De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/vapid.json`). Bewaar dat bestand bij je back-up: zonder deze sleutels moet iedereen meldingen opnieuw aanzetten. De server moet naar buiten kunnen naar de pushdiensten van Google, Apple en Mozilla.
+
+## Monitoring en meldingen
+
+**Overpass-status.** Op de beheerpagina (`/admin`) staat bovenaan of de eigen Overpass-server antwoordt en wanneer de data voor het laatst is bijgewerkt (rood als dat meer dan 3 uur geleden is, want hij werkt elk uur bij). De server vraagt dat zelf op via `OVERPASS_URL` (in `stack.yml` standaard `http://overpass`).
+
+**Uptime-checks.** De spelserver kan zichzelf niet melden als hij uitvalt, gebruik daarom een externe dienst, zoals Better Stack of een Uptime Kuma op een andere machine. Laat die op `https://<domein>` deze adressen controleren (elke minuut is genoeg):
+
+| Adres                  | Wat het controleert           | Goed als                                  |
+| ---------------------- | ----------------------------- | ----------------------------------------- |
+| `/healthcheck`         | de app (nginx)                | status 200, tekst `ok`                    |
+| `/api/content`         | de spelserver (en de kaarten) | status 200                                |
+| `/overpass/api/status` | de eigen Overpass-server      | status 200 en tekst met `Rate limit` erin |
+
+Tijdens de eerste import van Overpass (uren) geeft het derde adres de melding van de app; zet die check pas aan als de import klaar is.
+
+**Fouten van telefoons.** Zet in de stack `JLHS_ALERT_WEBHOOK_URL` op een webhook, bijvoorbeeld `https://ntfy.sh/een-lastig-te-raden-naam` (installeer de ntfy-app en abonneer je op dat onderwerp). De server stuurt dan een bericht bij elke _nieuwe_ fout van een telefoon, gebundeld tot hoogstens één bericht per 5 minuten. Herhalingen van dezelfde fout geven geen nieuw bericht. Alle fouten staan ook op `/admin` onder **Errors**.
 
 ## Externe diensten
 
