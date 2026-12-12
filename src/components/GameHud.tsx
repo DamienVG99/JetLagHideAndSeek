@@ -24,9 +24,12 @@ import {
     type GameState,
     gameState,
     isHost,
+    lastKnownPosition,
     type LogEntry,
+    replayRound,
     sendAction,
     serverNow,
+    unreadMessages,
 } from "@/lib/game";
 import { canRandomize, randomizeQuestion } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
@@ -58,8 +61,9 @@ export const GameHud = () => {
     const now = useStore(serverNow);
     const host = useStore(isHost);
     const connection = useStore(gameConnection);
+    const unread = useStore(unreadMessages);
     const [dialog, setDialog] = useState<
-        null | "answer" | "offer" | "hand" | "log" | "scores"
+        null | "answer" | "offer" | "hand" | "log" | "scores" | "chat"
     >(null);
 
     const round = game?.status === "playing" ? game.round : null;
@@ -191,7 +195,12 @@ export const GameHud = () => {
                             size="sm"
                             onClick={() => {
                                 if (confirm("Confirm that you were found?")) {
-                                    sendAction({ type: "confirm-found" });
+                                    sendAction({
+                                        type: "confirm-found",
+                                        // Voor de tijdlijn op de kaart
+                                        location:
+                                            lastKnownPosition() ?? undefined,
+                                    });
                                 }
                             }}
                         >
@@ -249,6 +258,23 @@ export const GameHud = () => {
                         Scores
                     </Button>
                 )}
+                {game.options?.chat && (
+                    <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                            unreadMessages.set(0);
+                            setDialog("chat");
+                        }}
+                    >
+                        Chat
+                        {unread > 0 && (
+                            <span className="ml-1 rounded-full bg-red-500 px-1.5 text-xs text-white">
+                                {unread}
+                            </span>
+                        )}
+                    </Button>
+                )}
             </div>
 
             <Dialog
@@ -277,7 +303,13 @@ export const GameHud = () => {
                         )}
                         {dialog === "hand" && <HandDialog round={round} />}
                         {dialog === "log" && <LogDialog game={game} />}
-                        {dialog === "scores" && <ScoresDialog game={game} />}
+                        {dialog === "scores" && (
+                            <ScoresDialog
+                                game={game}
+                                close={() => setDialog(null)}
+                            />
+                        )}
+                        {dialog === "chat" && <ChatDialog game={game} />}
                     </DialogContent>
                 )}
             </Dialog>
@@ -927,7 +959,13 @@ const LogDialog = ({ game }: { game: GameState }) => {
 };
 
 /** Score per ronde en de stand over alle rondes. */
-const ScoresDialog = ({ game }: { game: GameState }) => {
+const ScoresDialog = ({
+    game,
+    close,
+}: {
+    game: GameState;
+    close: () => void;
+}) => {
     const [open, setOpen] = useState<number | null>(null);
     const teams = game.teams
         .map((team) => {
@@ -1003,6 +1041,20 @@ const ScoresDialog = ({ game }: { game: GameState }) => {
                         </button>
                         {open === result.number && (
                             <div className="pt-2">
+                                {(result.questions?.length ||
+                                    result.hiderLocation) && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        className="mb-2"
+                                        onClick={() => {
+                                            replayRound.set(result);
+                                            close();
+                                        }}
+                                    >
+                                        Show on map
+                                    </Button>
+                                )}
                                 {result.finalHand.length > 0 && (
                                     <p className="pb-1 text-xs">
                                         Hand at the end:{" "}
@@ -1021,6 +1073,91 @@ const ScoresDialog = ({ game }: { game: GameState }) => {
                     </div>
                 ))}
             </div>
+        </>
+    );
+};
+
+/** Berichten: naar je eigen team of naar iedereen. */
+const ChatDialog = ({ game }: { game: GameState }) => {
+    const [text, setText] = useState("");
+    const [to, setTo] = useState<"team" | "all">("team");
+    const messages = game.messages ?? [];
+    useEffect(() => {
+        unreadMessages.set(0);
+    }, [messages.length]);
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>Chat</DialogTitle>
+                <DialogDescription>
+                    Team messages are only for your own team.
+                </DialogDescription>
+            </DialogHeader>
+            <ul className="flex max-h-[50vh] flex-col gap-1 overflow-y-auto text-sm">
+                {messages.length === 0 && (
+                    <li className="text-muted-foreground">No messages yet.</li>
+                )}
+                {messages.map((message) => (
+                    <li key={message.id}>
+                        <span className="font-mono text-xs text-muted-foreground">
+                            {time(message.at)}{" "}
+                        </span>
+                        <span className="font-semibold">
+                            {playerName(game, message.from)}
+                        </span>
+                        {message.to === "team" && (
+                            <span className="text-xs text-muted-foreground">
+                                {" "}
+                                (team)
+                            </span>
+                        )}
+                        : {message.text}
+                    </li>
+                ))}
+            </ul>
+            <form
+                className="flex flex-col gap-2"
+                onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (!text.trim()) return;
+                    if (
+                        (await sendAction({
+                            type: "send-message",
+                            text: text.trim(),
+                            to,
+                        })) === true
+                    ) {
+                        setText("");
+                    }
+                }}
+            >
+                <textarea
+                    className="min-h-16 rounded-md border border-input bg-background p-2 text-sm"
+                    maxLength={500}
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                    placeholder="Message"
+                />
+                <div className="flex gap-2">
+                    <Button
+                        type="button"
+                        variant={to === "team" ? "default" : "outline"}
+                        onClick={() => setTo("team")}
+                    >
+                        My team
+                    </Button>
+                    <Button
+                        type="button"
+                        variant={to === "all" ? "default" : "outline"}
+                        onClick={() => setTo("all")}
+                    >
+                        Everyone
+                    </Button>
+                    <Button type="submit" className="flex-1">
+                        Send
+                    </Button>
+                </div>
+            </form>
         </>
     );
 };

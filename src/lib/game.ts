@@ -118,7 +118,24 @@ export type RoundResult = {
     finalHand: GameCard[];
     scoreMs: number;
     asked: AskedQuestion[];
+    /** Gestelde vragen van die ronde (voor de tijdlijn op de kaart). */
+    questions?: unknown[];
+    hiderLocation?: { lat: number; lng: number } | null;
     log: LogEntry[];
+};
+export type GameMessage = {
+    id: string;
+    at: number;
+    from: string;
+    to: "all" | "team";
+    teamId: string | null;
+    text: string;
+};
+export type TeamPosition = {
+    playerId: string;
+    lat: number;
+    lng: number;
+    at: number;
 };
 export type GameSize = "small" | "medium" | "large";
 export type GameState = {
@@ -147,6 +164,8 @@ export type GameState = {
     } | null;
     round: GameRound | null;
     results: RoundResult[];
+    options?: { shareLocations: boolean; chat: boolean };
+    messages?: GameMessage[];
 };
 type GameMap = {
     location: unknown;
@@ -325,6 +344,43 @@ let livePosition: Position | null = null;
 let liveWatch: number | null = null;
 const positionListeners = new Set<(position: Position) => void>();
 
+/** De ronde die als tijdlijn op de kaart staat (of null). */
+export const replayRound = atom<RoundResult | null>(null);
+
+/** Live posities van teamgenoten (als delen aan staat). */
+export const teamPositions = atom<TeamPosition[]>([]);
+
+/** Eigen positie naar de server, voor teamgenoten (niet vaker dan nodig). */
+let lastSent: { lat: number; lng: number; at: number } | null = null;
+const sharePosition = ({ latitude, longitude }: Position) => {
+    const game = gameState.get();
+    const session = gameSession.get();
+    if (
+        !game ||
+        !session ||
+        game.status !== "playing" ||
+        !game.options?.shareLocations
+    ) {
+        return;
+    }
+    const now = Date.now();
+    const moved = lastSent
+        ? turf.distance([lastSent.lng, lastSent.lat], [longitude, latitude], {
+              units: "meters",
+          })
+        : Infinity;
+    // Elke 20 m, en minstens elke minuut als levensteken
+    if (lastSent && moved < 20 && now - lastSent.at < 60_000) return;
+    lastSent = { lat: latitude, lng: longitude, at: now };
+    request(
+        `/games/${session.code}/position`,
+        { lat: latitude, lng: longitude },
+        session.token,
+    ).catch(() => {
+        lastSent = null;
+    });
+};
+
 const startLiveGps = () => {
     if (liveWatch !== null || typeof navigator === "undefined") return;
     if (!navigator.geolocation) return;
@@ -336,16 +392,25 @@ const startLiveGps = () => {
                 at: Date.now(),
             };
             positionListeners.forEach((listener) => listener(livePosition!));
+            sharePosition(livePosition);
         },
         () => {},
         { enableHighAccuracy: true, maximumAge: 10_000 },
     );
 };
 
+/** Waar ik nu ben (voor de tijdlijn na de ronde), of null. */
+export const lastKnownPosition = () =>
+    livePosition && Date.now() - livePosition.at < 5 * 60_000
+        ? { lat: livePosition.latitude, lng: livePosition.longitude }
+        : null;
+
 const stopLiveGps = () => {
     if (liveWatch !== null) navigator.geolocation?.clearWatch(liveWatch);
     liveWatch = null;
     livePosition = null;
+    lastSent = null;
+    teamPositions.set([]);
 };
 
 /** Huidige GPS-positie (de live positie als die recent is), of null. */
@@ -540,9 +605,27 @@ const announcePlays = (previous: GameState | null, game: GameState) => {
     }
 };
 
+/** Nieuwe berichten van anderen als melding in beeld. */
+const announceMessages = (previous: GameState | null, game: GameState) => {
+    if (!previous?.messages || !game.messages) return;
+    const seen = new Set(previous.messages.map((m) => m.id));
+    const me = gameSession.get()?.playerId;
+    for (const message of game.messages) {
+        if (seen.has(message.id) || message.from === me) continue;
+        const who =
+            game.players.find((p) => p.id === message.from)?.name ?? "?";
+        toast.info(`💬 ${who}: ${message.text}`, { toastId: message.id });
+        unreadMessages.set(unreadMessages.get() + 1);
+    }
+};
+
+/** Berichten die nog niet bekeken zijn (voor het bolletje bij Chat). */
+export const unreadMessages = atom(0);
+
 const setState = (game: GameState) => {
     const previous = gameState.get();
     announcePlays(previous, game);
+    announceMessages(previous, game);
     if (typeof game.serverNow === "number") {
         clockOffset = game.serverNow - Date.now();
         serverNow.set(game.serverNow);
@@ -612,6 +695,9 @@ const connect = () => {
         lastMessageAt = Date.now();
         const message = JSON.parse(String(event.data));
         if (message.type === "state") setState(message.game);
+        if (message.type === "positions") {
+            teamPositions.set(message.positions ?? []);
+        }
         if (message.type === "ping" && typeof message.serverNow === "number") {
             clockOffset = message.serverNow - Date.now();
         }

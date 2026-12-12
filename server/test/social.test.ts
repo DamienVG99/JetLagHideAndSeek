@@ -1,0 +1,226 @@
+import assert from "node:assert/strict";
+import { cp, mkdtemp } from "node:fs/promises";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+
+import { loadContent } from "../src/content.ts";
+import {
+    addPlayer,
+    applyAction,
+    createGame,
+    GameError,
+    viewFor,
+} from "../src/game.ts";
+import { createServer } from "../src/server.ts";
+
+const content = await loadContent(join(import.meta.dirname, "../examples"));
+
+const fails = (fn: () => unknown, message: RegExp) =>
+    assert.throws(
+        fn,
+        (e: unknown) => e instanceof GameError && message.test(e.message),
+    );
+
+/** Rood: host + Anna (zoekers). Blauw: Bram (verstoppers). */
+const setup = () => {
+    let { game, player: host } = createGame("Host");
+    const a = addPlayer(game, "Anna");
+    const b = addPlayer(a.game, "Bram");
+    game = b.game;
+    const act = (who: string, action: object, now = 1_000_000) =>
+        (game = applyAction(game, who, action, { content, now }));
+    act(host.id, { type: "create-team", name: "Rood" });
+    act(b.player.id, { type: "create-team", name: "Blauw" });
+    act(a.player.id, { type: "join-team", teamId: game.teams[0].id });
+    act(host.id, { type: "set-hider-team", teamId: game.teams[1].id });
+    act(host.id, { type: "set-map", map: {} });
+    act(host.id, { type: "set-size", size: "large" });
+    return {
+        host: host.id,
+        anna: a.player.id,
+        bram: b.player.id,
+        get game() {
+            return game;
+        },
+        act,
+    };
+};
+
+test("opties: alleen de spelleider; posities standaard uit, berichten aan", () => {
+    const s = setup();
+    assert.deepEqual(s.game.options, { shareLocations: false, chat: true });
+    fails(
+        () =>
+            s.act(s.anna, {
+                type: "set-option",
+                option: "shareLocations",
+                value: true,
+            }),
+        /spelleider/,
+    );
+    s.act(s.host, {
+        type: "set-option",
+        option: "shareLocations",
+        value: true,
+    });
+    assert.equal(s.game.options.shareLocations, true);
+});
+
+test("berichten: teamberichten alleen voor het eigen team", () => {
+    const s = setup();
+    s.act(s.anna, {
+        type: "send-message",
+        text: "Wij gaan naar het station",
+        to: "team",
+    });
+    s.act(s.bram, {
+        type: "send-message",
+        text: "Succes allemaal!",
+        to: "all",
+    });
+    const forHost = viewFor(s.game, s.host).messages.map((m) => m.text);
+    const forBram = viewFor(s.game, s.bram).messages.map((m) => m.text);
+    assert.deepEqual(forHost, [
+        "Wij gaan naar het station",
+        "Succes allemaal!",
+    ]);
+    assert.deepEqual(forBram, ["Succes allemaal!"]);
+
+    s.act(s.host, { type: "set-option", option: "chat", value: false });
+    fails(
+        () => s.act(s.anna, { type: "send-message", text: "Hoi", to: "all" }),
+        /staan uit/,
+    );
+});
+
+test("na de ronde: gestelde vragen en verstopplek bewaard voor de tijdlijn", () => {
+    const s = setup();
+    const T0 = 1_000_000;
+    s.act(s.host, { type: "start" }, T0);
+    s.act(
+        s.anna,
+        {
+            type: "set-questions",
+            questions: [
+                { id: "radius", key: 1, data: { lat: 52, lng: 5 } },
+                { id: "radius", key: 2, data: { lat: 51, lng: 4 } },
+            ],
+        },
+        T0,
+    );
+    s.act(s.anna, { type: "ask-question", key: 1 }, T0 + 31 * 60_000);
+    s.act(s.anna, { type: "claim-found" }, T0 + 40 * 60_000);
+    s.act(
+        s.bram,
+        { type: "confirm-found", location: { lat: 52.1, lng: 5.1 } },
+        T0 + 41 * 60_000,
+    );
+    const result = s.game.results[0];
+    assert.deepEqual(result.hiderLocation, { lat: 52.1, lng: 5.1 });
+    // Alleen de gestelde vraag, niet het ontwerp
+    assert.deepEqual(
+        result.questions.map((q: any) => q.key),
+        [1],
+    );
+});
+
+// ---------- Posities via de server ----------
+
+let server: Awaited<ReturnType<typeof createServer>>;
+let base: string;
+before(async () => {
+    const dir = await mkdtemp(join(tmpdir(), "jlhs-social-"));
+    await cp(new URL("../examples/", import.meta.url).pathname, dir, {
+        recursive: true,
+    });
+    server = await createServer({ dataDir: dir });
+    await new Promise<void>((r) => server.http.listen(0, r));
+    base = `http://127.0.0.1:${(server.http.address() as AddressInfo).port}`;
+});
+after(() => server.close());
+
+const api = async (path: string, body?: unknown, token?: string) => {
+    const res = await fetch(base + path, {
+        method: body ? "POST" : "GET",
+        headers: {
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: (await res.json()) as any };
+};
+
+/** Verzamelt de laatste positie-update per verbinding. */
+const listen = (code: string, token: string) => {
+    const ws = new WebSocket(
+        `${base.replace("http", "ws")}/api/games/${code}/ws?token=${token}`,
+    );
+    const state = { latest: null as any[] | null, ws };
+    ws.addEventListener("message", (event) => {
+        const msg = JSON.parse(String(event.data));
+        if (msg.type === "positions") state.latest = msg.positions;
+    });
+    return new Promise<typeof state>((resolve) =>
+        ws.addEventListener("open", () => resolve(state)),
+    );
+};
+
+const until = async (check: () => boolean) => {
+    for (let i = 0; i < 50 && !check(); i++) {
+        await new Promise((r) => setTimeout(r, 40));
+    }
+};
+
+test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", async () => {
+    const host = await api("/api/games", { name: "Host" });
+    const code = host.body.game.code;
+    const anna = await api(`/api/games/${code}/join`, { name: "Anna" });
+    const bram = await api(`/api/games/${code}/join`, { name: "Bram" });
+    const act = (token: string, action: object) =>
+        api(`/api/games/${code}/actions`, { action }, token);
+    await act(host.body.token, { type: "create-team", name: "Rood" });
+    await act(bram.body.token, { type: "create-team", name: "Blauw" });
+    const teams = (
+        await act(host.body.token, { type: "rename-self", name: "Host" })
+    ).body.game.teams;
+    await act(anna.body.token, { type: "join-team", teamId: teams[0].id });
+    await act(host.body.token, { type: "set-hider-team", teamId: teams[1].id });
+    await act(host.body.token, { type: "set-map", map: {} });
+    await act(host.body.token, { type: "set-size", size: "large" });
+    await act(host.body.token, { type: "start" });
+
+    const position = { lat: 52.37, lng: 4.89 };
+    assert.equal(
+        (await api(`/api/games/${code}/position`, position, anna.body.token))
+            .status,
+        409,
+    );
+    await act(host.body.token, {
+        type: "set-option",
+        option: "shareLocations",
+        value: true,
+    });
+
+    const hostWs = await listen(code, host.body.token);
+    const bramWs = await listen(code, bram.body.token);
+    await api(`/api/games/${code}/position`, position, anna.body.token);
+    await until(() => (hostWs.latest?.length ?? 0) > 0);
+    // Teamgenoot ziet Anna, de verstopper niet
+    assert.equal(hostWs.latest![0].playerId, anna.body.playerId);
+    assert.equal(hostWs.latest![0].lat, 52.37);
+    assert.deepEqual(bramWs.latest ?? [], []);
+
+    // Delen uit: posities verdwijnen
+    await act(host.body.token, {
+        type: "set-option",
+        option: "shareLocations",
+        value: false,
+    });
+    await until(() => hostWs.latest?.length === 0);
+    assert.deepEqual(hostWs.latest, []);
+    hostWs.ws.close();
+    bramWs.ws.close();
+});

@@ -106,6 +106,10 @@ export type RoundResult = {
     /** Score = zoektijd + tijdbonussen. */
     scoreMs: number;
     asked: AskedQuestion[];
+    /** De gestelde vragen zoals de kaart-app ze opslaat. */
+    questions: unknown[];
+    /** Waar de verstoppers zaten, als hun telefoon dat meestuurde. */
+    hiderLocation: { lat: number; lng: number } | null;
     log: LogEntry[];
 };
 

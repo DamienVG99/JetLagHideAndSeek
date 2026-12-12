@@ -159,6 +159,38 @@ export const createServer = async ({
         },
     });
 
+    // Live posities (alleen in het geheugen, nooit in de database) en alleen
+    // naar teamgenoten. Oude posities tellen niet mee.
+    const POSITION_MAX_AGE = 5 * 60_000;
+    const positions = new Map<
+        string,
+        Map<string, { lat: number; lng: number; at: number }>
+    >();
+    const sendPositions = (game: Game) => {
+        const known = positions.get(game.code);
+        const now = Date.now();
+        for (const client of sockets.get(game.code) ?? []) {
+            const me = game.players.find((p) => p.id === client.playerId);
+            if (!me || client.ws.readyState !== WebSocket.OPEN) continue;
+            const visible =
+                game.options.shareLocations && me.teamId
+                    ? game.players
+                          .filter(
+                              (p) => p.teamId === me.teamId && p.id !== me.id,
+                          )
+                          .map((p) => ({ playerId: p.id, ...known?.get(p.id) }))
+                          .filter(
+                              (p): p is typeof p & { at: number } =>
+                                  typeof p.at === "number" &&
+                                  now - p.at < POSITION_MAX_AGE,
+                          )
+                    : [];
+            client.ws.send(
+                JSON.stringify({ type: "positions", positions: visible }),
+            );
+        }
+    };
+
     const readBody = (req: IncomingMessage) =>
         new Promise<any>((resolve, reject) => {
             let size = 0;
@@ -250,7 +282,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -304,6 +336,30 @@ export const createServer = async ({
                 } as any);
                 return send(res, 200, { ok: true });
             }
+            if (sub === "position" && method === "POST") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const { lat, lng } = await readBody(req);
+                if (!game.options.shareLocations || game.status !== "playing") {
+                    throw new GameError("Posities delen staat uit", 409);
+                }
+                if (
+                    typeof lat !== "number" ||
+                    typeof lng !== "number" ||
+                    Math.abs(lat) > 90 ||
+                    Math.abs(lng) > 180
+                ) {
+                    throw new GameError("Ongeldige positie");
+                }
+                if (!positions.has(game.code)) {
+                    positions.set(game.code, new Map());
+                }
+                positions
+                    .get(game.code)!
+                    .set(playerId, { lat, lng, at: Date.now() });
+                sendPositions(game);
+                return send(res, 200, { ok: true });
+            }
             if (sub === "actions" && method === "POST") {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
@@ -318,6 +374,10 @@ export const createServer = async ({
                 }
                 store.saveGame(next);
                 broadcast(next);
+                // Delen uitgezet of spel gestopt: posities vergeten.
+                if (!next.options.shareLocations || next.status !== "playing") {
+                    if (positions.delete(next.code)) sendPositions(next);
+                }
                 for (const note of gameEvents(game, next)) {
                     notify(next, note, playerId);
                 }
@@ -368,6 +428,8 @@ export const createServer = async ({
                     game: viewFor(latest, playerId),
                 }),
             );
+            // Posities van teamgenoten meteen meesturen
+            if (positions.has(latest.code)) sendPositions(latest);
             // Houd de verbinding open achter proxies
             // Levensteken: houdt proxies open en laat de telefoon een dode
             // verbinding herkennen; meteen ook de servertijd voor de klokken.

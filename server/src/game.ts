@@ -58,7 +58,36 @@ export type Game = {
     content: GameContent | null;
     round: Round | null;
     results: RoundResult[];
+    options: GameOptions;
+    messages: Message[];
 };
+
+export type GameOptions = {
+    /** Teamgenoten zien elkaars live positie. */
+    shareLocations: boolean;
+    /** Berichten tussen spelers. */
+    chat: boolean;
+};
+export const DEFAULT_OPTIONS: GameOptions = {
+    shareLocations: false,
+    chat: true,
+};
+
+export type Message = {
+    id: string;
+    at: number;
+    from: string;
+    /** "team": alleen het eigen team van de afzender. */
+    to: "all" | "team";
+    teamId: string | null;
+    text: string;
+};
+const MAX_MESSAGES = 300;
+
+const point = z.object({
+    lat: z.number().min(-90).max(90),
+    lng: z.number().min(-180).max(180),
+});
 
 /** Wat applyAction van de server nodig heeft. */
 export type ActionContext = { content?: Content; now?: number };
@@ -129,7 +158,21 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({ type: z.literal("discard-card"), card: z.string() }),
     z.object({ type: z.literal("claim-found") }),
-    z.object({ type: z.literal("confirm-found") }),
+    z.object({
+        type: z.literal("confirm-found"),
+        /** Waar de verstoppers zaten (voor de tijdlijn op de kaart). */
+        location: point.optional(),
+    }),
+    z.object({
+        type: z.literal("set-option"),
+        option: z.enum(["shareLocations", "chat"]),
+        value: z.boolean(),
+    }),
+    z.object({
+        type: z.literal("send-message"),
+        text: z.string().trim().min(1).max(500),
+        to: z.enum(["all", "team"]),
+    }),
     z.object({ type: z.literal("reject-found") }),
     z.object({
         type: z.literal("next-round"),
@@ -174,6 +217,8 @@ export const createGame = (hostName: string, now = Date.now()) => {
         content: null,
         round: null,
         results: [],
+        options: { ...DEFAULT_OPTIONS },
+        messages: [],
     };
     return { game, player: host };
 };
@@ -395,6 +440,34 @@ export const applyAction = (
                 disabledExpansions: action.enabled
                     ? others
                     : [...others, action.expansion],
+            });
+        }
+
+        case "set-option":
+            requireHost(game, me.id);
+            return touch({
+                ...game,
+                options: { ...game.options, [action.option]: action.value },
+            });
+
+        case "send-message": {
+            if (!game.options.chat) {
+                throw new GameError("Berichten staan uit in dit spel");
+            }
+            if (action.to === "team" && !me.teamId) {
+                throw new GameError("Je zit nog niet in een team");
+            }
+            const message: Message = {
+                id: newId(),
+                at: now,
+                from: me.id,
+                to: action.to,
+                teamId: action.to === "team" ? me.teamId : null,
+                text: action.text,
+            };
+            return touch({
+                ...game,
+                messages: [...game.messages, message].slice(-MAX_MESSAGES),
             });
         }
 
@@ -715,6 +788,11 @@ export const applyAction = (
                 finalHand: round.hand,
                 scoreMs: seekingMs + bonus * 60_000,
                 asked: round.asked,
+                // Gestelde vragen bewaren: bij de volgende ronde gaan ze weg.
+                questions: (game.questions as any[]).filter((q) =>
+                    round.asked.some((a) => a.key === q?.key),
+                ),
+                hiderLocation: action.location ?? null,
                 log: ended.log,
             };
             return touch({
@@ -1116,6 +1194,9 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
         ...rest,
         serverNow: now,
         role: !round ? null : hider ? "hider" : "seeker",
+        messages: game.messages.filter(
+            (m) => m.to === "all" || m.teamId === player?.teamId,
+        ),
         rules: content?.rules ?? null,
         questions: hider
             ? (game.questions as any[]).filter((q) => asked.has(q?.key))
