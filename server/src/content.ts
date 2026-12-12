@@ -25,23 +25,34 @@ export type Category = (typeof CATEGORIES)[number];
 const count = z.number().int().min(0);
 const positive = z.number().positive();
 
-/**
- * Een getal dat per spelgrootte kan verschillen: één waarde voor alle groottes,
- * of een waarde per grootte.
- */
-const sized = <T extends z.ZodType<number>>(value: T) =>
-    z.union([
-        value,
-        z.object({ small: value, medium: value, large: value }).strict(),
-    ]);
-export type Sized = number | { small: number; medium: number; large: number };
-
-/** De waarde voor de spelgrootte; zonder gekozen grootte telt "medium". */
-export const resolveSized = (value: Sized, size: GameSize | null): number =>
-    typeof value === "number" ? value : value[size ?? "medium"];
-
 export const GAME_SIZES = ["small", "medium", "large"] as const;
 export type GameSize = (typeof GAME_SIZES)[number];
+
+/**
+ * Een waarde die per spelgrootte kan verschillen: één getal (geldt voor alle
+ * groottes, de oude notatie) of een getal per grootte. Bruikbaar voor elk
+ * veld dat van de spelgrootte afhangt; lees het uit met `valueForSize`.
+ */
+export const perSize = <T extends z.ZodTypeAny>(value: T) =>
+    z.union([
+        value,
+        z
+            .object({
+                small: value,
+                medium: value,
+                large: value,
+            })
+            .strict(),
+    ]);
+
+/** De waarde voor een spelgrootte; zonder grootte (spel zonder groottes) geldt "medium". */
+export const valueForSize = <T>(
+    value: T | Record<GameSize, T>,
+    size: GameSize | null,
+): T =>
+    typeof value === "object" && value !== null && "medium" in value
+        ? (value as Record<GameSize, T>)[size ?? "medium"]
+        : (value as T);
 
 /** Soorten bewijs voor een opdracht. */
 export const PROOFS = ["none", "photo", "video", "photo-or-video"] as const;
@@ -57,7 +68,7 @@ export const castingCostSchema = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("discard-cards"),
-            count: sized(z.number().int().min(1)),
+            count: perSize(z.number().int().min(1)),
             cardType: z.enum(["time-bonus", "powerup", "curse"]).optional(),
         })
         .strict(),
@@ -84,7 +95,7 @@ export const castingCostSchema = z.discriminatedUnion("kind", [
         .object({
             kind: z.literal("seekers-condition"),
             /** Zoekers moeten minstens zover van de verstoppers zijn. */
-            minDistanceKm: sized(positive).optional(),
+            minDistanceKm: perSize(positive).optional(),
         })
         .strict(),
 ]);
@@ -98,8 +109,8 @@ export const effectSchema = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("time-bonus"),
-            /** Minuten die bij de eindtijd opgeteld worden. */
-            minutes: positive,
+            /** Minuten die bij de eindtijd opgeteld worden; per spelgrootte of voor alle groottes. */
+            minutes: perSize(positive),
         })
         .strict(),
     /** Weiger de openstaande vraag. */
@@ -171,7 +182,7 @@ export const cardSchema = z
         variables: z
             .record(
                 z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/),
-                sized(positive),
+                perSize(positive),
             )
             .optional(),
     })
@@ -526,20 +537,20 @@ export const summarizeContent = (content: Content, lang: Lang = "nl") => {
 export const cardText = (card: Card, size: GameSize | null) =>
     card.text.replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g, (whole, name) => {
         const value = card.variables?.[name];
-        return value === undefined ? whole : String(resolveSized(value, size));
+        return value === undefined ? whole : String(valueForSize(value, size));
     });
 
 /** De casting cost met de getallen voor de spelgrootte (voor spelers en server). */
 export const resolveCastingCost = (cost: CastingCost, size: GameSize | null) =>
     cost.kind === "discard-cards"
-        ? { ...cost, count: resolveSized(cost.count, size) }
+        ? { ...cost, count: valueForSize(cost.count, size) }
         : cost.kind === "seekers-condition"
           ? {
                 ...cost,
                 minDistanceKm:
                     cost.minDistanceKm === undefined
                         ? undefined
-                        : resolveSized(cost.minDistanceKm, size),
+                        : valueForSize(cost.minDistanceKm, size),
             }
           : cost;
 export type ResolvedCastingCost = ReturnType<typeof resolveCastingCost>;

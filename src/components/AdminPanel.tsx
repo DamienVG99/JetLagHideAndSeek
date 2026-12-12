@@ -55,6 +55,20 @@ type CardForm = {
 };
 type ExpansionForm = { id: string; name: string };
 
+const SIZE_LABELS = {
+    small: t("Small game"),
+    medium: t("Medium game"),
+    large: t("Large game"),
+};
+
+type PerSize = { small?: number; medium?: number; large?: number };
+
+/** Tijdbonus als waarde per grootte; een oud enkel getal geldt voor alle groottes. */
+const bonusPerSize = (minutes: unknown): PerSize =>
+    typeof minutes === "number"
+        ? { small: minutes, medium: minutes, large: minutes }
+        : ((minutes as PerSize | undefined) ?? {});
+
 const typeOf = (kind: EffectKind) =>
     kind === "time-bonus"
         ? "time-bonus"
@@ -82,7 +96,7 @@ const uniqueId = (base: string, cards: CardForm[], self?: CardForm) => {
 const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
     switch (kind) {
         case "time-bonus":
-            return { kind, minutes: 1 };
+            return { kind, minutes: { small: 1, medium: 1, large: 1 } };
         case "discard-draw":
             return { kind, discard: 1, draw: 1 };
         case "expand-hand":
@@ -239,12 +253,31 @@ const CardEditor = ({
                 </label>
             </div>
             {kind === "time-bonus" && (
-                <NumberField
-                    label={t("Minutes added to the score")}
-                    step={0.5}
-                    value={card.effect.minutes as number}
-                    onChange={(minutes) => setEffect({ minutes })}
-                />
+                <fieldset className="flex flex-col gap-1">
+                    <legend className="text-sm">
+                        {t("Minutes added to the score, per game size")}
+                    </legend>
+                    <div className="grid grid-cols-3 gap-2">
+                        {(["small", "medium", "large"] as const).map((size) => (
+                            <NumberField
+                                key={size}
+                                label={SIZE_LABELS[size]}
+                                step={0.5}
+                                value={bonusPerSize(card.effect.minutes)[size]}
+                                onChange={(value) =>
+                                    setEffect({
+                                        minutes: {
+                                            ...bonusPerSize(
+                                                card.effect.minutes,
+                                            ),
+                                            [size]: value,
+                                        },
+                                    })
+                                }
+                            />
+                        ))}
+                    </div>
+                </fieldset>
             )}
             {kind === "discard-draw" && (
                 <div className="grid grid-cols-2 gap-2">
@@ -343,8 +376,12 @@ const CardEditor = ({
 const effectSummary = (card: CardForm) => {
     const e = card.effect;
     switch (e.kind) {
-        case "time-bonus":
-            return `+${e.minutes} min`;
+        case "time-bonus": {
+            const m = bonusPerSize(e.minutes);
+            return m.small === m.medium && m.medium === m.large
+                ? `+${m.small} min`
+                : `+${m.small} / ${m.medium} / ${m.large} min`;
+        }
         case "discard-draw":
             return t("discard {discard}, draw {draw}", {
                 discard: String(e.discard),

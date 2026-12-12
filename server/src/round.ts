@@ -5,7 +5,8 @@ import { randomInt } from "node:crypto";
 
 import { z } from "zod";
 
-import type { Card, Proof, Rules } from "./content.ts";
+import { valueForSize } from "./content.ts";
+import type { Card, GameSize, Proof, Rules } from "./content.ts";
 import { GameError } from "./errors.ts";
 
 /** Kaarten en regels zoals ze golden bij de start van het spel. */
@@ -286,11 +287,15 @@ export const curseActive = (curse: Curse, now: number) =>
     (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
 
 /** Tijdbonus van de kaarten in een hand, in minuten. */
-export const bonusMinutes = (content: GameContent, hand: string[]) =>
+export const bonusMinutes = (
+    content: GameContent,
+    hand: string[],
+    size: GameSize | null,
+) =>
     hand.reduce((sum, instance) => {
         const card = content.cards.find((c) => c.id === cardIdOf(instance));
         return card?.effect.kind === "time-bonus"
-            ? sum + card.effect.minutes
+            ? sum + valueForSize(card.effect.minutes, size)
             : sum;
     }, 0);
 
