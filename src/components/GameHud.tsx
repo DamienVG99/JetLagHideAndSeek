@@ -186,7 +186,7 @@ export const GameHud = () => {
                     </div>
                 )}
 
-            {round.endgameAt && !ended && (
+            {hider && round.endgameAt && !ended && (
                 <div className="rounded bg-orange-500/20 px-2 py-1 text-xs">
                     {t(
                         "Endgame: a seeker is in the hiding zone. A move is no longer possible.",

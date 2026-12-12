@@ -633,3 +633,18 @@ test("onbeantwoorde te late vraag telt tot 'gevonden' als pauze", () => {
     // Deadline 36 tot gevonden 50: 14 min stil van 20 min zoeken.
     assert.equal(g.game.results[0].seekingMs, 6 * MIN);
 });
+
+test("zoekers zien de endgame niet, verstoppers wel", () => {
+    const g = setup([]);
+    g.act(g.bram, stopX, 31);
+    const positions = new Map([
+        [g.anna, { lat: 51.1, lng: 5.2, at: T0 + 34 * MIN }],
+    ]);
+    const started = updateEndgame(g.game, positions, T0 + 34 * MIN)!;
+    const seeker = viewFor(started, g.anna, T0 + 34 * MIN);
+    const hider = viewFor(started, g.bram, T0 + 34 * MIN);
+    assert.equal(seeker.round!.endgameAt, null);
+    assert.ok(!seeker.round!.log.some((e) => e.kind.startsWith("endgame")));
+    assert.equal(hider.round!.endgameAt, T0 + 34 * MIN);
+    assert.ok(hider.round!.log.some((e) => e.kind === "endgame"));
+});
