@@ -59,6 +59,8 @@ test("zonder of met fout wachtwoord geen toegang", async () => {
     const ok = await admin("/api/admin/status");
     assert.equal(ok.status, 200);
     assert.equal(ok.body.content.ok, true);
+    // Overpass is in de test niet ingesteld
+    assert.equal(ok.body.overpass.configured, false);
 });
 
 test("bestanden lezen, controleren en opslaan met back-up", async () => {

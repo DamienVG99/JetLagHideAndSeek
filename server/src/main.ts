@@ -10,6 +10,8 @@ const server = await createServer({
     dataDir,
     adminPassword,
     pushSubject: process.env.PUSH_SUBJECT,
+    overpassUrl: process.env.OVERPASS_URL || undefined,
+    alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
 });
 server.http.listen(port, () => {
     console.log(`Spelserver luistert op :${port} (data: ${dataDir})`);

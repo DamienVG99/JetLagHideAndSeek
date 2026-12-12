@@ -1198,6 +1198,50 @@ const ErrorsTab = ({ errors }: { errors: any[] }) => (
     </div>
 );
 
+const OverpassStatus = ({ overpass }: { overpass: any }) => {
+    if (!overpass) return null;
+    const updated = overpass.dataTimestamp
+        ? new Date(overpass.dataTimestamp)
+        : null;
+    // Het uurlijkse bijwerken loopt achter als de data > 3 uur oud is.
+    const stale = updated
+        ? Date.now() - updated.getTime() > 3 * 3600_000
+        : false;
+    return (
+        <div
+            className={cn(
+                "rounded-md p-2 text-sm",
+                !overpass.configured
+                    ? "bg-muted"
+                    : overpass.ok && !stale
+                      ? "bg-green-500/10"
+                      : "bg-red-500/10",
+            )}
+        >
+            <p className="font-semibold">{t("Own Overpass server")}</p>
+            {!overpass.configured ? (
+                <p className="text-xs">
+                    {t("Not configured (OVERPASS_URL is not set).")}
+                </p>
+            ) : !overpass.ok ? (
+                <p className="text-xs">
+                    {t(
+                        "Not reachable (still importing, or the container is down):",
+                    )}{" "}
+                    {overpass.error}
+                </p>
+            ) : (
+                <p className="text-xs">
+                    {t("Reachable.")}{" "}
+                    {updated
+                        ? `${t("Data last updated")} ${updated.toLocaleString()}${stale ? ` (${t("more than 3 hours ago")})` : ""}.`
+                        : t("No update time known yet.")}
+                </p>
+            )}
+        </div>
+    );
+};
+
 // ---------- Pagina ----------
 
 export const AdminPanel = () => {
@@ -1314,6 +1358,8 @@ export const AdminPanel = () => {
                     </>
                 )}
             </div>
+
+            <OverpassStatus overpass={status.overpass} />
 
             <div className="flex gap-1">
                 {(
