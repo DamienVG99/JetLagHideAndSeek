@@ -2,6 +2,7 @@
     "hidingMinutes": 30,
     "handLimit": 5,
     "uniqueQuestions": true,
+    "lateAnswer": { "pauseHiderTime": true, "noCards": true },
     "categories": {
         "matching": {
             "draw": 2,

@@ -104,12 +104,19 @@ const radius = (key: number, r = 1) => ({
 });
 
 /** Zoeker Anna, verstopper Bram, met een vaste hand en een stapel bekende kaarten. */
-const setup = (hand: string[], deck = ["bonus#9", "move#9", "veto#9"]) => {
+const setup = (
+    hand: string[],
+    deck = ["bonus#9", "move#9", "veto#9"],
+    gameContent: Content = content,
+) => {
     let { game, player: host } = createGame("Host");
     const a = addPlayer(game, "Anna");
     const b = addPlayer(a.game, "Bram");
     game = b.game;
-    const at = (minutes: number) => ({ content, now: T0 + minutes * MIN });
+    const at = (minutes: number) => ({
+        content: gameContent,
+        now: T0 + minutes * MIN,
+    });
     game = applyAction(
         game,
         host.id,
@@ -383,4 +390,68 @@ test("tijdbonus per spelgrootte telt de waarde van de gekozen grootte", () => {
     };
     assert.equal(bonusMinutes(content, ["bonus#1", "bonus#2"], "small"), 4);
     assert.equal(bonusMinutes(content, ["bonus#1"], "large"), 9);
+});
+
+/** Spel met een te laat of op tijd beantwoorde vraag; zoekers vinden na 50 min. */
+const lateRound = (answerAt: number, lateAnswer?: object) => {
+    const custom: Content = lateAnswer
+        ? { ...content, rules: { ...rules, lateAnswer } as typeof rules }
+        : content;
+    const g = setup([], ["bonus#9", "move#9", "veto#9"], custom);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1, 1)] }, 1);
+    // Verstoptijd 30 min, antwoordtijd 5 min: deadline op minuut 36.
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.bram, { type: "answer-question", key: 1, answer: true }, answerAt);
+    g.act(g.anna, { type: "claim-found" }, 50);
+    g.act(g.bram, { type: "confirm-found" }, 51);
+    return g;
+};
+
+test("te laat antwoord: verstoptijd staat stil en geen kaarten", () => {
+    const g = lateRound(41);
+    assert.equal(g.game.round!.asked[0].late, true);
+    assert.equal(g.game.round!.offer, null);
+    assert.equal(g.game.round!.deck.length, 3);
+    const result = g.game.results[0];
+    // 20 min zoeken, waarvan 5 min (36 tot 41) stil.
+    assert.equal(result.pausedMs, 5 * MIN);
+    assert.equal(result.seekingMs, 15 * MIN);
+});
+
+test("antwoord op tijd: kaarten en volle zoektijd", () => {
+    const g = lateRound(33);
+    assert.equal(g.game.round!.asked[0].late, false);
+    assert.equal(g.game.round!.deck.length, 1);
+    assert.equal(g.game.results[0].pausedMs, 0);
+    assert.equal(g.game.results[0].seekingMs, 20 * MIN);
+});
+
+test("te laat antwoord: pauze en kaarten zijn apart uit te zetten", () => {
+    const noPause = lateRound(41, { pauseHiderTime: false, noCards: true });
+    assert.equal(noPause.game.results[0].seekingMs, 20 * MIN);
+    assert.equal(noPause.game.round!.offer, null);
+    const noCardRule = lateRound(41, { pauseHiderTime: true, noCards: false });
+    assert.equal(noCardRule.game.results[0].seekingMs, 15 * MIN);
+});
+
+test("zonder lateAnswer in rules.json gelden de standaardregels", () => {
+    const parsed = rulesSchema.parse({
+        hidingMinutes: 30,
+        handLimit: 4,
+        categories: rules.categories,
+    });
+    assert.deepEqual(parsed.lateAnswer, {
+        pauseHiderTime: true,
+        noCards: true,
+    });
+});
+
+test("onbeantwoorde te late vraag telt tot 'gevonden' als pauze", () => {
+    const g = setup([]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1, 1)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.anna, { type: "claim-found" }, 50);
+    g.act(g.bram, { type: "confirm-found" }, 51);
+    // Deadline 36 tot gevonden 50: 14 min stil van 20 min zoeken.
+    assert.equal(g.game.results[0].seekingMs, 6 * MIN);
 });

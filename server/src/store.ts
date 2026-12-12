@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { DEFAULT_OPTIONS, type Game } from "./game.ts";
+import { DEFAULT_LATE_ANSWER } from "./content.ts";
 import type { Group, GroupResult } from "./groups.ts";
 
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
@@ -21,7 +22,18 @@ export const normalizeGame = (raw: any): Game => ({
     size: raw.size ?? null,
     groupCode: raw.groupCode ?? null,
     disabledExpansions: raw.disabledExpansions ?? [],
-    content: raw.content ?? null,
+    content: raw.content
+        ? {
+              ...raw.content,
+              rules: {
+                  ...raw.content.rules,
+                  lateAnswer: {
+                      ...DEFAULT_LATE_ANSWER,
+                      ...raw.content.rules?.lateAnswer,
+                  },
+              },
+          }
+        : null,
     round: raw.round
         ? {
               ...raw.round,
@@ -36,6 +48,7 @@ export const normalizeGame = (raw: any): Game => ({
     results: (raw.results ?? []).map((r: any) => ({
         ...r,
         bonusMinutes: r.bonusMinutes ?? 0,
+        pausedMs: r.pausedMs ?? 0,
         finalHand: r.finalHand ?? [],
         scoreMs: r.scoreMs ?? r.seekingMs,
         asked: r.asked ?? [],

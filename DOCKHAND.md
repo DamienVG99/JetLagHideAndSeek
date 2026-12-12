@@ -172,6 +172,8 @@ Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categorie
 
 Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. In `rules.json` zorgt `"uniqueQuestions": true` ervoor dat dezelfde soort vraag met dezelfde waarde maar één keer per ronde gesteld kan worden.
 
+Het gevolg van een te laat antwoord stel je in met `"lateAnswer": { "pauseHiderTime": true, "noCards": true }`: met `pauseHiderTime` staat de verstoptijd (de zoektijd die de score vormt) stil van de deadline tot het antwoord er is, en met `noCards` krijgen de verstoppers geen kaarten voor dat antwoord. Laat je het blok weg, dan gelden beide als aan; zet een waarde op `false` om dat gevolg uit te zetten. Ook op de beheerpagina in te stellen.
+
 `GET /api/content` laat alleen een samenvatting zien (aantal kaarten per soort, of de regels geladen zijn), nooit de kaartteksten.
 
 **Back-up:** het volume bevat `games.sqlite`, `cards.json`, `rules.json`, `vapid.json` (sleutels voor meldingen) en `backups/`. Spellen worden na 14 dagen zonder activiteit vanzelf opgeruimd (of eerder via de beheerpagina).

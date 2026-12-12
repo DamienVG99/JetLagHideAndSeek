@@ -13,6 +13,7 @@ import {
 import { rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
+    pausedMs,
     isSeeking,
     log,
     newRound,
@@ -145,7 +146,12 @@ export const roundAction = (
             requireHiderOf(game, me);
             const claim = round.foundClaim;
             if (!claim) throw new GameError("Niemand heeft 'gevonden' gemeld");
-            const seekingMs = Math.max(0, claim.at - round.hidingEndsAt);
+            // Tijd dat de verstoptijd stilstond door een te laat antwoord telt niet mee.
+            const paused = pausedMs(round, game.content!.rules, claim.at);
+            const seekingMs = Math.max(
+                0,
+                claim.at - round.hidingEndsAt - paused,
+            );
             const bonus = bonusMinutes(game.content!, round.hand, game.size);
             const ended = log(
                 { ...round, endedAt: claim.at, pendingKey: null },
@@ -158,6 +164,7 @@ export const roundAction = (
                 hidingEndsAt: round.hidingEndsAt,
                 endedAt: claim.at,
                 seekingMs,
+                pausedMs: paused,
                 bonusMinutes: bonus,
                 finalHand: round.hand,
                 scoreMs: seekingMs + bonus * 60_000,

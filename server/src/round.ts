@@ -5,7 +5,7 @@ import { randomInt } from "node:crypto";
 
 import { z } from "zod";
 
-import { valueForSize } from "./content.ts";
+import { DEFAULT_LATE_ANSWER, valueForSize } from "./content.ts";
 import type { Card, GameSize, Proof, Rules } from "./content.ts";
 import { GameError } from "./errors.ts";
 
@@ -131,8 +131,10 @@ export type RoundResult = {
     startedAt: number;
     hidingEndsAt: number;
     endedAt: number;
-    /** Tijd vanaf het einde van de verstoptijd tot gevonden. */
+    /** Tijd vanaf het einde van de verstoptijd tot gevonden, zonder de pauzes door te late antwoorden. */
     seekingMs: number;
+    /** Tijd dat de verstoptijd stilstond door te late antwoorden. */
+    pausedMs: number;
     /** Tijdbonussen die bij het einde in de hand zaten. */
     bonusMinutes: number;
     /** Kaarten in de hand bij het einde (na de ronde zichtbaar voor iedereen). */
@@ -285,6 +287,25 @@ export const curseActive = (curse: Curse, now: number) =>
     !curse.cost?.pending &&
     curse.completedAt === null &&
     (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
+
+/** Regels voor te late antwoorden; oudere spellen hebben ze nog niet. */
+export const lateRules = (rules: Rules) => ({
+    ...DEFAULT_LATE_ANSWER,
+    ...rules.lateAnswer,
+});
+
+/**
+ * Tijd die de verstoptijd stilstond doordat een antwoord te laat was: van de
+ * deadline tot het antwoord (of tot `until` als er nog geen antwoord is).
+ */
+export const pausedMs = (round: Round, rules: Rules, until: number) => {
+    if (!lateRules(rules).pauseHiderTime) return 0;
+    return round.asked.reduce((sum, q) => {
+        const from = Math.max(q.deadline, round.hidingEndsAt);
+        const to = Math.min(q.answeredAt ?? until, until);
+        return sum + Math.max(0, to - from);
+    }, 0);
+};
 
 /** Tijdbonus van de kaarten in een hand, in minuten. */
 export const bonusMinutes = (

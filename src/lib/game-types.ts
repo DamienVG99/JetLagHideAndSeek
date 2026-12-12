@@ -131,6 +131,8 @@ export type RoundResult = {
     hidingEndsAt: number;
     endedAt: number;
     seekingMs: number;
+    /** Tijd dat de verstoptijd stilstond door te late antwoorden. */
+    pausedMs?: number;
     bonusMinutes: number;
     finalHand: GameCard[];
     scoreMs: number;
@@ -182,6 +184,7 @@ export type GameState = {
         hidingZone?: HidingZone;
         handLimit: number;
         uniqueQuestions: boolean;
+        lateAnswer?: { pauseHiderTime: boolean; noCards: boolean };
         categories: Record<
             string,
             { draw: number; keep: number; answerMinutes: number }

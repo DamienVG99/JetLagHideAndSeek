@@ -1040,5 +1040,10 @@
     "paid the casting cost: the curse has no effect": "betaalde de casting cost: de curse heeft geen effect",
     "paid the casting cost: the curse starts": "betaalde de casting cost: de curse gaat in",
     "powerup": "powerup",
-    "time bonus": "tijdbonus"
+    "time bonus": "tijdbonus",
+    "Late answer: the hiding time is paused until the question is answered": "Te laat antwoord: de verstoptijd staat stil tot de vraag beantwoord is",
+    "Late answer: the hiders get no cards for it": "Te laat antwoord: de verstoppers krijgen er geen kaarten voor",
+    "Late answer: the hiding time is paused until the question is answered.": "Te laat antwoord: de verstoptijd staat stil tot de vraag beantwoord is.",
+    "No cards for this answer.": "Geen kaarten voor dit antwoord.",
+    "Paused by late answers: {time}.": "Stilgezet door te late antwoorden: {time}."
 }

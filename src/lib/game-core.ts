@@ -39,6 +39,26 @@ export const formatDuration = (ms: number) => {
     return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 };
 
+/**
+ * Tijd dat de verstoptijd stilstaat door te late antwoorden (zelfde regel als
+ * de server): van de deadline tot het antwoord, of tot `until`.
+ */
+export const pausedTime = (
+    round: {
+        hidingEndsAt: number;
+        asked: { deadline: number; answeredAt: number | null }[];
+    },
+    rules: { lateAnswer?: { pauseHiderTime: boolean } } | null,
+    until: number,
+) => {
+    if (rules?.lateAnswer?.pauseHiderTime === false) return 0;
+    return round.asked.reduce((sum, q) => {
+        const from = Math.max(q.deadline, round.hidingEndsAt);
+        const to = Math.min(q.answeredAt ?? until, until);
+        return sum + Math.max(0, to - from);
+    }, 0);
+};
+
 export const isHost = computed(
     [gameState, gameSession],
     (game, session) => !!game && !!session && game.hostId === session.playerId,

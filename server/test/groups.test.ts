@@ -114,6 +114,7 @@ const addResult = (code: string, teamName: string, names: string[]) => {
                 hiderTeamId: teamId,
                 startedAt: 1000 * (game.results.length + 1),
                 hidingEndsAt: 0,
+                pausedMs: 0,
                 endedAt: 0,
                 seekingMs: 20 * MIN,
                 bonusMinutes: 0,
