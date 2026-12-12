@@ -50,6 +50,10 @@ type CardForm = {
     count: number;
     effect: { kind: EffectKind; [key: string]: unknown };
     cost?: { discard: number };
+    /** Alleen curses: wat het kost om te spelen. */
+    castingCost?: { kind: string; [key: string]: unknown };
+    /** Getallen per spelgrootte voor `{naam}` in de tekst. */
+    variables?: Record<string, unknown>;
     /** Uitbreiding; leeg = basisspel. */
     expansion?: string;
 };
@@ -122,6 +126,12 @@ const cardsToJson = (cards: CardForm[], expansions: ExpansionForm[] = []) =>
                 ...(card.expansion ? { expansion: card.expansion } : {}),
                 effect: card.effect,
                 ...(card.cost?.discard ? { cost: card.cost } : {}),
+                ...(card.effect.kind === "curse" && card.castingCost
+                    ? { castingCost: card.castingCost }
+                    : {}),
+                ...(card.variables && Object.keys(card.variables).length
+                    ? { variables: card.variables }
+                    : {}),
             })),
         },
         null,
@@ -180,6 +190,270 @@ const CheckField = ({
         {label}
     </label>
 );
+
+/** Een getal per spelgrootte (een oud enkel getal geldt voor alle groottes). */
+const SizeFields = ({
+    label,
+    value,
+    onChange,
+}: {
+    label: string;
+    value: unknown;
+    onChange: (value: PerSize) => void;
+}) => (
+    <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm">{label}</legend>
+        <div className="grid grid-cols-3 gap-2">
+            {(["small", "medium", "large"] as const).map((size) => (
+                <NumberField
+                    key={size}
+                    label={SIZE_LABELS[size]}
+                    step={0.5}
+                    value={bonusPerSize(value)[size]}
+                    onChange={(n) =>
+                        onChange({ ...bonusPerSize(value), [size]: n })
+                    }
+                />
+            ))}
+        </div>
+    </fieldset>
+);
+
+const COST_KINDS = {
+    "discard-cards": t("Discard cards"),
+    "discard-hand": t("Discard your hand"),
+    task: t("Task with proof"),
+    dice: t("Roll a die (video)"),
+    "seekers-condition": t("Condition for the seekers"),
+};
+const PROOFS = {
+    photo: t("Photo"),
+    video: t("Video"),
+    "photo-or-video": t("Photo or video"),
+    none: t("No proof, hiders confirm"),
+};
+
+/** Casting cost van een curse. */
+const CastingCostEditor = ({
+    cost,
+    onChange,
+}: {
+    cost: CardForm["castingCost"];
+    onChange: (cost: CardForm["castingCost"]) => void;
+}) => {
+    const set = (changes: Record<string, unknown>) =>
+        onChange({ ...cost!, ...changes });
+    const full = (value: unknown) => {
+        const v = bonusPerSize(value);
+        return v.small && v.medium && v.large ? v : undefined;
+    };
+    return (
+        <fieldset className="flex flex-col gap-2 rounded-md border p-2">
+            <legend className="px-1 text-sm">{t("Casting cost")}</legend>
+            <select
+                className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                value={cost?.kind ?? ""}
+                onChange={(e) => {
+                    const kind = e.target.value;
+                    onChange(
+                        !kind
+                            ? undefined
+                            : kind === "discard-cards"
+                              ? { kind, count: 1 }
+                              : kind === "task"
+                                ? { kind, proof: "photo" }
+                                : kind === "dice"
+                                  ? { kind, sides: 6, noEffect: "even" }
+                                  : { kind },
+                    );
+                }}
+            >
+                <option value="">{t("None")}</option>
+                {Object.entries(COST_KINDS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                        {label}
+                    </option>
+                ))}
+            </select>
+            {cost?.kind === "discard-cards" && (
+                <>
+                    <SizeFields
+                        label={t("Number of cards, per game size")}
+                        value={cost.count}
+                        onChange={(count) =>
+                            set({ count: full(count) ?? count })
+                        }
+                    />
+                    <label className="flex flex-col gap-1 text-sm">
+                        {t("Only cards of this type")}
+                        <select
+                            className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                            value={(cost.cardType as string) ?? ""}
+                            onChange={(e) =>
+                                set({ cardType: e.target.value || undefined })
+                            }
+                        >
+                            <option value="">{t("Any card")}</option>
+                            <option value="time-bonus">
+                                {t("Time bonus")}
+                            </option>
+                            <option value="powerup">{t("Powerup")}</option>
+                            <option value="curse">{t("Curse")}</option>
+                        </select>
+                    </label>
+                </>
+            )}
+            {cost?.kind === "task" && (
+                <label className="flex flex-col gap-1 text-sm">
+                    {t("Proof")}
+                    <select
+                        className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                        value={(cost.proof as string) ?? "photo"}
+                        onChange={(e) => set({ proof: e.target.value })}
+                    >
+                        {Object.entries(PROOFS).map(([value, label]) => (
+                            <option key={value} value={value}>
+                                {label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {cost?.kind === "dice" && (
+                <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                        label={t("Sides of the die")}
+                        min={2}
+                        value={cost.sides as number}
+                        onChange={(sides) => set({ sides })}
+                    />
+                    <label className="flex flex-col gap-1 text-sm">
+                        {t("No effect on")}
+                        <select
+                            className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                            value={(cost.noEffect as string) ?? "even"}
+                            onChange={(e) => set({ noEffect: e.target.value })}
+                        >
+                            <option value="even">{t("An even number")}</option>
+                            <option value="odd">{t("An odd number")}</option>
+                        </select>
+                    </label>
+                </div>
+            )}
+            {cost?.kind === "seekers-condition" && (
+                <>
+                    <CheckField
+                        label={t("Seekers must be a minimum distance away")}
+                        checked={cost.minDistanceKm !== undefined}
+                        onChange={(on) =>
+                            set({ minDistanceKm: on ? 1 : undefined })
+                        }
+                    />
+                    {cost.minDistanceKm !== undefined && (
+                        <SizeFields
+                            label={t("Minimum distance in km, per game size")}
+                            value={cost.minDistanceKm}
+                            onChange={(km) =>
+                                set({ minDistanceKm: full(km) ?? km })
+                            }
+                        />
+                    )}
+                </>
+            )}
+            {cost?.kind === "task" || cost?.kind === "seekers-condition" ? (
+                <p className="text-xs text-muted-foreground">
+                    {t(
+                        "The server cannot check this: the hiders confirm it or send proof.",
+                    )}
+                </p>
+            ) : null}
+        </fieldset>
+    );
+};
+
+/** Getallen per spelgrootte voor in de tekst van de kaart: {naam}. */
+const VariablesEditor = ({
+    variables,
+    onChange,
+}: {
+    variables: Record<string, unknown> | undefined;
+    onChange: (variables: Record<string, unknown> | undefined) => void;
+}) => {
+    const entries = Object.entries(variables ?? {});
+    const update = (next: [string, unknown][]) =>
+        onChange(next.length ? Object.fromEntries(next) : undefined);
+    return (
+        <fieldset className="flex flex-col gap-2 rounded-md border p-2">
+            <legend className="px-1 text-sm">
+                {t("Numbers per game size for the text")}
+            </legend>
+            <p className="text-xs text-muted-foreground">
+                {t(
+                    "Use {name} in the text; it becomes the number for the game size.",
+                )}
+            </p>
+            {entries.map(([name, value], i) => (
+                <div key={i} className="flex flex-col gap-1">
+                    <div className="flex gap-2">
+                        <RawInput
+                            value={name}
+                            onChange={(e) =>
+                                update(
+                                    entries.map((entry, j) =>
+                                        j === i
+                                            ? [
+                                                  e.target.value.replace(
+                                                      /[^a-zA-Z0-9_]/g,
+                                                      "",
+                                                  ),
+                                                  value,
+                                              ]
+                                            : entry,
+                                    ),
+                                )
+                            }
+                        />
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                                update(entries.filter((_, j) => j !== i))
+                            }
+                        >
+                            {t("Remove")}
+                        </Button>
+                    </div>
+                    <SizeFields
+                        label={`{${name}}`}
+                        value={value}
+                        onChange={(next) =>
+                            update(
+                                entries.map((entry, j) =>
+                                    j === i ? [name, next] : entry,
+                                ),
+                            )
+                        }
+                    />
+                </div>
+            ))}
+            <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                    update([
+                        ...entries,
+                        [
+                            `x${entries.length + 1}`,
+                            { small: 1, medium: 1, large: 1 },
+                        ],
+                    ])
+                }
+            >
+                {t("Add a number")}
+            </Button>
+        </fieldset>
+    );
+};
 
 const CardEditor = ({
     card,
@@ -339,6 +613,16 @@ const CardEditor = ({
                     }
                 />
             )}
+            {kind === "curse" && (
+                <CastingCostEditor
+                    cost={card.castingCost}
+                    onChange={(castingCost) => set({ castingCost })}
+                />
+            )}
+            <VariablesEditor
+                variables={card.variables}
+                onChange={(variables) => set({ variables })}
+            />
             {expansions.length > 0 && (
                 <label className="flex flex-col gap-1 text-sm">
                     {t("Belongs to")}
@@ -850,6 +1134,8 @@ const CardsTab = ({ password }: { password: string }) => {
                     count: c.count ?? 1,
                     effect: c.effect ?? defaultEffect("veto"),
                     cost: c.cost,
+                    castingCost: c.castingCost,
+                    variables: c.variables,
                     expansion: c.expansion,
                 })),
             );

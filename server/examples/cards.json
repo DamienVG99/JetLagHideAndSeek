@@ -14,7 +14,11 @@
             "count": 2,
             "effect": {
                 "kind": "time-bonus",
-                "minutes": { "small": 3, "medium": 5, "large": 8 }
+                "minutes": {
+                    "small": 3,
+                    "medium": 5,
+                    "large": 8
+                }
             }
         },
         {
@@ -72,6 +76,112 @@
             "effect": {
                 "kind": "time-bonus",
                 "minutes": 2
+            }
+        },
+        {
+            "id": "voorbeeld-curse-weggooien",
+            "type": "curse",
+            "title": "Voorbeeld: kaarten inleveren",
+            "text": "Verzonnen voorbeeldkaart: gooi eerst kaarten weg.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "discard-cards",
+                "count": {
+                    "small": 1,
+                    "medium": 2,
+                    "large": 3
+                }
+            }
+        },
+        {
+            "id": "voorbeeld-curse-tijdbonus",
+            "type": "curse",
+            "title": "Voorbeeld: tijdbonus inleveren",
+            "text": "Verzonnen voorbeeldkaart: lever een tijdbonus in.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "discard-cards",
+                "count": 1,
+                "cardType": "time-bonus"
+            }
+        },
+        {
+            "id": "voorbeeld-curse-hand",
+            "type": "curse",
+            "title": "Voorbeeld: hele hand",
+            "text": "Verzonnen voorbeeldkaart: gooi je hele hand weg.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "discard-hand"
+            }
+        },
+        {
+            "id": "voorbeeld-curse-tekening",
+            "type": "curse",
+            "title": "Voorbeeld: tekening",
+            "text": "Verzonnen voorbeeldkaart: maak een tekening en stuur een foto.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "task",
+                "proof": "photo"
+            }
+        },
+        {
+            "id": "voorbeeld-curse-dobbelsteen",
+            "type": "curse",
+            "title": "Voorbeeld: dobbelsteen",
+            "text": "Verzonnen voorbeeldkaart: bij een even getal heeft deze curse geen effect.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "dice",
+                "sides": 6,
+                "noEffect": "even"
+            }
+        },
+        {
+            "id": "voorbeeld-curse-afstand",
+            "type": "curse",
+            "title": "Voorbeeld: afstand",
+            "text": "Verzonnen voorbeeldkaart: de zoekers moeten minstens {km} km weg zijn.",
+            "effect": {
+                "kind": "curse",
+                "durationMinutes": 10,
+                "blocksQuestions": true
+            },
+            "castingCost": {
+                "kind": "seekers-condition",
+                "minDistanceKm": {
+                    "small": 1,
+                    "medium": 2,
+                    "large": 3
+                }
+            },
+            "variables": {
+                "km": {
+                    "small": 1,
+                    "medium": 2,
+                    "large": 3
+                }
             }
         }
     ]

@@ -54,7 +54,7 @@ test("healthcheck en inhoud", async () => {
     assert.equal(res.status, 200);
     const { body } = await api("/api/content");
     assert.equal(body.ok, true);
-    assert.equal(body.deckSize, 7);
+    assert.equal(body.deckSize, 13);
 });
 
 test("spel aanmaken, meedoen en live updates op een andere telefoon", async () => {

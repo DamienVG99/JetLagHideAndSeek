@@ -1,4 +1,5 @@
 // Wat een speler van het spel te zien krijgt.
+import { cardText, resolveCastingCost } from "./content.ts";
 import { type Game } from "./game-state.ts";
 import { cardIdOf, handLimit, log, type LogEntry } from "./round.ts";
 
@@ -11,9 +12,12 @@ const cardView = (game: Game, instance: string) => {
               id: card.id,
               type: card.type,
               title: card.title,
-              text: card.text,
+              text: cardText(card, game.size),
               effect: card.effect,
               cost: card.cost ?? null,
+              castingCost: card.castingCost
+                  ? resolveCastingCost(card.castingCost, game.size)
+                  : null,
           }
         : { instance, id: cardIdOf(instance), type: "unknown", title: "?" };
 };

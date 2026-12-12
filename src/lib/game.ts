@@ -907,6 +907,49 @@ export const uploadPhoto = async (
     }
 };
 
+/** Stuurt het bewijs (foto of video) bij de casting cost van een curse. */
+export const uploadCurseProof = async (
+    curseId: string,
+    proof: Blob,
+    roll?: number,
+): Promise<boolean> => {
+    const session = gameSession.get();
+    if (!session) return false;
+    try {
+        const res = await fetch(
+            `${API}/games/${session.code}/photos?curse=${encodeURIComponent(curseId)}${
+                roll === undefined ? "" : `&roll=${roll}`
+            }`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": proof.type,
+                    "Accept-Language": locale,
+                    Authorization: `Bearer ${session.token}`,
+                },
+                body: proof,
+            },
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            toast.error(data.error ?? `Fout ${res.status}`, {
+                toastId: "game-action",
+            });
+            return false;
+        }
+        if (data.game.version >= (gameState.get()?.version ?? 0)) {
+            setState(data.game);
+        }
+        return true;
+    } catch {
+        toast.warn(
+            "No connection: this was not sent. Try again when you are back online.",
+            { toastId: "game-offline" },
+        );
+        return false;
+    }
+};
+
 /** Bij het openen van de app: terug in het spel waar deze telefoon in zat. */
 export const resumeGame = () => {
     const session = gameSession.get();

@@ -26,3 +26,6 @@ export const shrinkPhoto = async (file: Blob): Promise<Blob> => {
     }
     throw new Error("Photo is too large");
 };
+
+/** Grens van de server voor video's (moet gelijk zijn aan MAX_VIDEO_BYTES daar). */
+export const MAX_VIDEO_BYTES = 40 * 1024 * 1024;

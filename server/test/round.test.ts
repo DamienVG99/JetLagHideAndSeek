@@ -70,7 +70,7 @@ test("ronde 1 start met verstoptijd en een geschud deck", () => {
     const round = game.round!;
     assert.equal(round.hiderTeamId, blauw.id);
     assert.equal(round.hidingEndsAt, T0 + 30 * MIN);
-    assert.equal(round.deck.length, 7);
+    assert.equal(round.deck.length, 13);
     assert.deepEqual(round.hand, []);
 });
 
@@ -157,7 +157,7 @@ test("antwoord: komt op de kaart, te laat wordt gemarkeerd, kaarten getrokken", 
     assert.equal(round.asked[0].late, true);
     assert.equal(round.offer?.cards.length, 2);
     assert.equal(round.offer?.keep, 1);
-    assert.equal(round.deck.length, 5);
+    assert.equal(round.deck.length, 11);
 });
 
 test("kaarten kiezen: precies 'keep', rest weg; handlimiet", () => {
@@ -298,7 +298,7 @@ test("gevonden: zoekers melden, verstoppers bevestigen; dan rollen wisselen", ()
     const round = g.game.round!;
     assert.equal(round.number, 2);
     assert.equal(round.hiderTeamId, s.rood.id);
-    assert.equal(round.deck.length, 7);
+    assert.equal(round.deck.length, 13);
     assert.deepEqual(round.hand, []);
     assert.deepEqual(g.game.questions, []);
     assert.equal(viewFor(g.game, s.anna.id).role, "hider");
@@ -368,6 +368,6 @@ test("uitbreidingen: per spel aan of uit; uit = kaarten niet in het deck", () =>
     });
     act(host.id, { type: "start" });
     // Zonder de uitbreiding: alleen de 6 basiskaarten
-    assert.equal(game.round!.deck.length, 6);
+    assert.equal(game.round!.deck.length, 12);
     assert.ok(game.content!.cards.every((c) => !c.expansion));
 });

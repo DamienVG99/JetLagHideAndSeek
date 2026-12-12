@@ -11,13 +11,99 @@ import {
     requireCurse,
     updateCurse,
 } from "../game-helpers.ts";
-import { curseActive, log } from "../round.ts";
+import { curseActive, log, type Curse } from "../round.ts";
 import { GameError } from "../errors.ts";
+import type { Proof } from "../content.ts";
 
 export type CurseAction = Extract<
     Action,
-    { type: "curse-done" | "confirm-curse" | "reject-curse" }
+    { type: "curse-pay" | "curse-done" | "confirm-curse" | "reject-curse" }
 >;
+
+/** Bewijs voor de casting cost van een curse (foto of video, al opgeslagen). */
+export type CurseProof = {
+    file?: { id: string; type: string };
+    /** Dobbelsteen: wat er gegooid is. */
+    roll?: number;
+};
+
+/** Mag dit bewijs bij deze opdracht? (foto of video, zoals de kaart vraagt) */
+export const proofAccepts = (proof: Proof, type: string) =>
+    proof === "photo-or-video"
+        ? /^(image|video)\//.test(type)
+        : proof === "photo"
+          ? type.startsWith("image/")
+          : proof === "video"
+            ? type.startsWith("video/")
+            : false;
+
+/**
+ * De verstoppers betalen de casting cost van een curse (opdracht of
+ * dobbelsteen) met hun bewijs. Pas daarna gaat de curse in.
+ */
+export const payCurse = (
+    game: Game,
+    playerId: string,
+    curseId: string,
+    { file, roll }: CurseProof,
+    now = Date.now(),
+): Game => {
+    const me = game.players.find((p) => p.id === playerId);
+    if (!me) throw new GameError("Speler bestaat niet", 404);
+    const round = requireRound(game);
+    requireHiderOf(game, me);
+    const curse = requireCurse(round, curseId);
+    const cost = curse.cost;
+    if (!cost?.pending) {
+        throw new GameError("Voor deze curse hoef je niets meer te doen");
+    }
+    if (cost.proof && cost.proof !== "none") {
+        if (!file) throw new GameError("Voor deze opdracht is bewijs nodig");
+        if (!proofAccepts(cost.proof, file.type)) {
+            throw new GameError(
+                cost.proof === "video"
+                    ? "Voor deze opdracht is een video nodig"
+                    : "Voor deze opdracht is een foto nodig",
+            );
+        }
+    } else if (file) {
+        throw new GameError("Voor deze opdracht is geen bewijs nodig");
+    }
+    let noEffect = false;
+    if (cost.kind === "dice") {
+        if (!Number.isInteger(roll) || roll! < 1 || roll! > cost.sides!) {
+            throw new GameError(
+                "Vul in wat je gegooid hebt (1 tot en met {n})",
+                400,
+                {
+                    n: cost.sides,
+                },
+            );
+        }
+        noEffect = (roll! % 2 === 0) === (cost.noEffectOn === "even");
+    }
+    const changes: Partial<Curse> = {
+        cost: {
+            ...cost,
+            pending: false,
+            ...(file ? { file } : {}),
+            ...(roll !== undefined && cost.kind === "dice" ? { roll } : {}),
+        },
+        endsAt: cost.durationMinutes
+            ? now + cost.durationMinutes * 60_000
+            : null,
+        // Geen effect: de curse is meteen voorbij.
+        ...(noEffect ? { completedAt: now } : {}),
+    };
+    return touch({
+        ...game,
+        round: log(updateCurse(round, curse.id, changes), {
+            at: now,
+            by: me.id,
+            kind: noEffect ? "curse-no-effect" : "curse-paid",
+        }),
+    });
+};
 
 /** Curses afronden of afkeuren. */
 export const curseAction = (
@@ -28,6 +114,9 @@ export const curseAction = (
 ): Game => {
     const { now } = ctx;
     switch (action.type) {
+        case "curse-pay":
+            return payCurse(game, me.id, action.curseId, {}, now);
+
         case "curse-done": {
             const round = requireRound(game);
             if (isHider(game, me)) {

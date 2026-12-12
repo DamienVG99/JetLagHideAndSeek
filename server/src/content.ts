@@ -54,6 +54,53 @@ export const valueForSize = <T>(
         ? (value as Record<GameSize, T>)[size ?? "medium"]
         : (value as T);
 
+/** Soorten bewijs voor een opdracht. */
+export const PROOFS = ["none", "photo", "video", "photo-or-video"] as const;
+export type Proof = (typeof PROOFS)[number];
+
+/**
+ * Wat het kost om een curse te spelen (naast het effect). Wat de server kan
+ * controleren (kaarten weggooien), controleert hij; de rest is een opdracht
+ * die de verstoppers doen met foto- of videobewijs.
+ */
+export const castingCostSchema = z.discriminatedUnion("kind", [
+    /** Gooi kaarten uit je hand weg, eventueel van één soort (bijv. een tijdbonus). */
+    z
+        .object({
+            kind: z.literal("discard-cards"),
+            count: perSize(z.number().int().min(1)),
+            cardType: z.enum(["time-bonus", "powerup", "curse"]).optional(),
+        })
+        .strict(),
+    /** Gooi je hele hand weg. */
+    z.object({ kind: z.literal("discard-hand") }).strict(),
+    /** Een opdracht van de verstoppers; de curse gaat pas in na het bewijs. */
+    z
+        .object({
+            kind: z.literal("task"),
+            proof: z.enum(PROOFS).default("photo"),
+        })
+        .strict(),
+    /** Gooi een dobbelsteen; altijd met een video als bewijs. */
+    z
+        .object({
+            kind: z.literal("dice"),
+            sides: z.number().int().min(2).max(100).default(6),
+            /** Bij welke uitkomst de curse geen effect heeft. */
+            noEffect: z.enum(["even", "odd"]).default("even"),
+        })
+        .strict(),
+    /** Voorwaarde voor de zoekers; de verstoppers bevestigen dat ze klopt. */
+    z
+        .object({
+            kind: z.literal("seekers-condition"),
+            /** Zoekers moeten minstens zover van de verstoppers zijn. */
+            minDistanceKm: perSize(positive).optional(),
+        })
+        .strict(),
+]);
+export type CastingCost = z.infer<typeof castingCostSchema>;
+
 /**
  * Wat een kaart doet. De server voert alleen deze effecten uit; de titel en
  * tekst van een kaart zijn voor de spelers.
@@ -126,6 +173,18 @@ export const cardSchema = z
             .object({ discard: count.default(0) })
             .strict()
             .optional(),
+        /** Alleen bij curses: de casting cost naast het effect. */
+        castingCost: castingCostSchema.optional(),
+        /**
+         * Getallen per spelgrootte voor in de tekst: `{naam}` in `text` wordt
+         * de waarde voor de gekozen spelgrootte.
+         */
+        variables: z
+            .record(
+                z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/),
+                perSize(positive),
+            )
+            .optional(),
     })
     .strict()
     .superRefine((card, ctx) => {
@@ -136,6 +195,13 @@ export const cardSchema = z
                 : kind === "curse"
                   ? "curse"
                   : "powerup";
+        if (card.castingCost && card.type !== "curse") {
+            ctx.addIssue({
+                code: "custom",
+                path: ["castingCost"],
+                message: "alleen curses hebben een casting cost",
+            });
+        }
         if (card.type !== expected) {
             ctx.addIssue({
                 code: "custom",
@@ -466,3 +532,25 @@ export const summarizeContent = (content: Content, lang: Lang = "nl") => {
         })),
     };
 };
+
+/** De tekst van een kaart met `{naam}` vervangen door de waarde voor de spelgrootte. */
+export const cardText = (card: Card, size: GameSize | null) =>
+    card.text.replace(/\{([a-zA-Z][a-zA-Z0-9_]*)\}/g, (whole, name) => {
+        const value = card.variables?.[name];
+        return value === undefined ? whole : String(valueForSize(value, size));
+    });
+
+/** De casting cost met de getallen voor de spelgrootte (voor spelers en server). */
+export const resolveCastingCost = (cost: CastingCost, size: GameSize | null) =>
+    cost.kind === "discard-cards"
+        ? { ...cost, count: valueForSize(cost.count, size) }
+        : cost.kind === "seekers-condition"
+          ? {
+                ...cost,
+                minDistanceKm:
+                    cost.minDistanceKm === undefined
+                        ? undefined
+                        : valueForSize(cost.minDistanceKm, size),
+            }
+          : cost;
+export type ResolvedCastingCost = ReturnType<typeof resolveCastingCost>;

@@ -42,6 +42,29 @@ export const both = (message: string, params?: Params): Localized => ({
 });
 
 export const EN: Record<string, string> = {
+    "Kies precies 1 kaart als casting cost":
+        "Choose exactly 1 card as casting cost",
+    "Kies precies {n} kaarten als casting cost":
+        "Choose exactly {n} cards as casting cost",
+    "Deze casting cost vraagt kaarten van een andere soort":
+        "This casting cost needs cards of a different type",
+    "Deze curse heeft geen kaarten als casting cost":
+        "This curse has no cards as casting cost",
+    "Bevestig dat de voorwaarde voor de zoekers klopt":
+        "Confirm that the condition for the seekers is met",
+    "Voor deze curse hoef je niets meer te doen":
+        "There is nothing left for you to do for this curse",
+    "Voor deze opdracht is bewijs nodig": "This task needs proof",
+    "Voor deze opdracht is een video nodig": "This task needs a video",
+    "Voor deze opdracht is een foto nodig": "This task needs a photo",
+    "Voor deze opdracht is geen bewijs nodig": "This task needs no proof",
+    "Vul in wat je gegooid hebt (1 tot en met {n})":
+        "Enter what you rolled (1 to {n})",
+    "Video is te groot (max {mb} MB)": "The video is too large (max {mb} MB)",
+    "Alleen jpeg, png, webp, mp4, mov of webm is toegestaan":
+        "Only jpeg, png, webp, mp4, mov or webm is allowed",
+    "Dit is geen geldig bestand": "This is not a valid file",
+    "alleen curses hebben een casting cost": "only curses have a casting cost",
     "Foto-vragen stel je met 'ask-photo'":
         "Photo questions are asked with 'ask-photo'",
     "Foto-vragen staan niet in de regels":
