@@ -215,6 +215,8 @@ const baseMatchingQuestionSchema = ordinaryBaseQuestionSchema.extend({
 const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
     type: z
         .union([
+            z.literal("same-street").describe("Street or Path Question"),
+            z.literal("same-landmass").describe("Landmass Question"),
             z
                 .literal("airport")
                 .describe("Commercial Airport In Zone Question"),
@@ -333,6 +335,8 @@ const baseMeasuringQuestionSchema = ordinaryBaseQuestionSchema.extend({
 const ordinaryMeasuringQuestionSchema = baseMeasuringQuestionSchema.extend({
     type: z
         .union([
+            z.literal("water").describe("Body of Water Question"),
+            z.literal("sea-level").describe("Sea Level Question"),
             z.literal("coastline").describe("Coastline Question"),
             z
                 .literal("airport")

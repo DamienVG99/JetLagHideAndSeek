@@ -1121,5 +1121,18 @@
     "Level: default": "Niveau: standaard",
     "Administrative level": "Bestuurlijk niveau",
     "Metro Lines": "Metrolijnen",
-    "Metro": "Metro"
+    "Metro": "Metro",
+    "Street or Path Question": "Straat- of padvraag",
+    "Landmass Question": "Landmassavraag",
+    "Body of Water Question": "Watervraag",
+    "Sea Level Question": "Zeeniveauvraag",
+    "Lower": "Lager",
+    "Higher": "Hoger",
+    "lower": "lager",
+    "higher": "hoger",
+    "Hider Higher": "Verstopper hoger",
+    "Hider Lower": "Verstopper lager",
+    "No street or path with a name found here": "Hier is geen straat of pad met een naam gevonden",
+    "No bodies of water found in the play area": "Geen waterlichamen gevonden in het speelgebied",
+    "No elevation data for this location": "Geen hoogtegegevens voor deze plek"
 }

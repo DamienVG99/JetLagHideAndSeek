@@ -23,7 +23,14 @@ export const ANSWER: Record<string, (data: any) => string> = {
     radius: (d) => (d.within ? t("inside") : t("outside")),
     thermometer: (d) => (d.warmer ? t("warmer") : t("colder")),
     matching: (d) => (d.same ? t("same") : t("different")),
-    measuring: (d) => (d.hiderCloser ? t("closer") : t("further")),
+    measuring: (d) =>
+        d.type === "sea-level"
+            ? d.hiderCloser
+                ? t("lower")
+                : t("higher")
+            : d.hiderCloser
+              ? t("closer")
+              : t("further"),
     tentacles: (d) =>
         d.location ? (d.location.properties?.name ?? t("a place")) : t("none"),
 };

@@ -368,10 +368,14 @@ export const MeasuringQuestionComponent = ({
                     disabled={!!$hiderMode || !data.drag || $isLoading}
                 >
                     <ToggleGroupItem value="further">
-                        {t("Hider Further")}
+                        {data.type === "sea-level"
+                            ? t("Hider Higher")
+                            : t("Hider Further")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="closer">
-                        {t("Hider Closer")}
+                        {data.type === "sea-level"
+                            ? t("Hider Lower")
+                            : t("Hider Closer")}
                     </ToggleGroupItem>
                 </ToggleGroup>
             </div>
