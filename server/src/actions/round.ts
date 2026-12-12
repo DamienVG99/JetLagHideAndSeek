@@ -86,7 +86,7 @@ export const roundAction = (
             );
             const hidingZone = game.options.hidingZone ?? rules.hidingZone;
             const snapshot = {
-                // De straal komt uit de spelinstellingen, niet uit de grootte.
+                // De straal uit de lobby gaat voor op die van de spelgrootte.
                 rules: hidingZone ? { ...rules, hidingZone } : rules,
                 cards,
             };

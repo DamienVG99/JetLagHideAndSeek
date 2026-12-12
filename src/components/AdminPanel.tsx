@@ -837,9 +837,11 @@ const RulesEditor = ({
         const sizes = { ...(rules.sizes ?? {}) };
         if (changes === null) delete sizes[size];
         else {
-            // Een straal per grootte telt niet meer (keuze in de lobby): weg ermee.
             const next = { ...sizes[size], ...changes };
-            delete next.hidingZone;
+            // Leeg veld = de algemene waarde: niet als `undefined` opslaan.
+            for (const key of Object.keys(next)) {
+                if (next[key] === undefined) delete next[key];
+            }
             sizes[size] = next;
         }
         set({ sizes: Object.keys(sizes).length ? sizes : undefined });
@@ -866,7 +868,7 @@ const RulesEditor = ({
             />
             <p className="text-xs text-muted-foreground">
                 {t(
-                    "Default for new games. The game leader can change it in the lobby; it does not depend on the game size.",
+                    "Default for new games; each game size can have its own radius below. The game leader can still change it in the lobby.",
                 )}
             </p>
             <CheckField
@@ -1023,6 +1025,14 @@ const RulesEditor = ({
                                             setSize(size, { handLimit })
                                         }
                                     />
+                                    <div className="col-span-2">
+                                        <ZoneRadiusField
+                                            value={s.hidingZone}
+                                            onChange={(hidingZone) =>
+                                                setSize(size, { hidingZone })
+                                            }
+                                        />
+                                    </div>
                                 </div>
                             )}
                             {s && (

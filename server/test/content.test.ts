@@ -95,7 +95,7 @@ test("kaart met onbekende uitbreiding wordt geweigerd", () => {
     );
 });
 
-test("straal van het verstopgebied: algemeen; per spelgrootte genegeerd", async () => {
+test("straal van het verstopgebied: algemeen, per spelgrootte aan te passen", async () => {
     const { rulesSchema, rulesForSize } = await import("../src/content.ts");
     const rules = rulesSchema.parse({
         hidingMinutes: 30,
@@ -112,11 +112,10 @@ test("straal van het verstopgebied: algemeen; per spelgrootte genegeerd", async 
         radius: 0.5,
         unit: "miles",
     });
-    // Een oudere rules.json met een straal per grootte blijft geldig, maar die
-    // straal telt niet: hij wordt bij het aanmaken van het spel gekozen.
+    // Een grootte met een eigen straal gebruikt die.
     assert.deepEqual(rulesForSize(rules, "large").hidingZone, {
-        radius: 0.5,
-        unit: "miles",
+        radius: 1,
+        unit: "kilometers",
     });
     assert.equal(
         rulesSchema.safeParse({
