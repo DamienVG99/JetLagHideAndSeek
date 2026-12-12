@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 
-import { hiderMode } from "@/lib/context";
+import { hiderMode, type HiderPoint } from "@/lib/context";
 import { findTentacleLocations } from "@/maps/api";
 import {
     arcBuffer,
@@ -95,8 +95,12 @@ export const adjustPerTentacle = async (
     return intersectWithAsync(mapData, correctPolygon as any, circle);
 };
 
-export const hiderifyTentacles = async (question: TentacleQuestion) => {
-    const $hiderMode = hiderMode.get();
+export const hiderifyTentacles = async (
+    question: TentacleQuestion,
+    /** Andere plek dan hider mode (zoekers: gesimuleerd punt). */
+    at?: HiderPoint,
+) => {
+    const $hiderMode = at ?? hiderMode.get();
     if ($hiderMode === false) {
         return question;
     }
