@@ -861,6 +861,14 @@ const HandList = ({
         {round.hand?.length ? (
             round.hand.map((card) => (
                 <CardView key={card.instance} card={card}>
+                    {card.effect?.kind === "duplicate" &&
+                        !card.cost?.discard && (
+                            <p className="pt-1 text-xs text-muted-foreground">
+                                {t(
+                                    "Still in your hand when you are found? Then it counts as a copy of your highest time bonus.",
+                                )}
+                            </p>
+                        )}
                     <div className="flex justify-end gap-1 pt-1">
                         {onPlay && card.type !== "time-bonus" && (
                             <Button size="sm" onClick={() => onPlay(card)}>
@@ -937,7 +945,9 @@ const EFFECT_HELP: Record<string, string> = {
     randomize: t(
         "Replaces the open question with a random one of the same category, at the same place.",
     ),
-    duplicate: t("Becomes a copy of another card in your hand."),
+    duplicate: t(
+        "Becomes a copy of another card in your hand. If you keep it until you are found, it copies your highest time bonus by itself.",
+    ),
     move: t(
         "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.",
     ),
@@ -973,7 +983,7 @@ const PlayCard = ({
 
     let blocked: string | null = null;
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
-        blocked = "There is no open question.";
+        blocked = t("There is no open question.");
     } else if (
         effect.kind === "randomize" &&
         pending &&
@@ -987,7 +997,7 @@ const PlayCard = ({
             cards: cardCount(toDiscard),
         });
     } else if (effect.kind === "duplicate" && others.length === 0) {
-        blocked = "There is no other card to copy.";
+        blocked = t("There is no other card to copy.");
     } else if (casting.blocked) {
         blocked = casting.blocked;
     }

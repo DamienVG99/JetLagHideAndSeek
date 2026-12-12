@@ -113,7 +113,6 @@
     "Base game": "Basisspel",
     "Base map style": "Kaartstijl",
     "Based on the location set in hider mode (no GPS yet).": "Op basis van de locatie in hider mode (nog geen GPS).",
-    "Becomes a copy of another card in your hand.": "Wordt een kopie van een andere kaart in je hand.",
     "Before diving into specifics, here's the typical workflow:": "Voordat we de details ingaan, zo werkt het meestal:",
     "Belongs to": "Hoort bij",
     "Below you can access the JSON representing the question. Send this to another player for them to copy. They can then click “Paste Question” at the bottom of the “Questions” sidebar.": "Hieronder staat de JSON van de vraag. Stuur dit naar een andere speler om te kopiëren. Die kan dan op “Vraag plakken” onderaan de zijbalk “Vragen” klikken.",
@@ -1110,5 +1109,9 @@
     "The seekers must be at least {distance} away from you.": "De zoekers moeten minstens {distance} bij je vandaan zijn.",
     "The seekers must be at least {distance} away from the hiders.": "De zoekers moeten minstens {distance} van de verstoppers vandaan zijn.",
     "The seekers must be within {distance}, as the condition says.": "De zoekers moeten binnen {distance} zijn, zoals de voorwaarde zegt.",
-    "Condition for the seekers: {condition}": "Voorwaarde voor de zoekers: {condition}"
+    "Condition for the seekers: {condition}": "Voorwaarde voor de zoekers: {condition}",
+    "Becomes a copy of another card in your hand. If you keep it until you are found, it copies your highest time bonus by itself.": "Wordt een kopie van een andere kaart in je hand. Houd je hem tot je gevonden wordt, dan kopieert hij vanzelf je hoogste tijdbonus.",
+    "Still in your hand when you are found? Then it counts as a copy of your highest time bonus.": "Nog in je hand als je gevonden wordt? Dan telt hij als kopie van je hoogste tijdbonus.",
+    "There is no open question.": "Er staat geen vraag open.",
+    "There is no other card to copy.": "Er is geen andere kaart om te kopiëren."
 }
