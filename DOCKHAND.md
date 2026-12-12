@@ -169,6 +169,22 @@ Op een **iPhone** werkt dit alleen als de app op het beginscherm staat: open de 
 
 De server maakt bij de eerste start zelf de sleutels voor meldingen aan (`/data/vapid.json`). Bewaar dat bestand bij je back-up: zonder deze sleutels moet iedereen meldingen opnieuw aanzetten. De server moet naar buiten kunnen naar de pushdiensten van Google, Apple en Mozilla.
 
+## Monitoring en meldingen
+
+**Overpass-status.** Op de beheerpagina (`/admin`) staat bovenaan of de eigen Overpass-server antwoordt en wanneer de data voor het laatst is bijgewerkt (rood als dat meer dan 3 uur geleden is, want hij werkt elk uur bij). De server vraagt dat zelf op via `OVERPASS_URL` (in `stack.yml` standaard `http://overpass`).
+
+**Uptime-checks.** De spelserver kan zichzelf niet melden als hij uitvalt, gebruik daarom een externe dienst, zoals Better Stack of een Uptime Kuma op een andere machine. Laat die op `https://<domein>` deze adressen controleren (elke minuut is genoeg):
+
+| Adres                  | Wat het controleert           | Goed als                                  |
+| ---------------------- | ----------------------------- | ----------------------------------------- |
+| `/healthcheck`         | de app (nginx)                | status 200, tekst `ok`                    |
+| `/api/content`         | de spelserver (en de kaarten) | status 200                                |
+| `/overpass/api/status` | de eigen Overpass-server      | status 200 en tekst met `Rate limit` erin |
+
+Tijdens de eerste import van Overpass (uren) geeft het derde adres de melding van de app; zet die check pas aan als de import klaar is.
+
+**Fouten van telefoons.** Zet in de stack `JLHS_ALERT_WEBHOOK_URL` op een webhook, bijvoorbeeld `https://ntfy.sh/een-lastig-te-raden-naam` (installeer de ntfy-app en abonneer je op dat onderwerp). De server stuurt dan een bericht bij elke _nieuwe_ fout van een telefoon, gebundeld tot hoogstens één bericht per 5 minuten. Herhalingen van dezelfde fout geven geen nieuw bericht. Alle fouten staan ook op `/admin` onder **Errors**.
+
 ## Externe diensten
 
 De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overblijft:

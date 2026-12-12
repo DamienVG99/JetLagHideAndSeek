@@ -870,5 +870,12 @@
     "✓ Use Hider Mode for automatic question answering": "✓ Gebruik hider mode om vragen automatisch te beantwoorden",
     "📍 Locked at {stop}": "📍 Vast op {stop}",
     "🔔 Notifications on": "🔔 Meldingen aan",
-    "🔕 Notifications off": "🔕 Meldingen uit"
+    "🔕 Notifications off": "🔕 Meldingen uit",
+    "Own Overpass server": "Eigen Overpass-server",
+    "Not configured (OVERPASS_URL is not set).": "Niet ingesteld (OVERPASS_URL staat niet aan).",
+    "Not reachable (still importing, or the container is down):": "Niet bereikbaar (nog bezig met importeren, of de container ligt eruit):",
+    "Reachable.": "Bereikbaar.",
+    "Data last updated": "Data laatst bijgewerkt",
+    "more than 3 hours ago": "meer dan 3 uur geleden",
+    "No update time known yet.": "Nog geen updatetijd bekend."
 }

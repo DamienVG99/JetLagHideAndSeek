@@ -40,6 +40,11 @@ services:
             ADMIN_PASSWORD: ${JLHS_ADMIN_PASSWORD:-}
             # Contactadres voor de pushdiensten van Google/Apple/Mozilla.
             PUSH_SUBJECT: https://${JLHS_DOMAIN:?Zet JLHS_DOMAIN}
+            # Status van de eigen Overpass-server op de beheerpagina.
+            OVERPASS_URL: http://overpass
+            # Optioneel: webhook (bijv. https://ntfy.sh/jouw-onderwerp) voor
+            # meldingen bij nieuwe fouten van telefoons; leeg = uit.
+            ALERT_WEBHOOK_URL: ${JLHS_ALERT_WEBHOOK_URL:-}
         networks:
             - traefik
         labels:
