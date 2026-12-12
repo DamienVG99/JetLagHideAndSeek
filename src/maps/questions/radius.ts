@@ -1,6 +1,6 @@
 import * as turf from "@turf/turf";
 
-import { hiderMode } from "@/lib/context";
+import { hiderMode, type HiderPoint } from "@/lib/context";
 import { arcBuffer, arcDistance, modifyMapDataAsync } from "@/maps/geo-utils";
 import type { RadiusQuestion } from "@/maps/schema";
 
@@ -21,8 +21,12 @@ export const adjustPerRadius = async (
     return modifyMapDataAsync(mapData, circle, question.within);
 };
 
-export const hiderifyRadius = async (question: RadiusQuestion) => {
-    const $hiderMode = hiderMode.get();
+export const hiderifyRadius = async (
+    question: RadiusQuestion,
+    /** Andere plek dan hider mode (zoekers: gesimuleerd punt). */
+    at?: HiderPoint,
+) => {
+    const $hiderMode = at ?? hiderMode.get();
     if ($hiderMode === false) {
         return question;
     }

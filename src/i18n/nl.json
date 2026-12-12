@@ -1057,5 +1057,16 @@
     "The endgame ended: seekers left the hiding zone": "De endgame is afgelopen: de zoekers zijn uit het verstopgebied",
     "Endgame: a seeker is in the hiding zone. A move is no longer possible.": "Endgame: een zoeker is in het verstopgebied. Verhuizen kan nu niet.",
     "Makes your hand bigger for the rest of the round, and may draw cards right away.": "Maakt je hand voor de rest van de ronde groter en trekt eventueel meteen kaarten.",
-    "+{n} hand, draw {draw}": "+{n} hand, trek {draw}"
+    "+{n} hand, draw {draw}": "+{n} hand, trek {draw}",
+    "Simulated hider": "Gesimuleerde verstopper",
+    "Calculating…": "Bezig met rekenen…",
+    "Fits all {n} answers": "Past bij alle {n} antwoorden",
+    "No answers to compare yet": "Nog geen antwoorden om mee te vergelijken",
+    "Does not fit:": "Past niet bij:",
+    "{n}. {category}: answer {actual}, here {simulated}": "{n}. {category}: antwoord {actual}, hier {simulated}",
+    "Actual map": "Actuele kaart",
+    "Simulated point": "Gesimuleerd punt",
+    "Drag the purple point to where you think the hider is. Only you can see it.": "Sleep het paarse punt naar waar je denkt dat de verstopper zit. Alleen jij ziet het.",
+    "{n} answers could not be checked": "{n} antwoorden konden niet worden gecontroleerd",
+    "Move point to map center": "Punt naar het midden van de kaart"
 }
