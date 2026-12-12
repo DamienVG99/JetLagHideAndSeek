@@ -25,14 +25,19 @@ after(() => server.close());
 
 const admin = async (
     path: string,
-    init: { method?: string; body?: unknown; password?: string | null } = {},
+    init: {
+        method?: string;
+        body?: unknown;
+        password?: string | null;
+        ip?: string;
+    } = {},
 ) => {
     const res = await fetch(base + path, {
         method: init.method ?? (init.body ? "POST" : "GET"),
         headers: {
             "Content-Type": "application/json",
             // Achter Traefik: niet "lokaal"
-            "X-Forwarded-For": "203.0.113.7",
+            "X-Forwarded-For": init.ip ?? "203.0.113.7",
             ...(init.password === null
                 ? {}
                 : { "X-Admin-Password": init.password ?? PASSWORD }),
@@ -59,6 +64,8 @@ test("zonder of met fout wachtwoord geen toegang", async () => {
     const ok = await admin("/api/admin/status");
     assert.equal(ok.status, 200);
     assert.equal(ok.body.content.ok, true);
+    // Overpass is in de test niet ingesteld
+    assert.equal(ok.body.overpass.configured, false);
 });
 
 test("bestanden lezen, controleren en opslaan met back-up", async () => {
@@ -173,4 +180,30 @@ test("fouten van telefoons komen samengevoegd op de beheerpagina", async () => {
     const boem = body.clientErrors.find((e: any) => e.message === "Boem");
     assert.equal(boem.count, 2);
     assert.equal(body.clientErrors.length, 2);
+});
+
+test("back-ups maken, tonen en downloaden", async () => {
+    const made = await admin("/api/admin/backups", {
+        method: "POST",
+        body: {},
+        ip: "203.0.113.50",
+    });
+    assert.equal(made.status, 200);
+    const list = await admin("/api/admin/backups", { ip: "203.0.113.50" });
+    assert.ok(
+        list.body.backups.some((b: any) => b.name === made.body.backup.name),
+    );
+    const file = await admin(`/api/admin/backups/${made.body.backup.name}`, {
+        ip: "203.0.113.50",
+    });
+    assert.equal(file.status, 200);
+    assert.ok(JSON.parse(file.body.text).files["games.sqlite"]);
+    assert.equal(
+        (
+            await admin("/api/admin/backups/..%2Fcards.json", {
+                ip: "203.0.113.50",
+            })
+        ).status,
+        404,
+    );
 });
