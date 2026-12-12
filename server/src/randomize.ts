@@ -47,7 +47,9 @@ export const pickRandomQuestion = (
         // Eigen lijst voor de randomize-kaart, anders de stralen uit het vragenmenu.
         const radii = rules.randomize?.radii.length
             ? rules.randomize.radii
-            : (rules.questionMenu?.radius ?? []);
+            : (rules.questionMenu?.radius ?? []).flatMap((r) =>
+                  "radius" in r ? [r] : [],
+              );
         candidates = radii
             .map((r) => ({
                 question: {

@@ -364,6 +364,7 @@ export const randomizeRulesSchema = z
     .strict();
 
 const unit = z.enum(["miles", "kilometers", "meters"]);
+const adminLevel = z.number().int().min(2).max(10);
 /** Alleen bij deze spelgroottes (leeg = altijd). */
 const presetSizes = z.array(z.enum(GAME_SIZES)).optional();
 
@@ -395,9 +396,15 @@ export const questionMenuSchema = z
     .object({
         radius: z
             .array(
-                z
-                    .object({ radius: positive, unit, sizes: presetSizes })
-                    .strict(),
+                z.union([
+                    z
+                        .object({ radius: positive, unit, sizes: presetSizes })
+                        .strict(),
+                    /** Vrije keuze: de zoekers kiezen zelf de straal. */
+                    z
+                        .object({ free: z.literal(true), sizes: presetSizes })
+                        .strict(),
+                ]),
             )
             .max(100)
             .default([]),
@@ -427,6 +434,8 @@ export const questionMenuSchema = z
                 z
                     .object({
                         type: z.string().min(1).max(60),
+                        /** Bestuurlijk niveau (OSM admin_level) voor zone- en grensvragen. */
+                        adminLevel: adminLevel.optional(),
                         sizes: presetSizes,
                     })
                     .strict(),
@@ -438,6 +447,8 @@ export const questionMenuSchema = z
                 z
                     .object({
                         type: z.string().min(1).max(60),
+                        /** Bestuurlijk niveau (OSM admin_level) voor zone- en grensvragen. */
+                        adminLevel: adminLevel.optional(),
                         sizes: presetSizes,
                     })
                     .strict(),

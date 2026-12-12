@@ -2,6 +2,7 @@ import * as turf from "@turf/turf";
 
 import { hiderMode, type HiderPoint } from "@/lib/context";
 import { findTentacleLocations } from "@/maps/api";
+import { findMetroLineSamples } from "@/maps/api/overpass";
 import {
     arcBuffer,
     arcDistance,
@@ -48,6 +49,46 @@ const filterPointsWithinRadius = async (
     );
 };
 
+/**
+ * De punten voor de Voronoi: eigen plekken (binnen de straal), punten langs
+ * metrolijnen, of de plekken uit Overpass.
+ */
+const tentacleSites = async (question: TentacleQuestion): Promise<any> => {
+    if (question.locationType === "custom") {
+        return filterPointsWithinRadius(
+            turf.featureCollection(question.places),
+            question.lng,
+            question.lat,
+            question.radius,
+            question.unit,
+        );
+    }
+    if (question.locationType === "metro_line") {
+        return findMetroLineSamples(question);
+    }
+    return findTentacleLocations(question);
+};
+
+/**
+ * Voronoi-cellen samengevoegd per naam: bij een metrolijn horen veel punten
+ * (en dus cellen) bij dezelfde lijn.
+ */
+const cellsByName = (voronoi: any) => {
+    const groups = new Map<string, any[]>();
+    for (const feature of voronoi.features) {
+        const name = feature?.properties?.site?.properties?.name;
+        if (!feature?.geometry) continue;
+        groups.set(name, [...(groups.get(name) ?? []), feature]);
+    }
+    return [...groups.entries()].map(([name, cells]) => {
+        const merged =
+            cells.length === 1
+                ? cells[0]
+                : turf.union(turf.featureCollection(cells));
+        return { name, polygon: merged ?? cells[0] };
+    });
+};
+
 export const adjustPerTentacle = async (
     question: TentacleQuestion,
     mapData: any,
@@ -57,31 +98,14 @@ export const adjustPerTentacle = async (
         throw new Error("Must have a location");
     }
 
-    const rawPoints =
-        question.locationType === "custom"
-            ? turf.featureCollection(question.places)
-            : await findTentacleLocations(question);
-
-    const points =
-        question.locationType === "custom"
-            ? await filterPointsWithinRadius(
-                  rawPoints,
-                  question.lng,
-                  question.lat,
-                  question.radius,
-                  question.unit,
-              )
-            : rawPoints;
+    const points = await tentacleSites(question);
 
     const voronoi = geoSpatialVoronoi(points);
 
-    const correctPolygon = voronoi.features.find((feature: any) => {
-        if (!question.location) return false;
-        return (
-            feature.properties.site.properties.name ===
-            question.location.properties.name
-        );
-    });
+    const location = question.location;
+    const correctPolygon = cellsByName(voronoi).find(
+        ({ name }) => name === location.properties.name,
+    )?.polygon;
     if (!correctPolygon) {
         return mapData;
     }
@@ -105,21 +129,7 @@ export const hiderifyTentacles = async (
         return question;
     }
 
-    const rawPoints =
-        question.locationType === "custom"
-            ? turf.featureCollection(question.places)
-            : await findTentacleLocations(question);
-
-    const points =
-        question.locationType === "custom"
-            ? await filterPointsWithinRadius(
-                  rawPoints,
-                  question.lng,
-                  question.lat,
-                  question.radius,
-                  question.unit,
-              )
-            : rawPoints;
+    const points = await tentacleSites(question);
 
     const voronoi = geoSpatialVoronoi(points);
 
@@ -154,21 +164,7 @@ export const hiderifyTentacles = async (
 };
 
 export const tentaclesPlanningPolygon = async (question: TentacleQuestion) => {
-    const rawPoints =
-        question.locationType === "custom"
-            ? turf.featureCollection(question.places)
-            : await findTentacleLocations(question);
-
-    const points =
-        question.locationType === "custom"
-            ? await filterPointsWithinRadius(
-                  rawPoints,
-                  question.lng,
-                  question.lat,
-                  question.radius,
-                  question.unit,
-              )
-            : rawPoints;
+    const points = await tentacleSites(question);
 
     const voronoi = geoSpatialVoronoi(points);
     const circle = await arcBuffer(
@@ -177,8 +173,8 @@ export const tentaclesPlanningPolygon = async (question: TentacleQuestion) => {
         question.unit,
     );
 
-    const interiorVoronoi = voronoi.features
-        .map((feature) =>
+    const interiorVoronoi = cellsByName(voronoi)
+        .map(({ polygon: feature }) =>
             turf.intersect(turf.featureCollection([feature, circle])),
         )
         .filter((feature) => feature !== null);

@@ -171,6 +171,12 @@ const tentacleQuestionSpecificSchemaOne = baseTentacleQuestionSchema.extend({
     places: z.array(z.any()).optional(),
 });
 
+/** Metrolijnen: welke lijn ligt het dichtst bij de verstoppers (binnen de straal). */
+const tentacleQuestionSpecificSchemaMetro = baseTentacleQuestionSchema.extend({
+    locationType: z.literal("metro_line").describe("Metro Lines"),
+    places: z.array(z.any()).optional(),
+});
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const encompassingTentacleQuestionSchema = baseTentacleQuestionSchema.extend({
     locationType: apiLocationSchema,
@@ -198,6 +204,7 @@ export const tentacleQuestionSchema = z.union([
     customTentacleQuestionSchema.describe(NO_GROUP),
     tentacleQuestionSpecificSchemaFifteen.describe("15 Miles (Typically)"),
     tentacleQuestionSpecificSchemaOne.describe("1 Mile (Typically)"),
+    tentacleQuestionSpecificSchemaMetro.describe("Metro"),
 ]);
 
 const baseMatchingQuestionSchema = ordinaryBaseQuestionSchema.extend({
@@ -481,7 +488,8 @@ export type DeepPartial<T> = {
 };
 export type TraditionalTentacleQuestion =
     | z.infer<typeof tentacleQuestionSpecificSchemaFifteen>
-    | z.infer<typeof tentacleQuestionSpecificSchemaOne>;
+    | z.infer<typeof tentacleQuestionSpecificSchemaOne>
+    | z.infer<typeof tentacleQuestionSpecificSchemaMetro>;
 export type EncompassingTentacleQuestionSchema = z.infer<
     typeof encompassingTentacleQuestionSchema
 >;

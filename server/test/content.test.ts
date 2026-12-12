@@ -198,13 +198,13 @@ test("vragenmenu: vaste vragen per spelgrootte, dubbele foto-id's geweigerd", as
     assert.equal(rules.questionMenu!.customPhoto, true);
     const small = rulesForSize(rules, "small").questionMenu!;
     assert.deepEqual(
-        small.radius.map((r) => r.radius),
+        small.radius.map((r) => ("radius" in r ? r.radius : null)),
         [1],
     );
     assert.equal(small.photo.length, 1);
     const large = rulesForSize(rules, "large").questionMenu!;
     assert.deepEqual(
-        large.radius.map((r) => r.radius),
+        large.radius.map((r) => ("radius" in r ? r.radius : null)),
         [1, 9],
     );
     assert.equal(large.photo.length, 0);
@@ -262,4 +262,47 @@ test("per spelgrootte alleen de antwoordtijd van een categorie aanpassen", async
         }).success,
         false,
     );
+});
+
+test("vragenmenu: vrije straal, bestuurlijk niveau en metrolijnen", async () => {
+    const { rulesSchema } = await import("../src/content.ts");
+    const { questionSubject } = await import("../src/round.ts");
+    const base = {
+        hidingMinutes: 30,
+        handLimit: 4,
+        categories: Object.fromEntries(
+            ["matching", "measuring", "radius", "thermometer", "tentacles"].map(
+                (c) => [c, { draw: 1, keep: 1, answerMinutes: 5 }],
+            ),
+        ),
+    };
+    const rules = rulesSchema.parse({
+        ...base,
+        questionMenu: {
+            radius: [{ free: true }, { radius: 2, unit: "kilometers" }],
+            matching: [{ type: "zone", adminLevel: 8 }],
+            measuring: [{ type: "admin-measure", adminLevel: 4 }],
+            tentacles: [
+                { locationType: "metro_line", radius: 9, unit: "kilometers" },
+            ],
+        },
+    });
+    assert.equal(rules.questionMenu!.radius.length, 2);
+    for (const bad of [
+        { radius: [{ free: false }] },
+        { matching: [{ type: "zone", adminLevel: 11 }] },
+    ]) {
+        assert.equal(
+            rulesSchema.safeParse({ ...base, questionMenu: bad }).success,
+            false,
+        );
+    }
+    // Zonevragen op verschillende niveaus zijn verschillende vragen
+    const zone = (adminLevel?: number) => ({
+        id: "matching",
+        data: { type: "zone", ...(adminLevel ? { cat: { adminLevel } } : {}) },
+    });
+    assert.equal(questionSubject(zone(8)), "matching:zone:8");
+    assert.notEqual(questionSubject(zone(8)), questionSubject(zone(4)));
+    assert.equal(questionSubject(zone()), "matching:zone");
 });
