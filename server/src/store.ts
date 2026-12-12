@@ -42,6 +42,8 @@ export const normalizeGame = (raw: any): Game => ({
                   ...c,
                   cost: c.cost ?? null,
               })),
+              moves: raw.round.moves ?? [],
+              endgameAt: raw.round.endgameAt ?? null,
               hiderStop: raw.round.hiderStop ?? null,
           }
         : null,

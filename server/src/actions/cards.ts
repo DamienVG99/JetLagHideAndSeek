@@ -3,15 +3,18 @@
 import type { ActionEnv } from "../game-state.ts";
 import { type Game, type Player } from "../game-state.ts";
 import { type Action } from "../game-schema.ts";
-import { resolveCastingCost } from "../content.ts";
+import { resolveCastingCost, valueForSize } from "../content.ts";
 import { touch, newId, requireRound, requireHiderOf } from "../game-helpers.ts";
 import {
     cardIdOf,
     handLimit,
+    isSeeking,
     log,
+    moveActive,
     questionSubject,
     type Round,
 } from "../round.ts";
+import { pickRandomQuestion, serverPicks } from "../randomize.ts";
 import { GameError } from "../errors.ts";
 import type { CurseCost } from "../round.ts";
 
@@ -149,6 +152,36 @@ const playCard = (
             noEffectOn: castingCost.noEffect,
         };
     }
+    // Move: de hele hand gaat weg, ook wat je als kosten had gekozen.
+    if (effect.kind === "move") {
+        if (!content.rules.move) {
+            throw new GameError(
+                "De move-tijd staat niet in de regels (rules.json)",
+            );
+        }
+        if (round.endgameAt !== null) {
+            throw new GameError("In de endgame kun je niet meer verhuizen");
+        }
+        if (!isSeeking(round, now)) {
+            throw new GameError(
+                "Verhuizen kan pas als de verstoptijd voorbij is",
+            );
+        }
+        if (moveActive(round, now)) {
+            throw new GameError("Je bent al aan het verhuizen");
+        }
+        if (round.pendingKey !== null) {
+            throw new GameError("Beantwoord eerst de openstaande vraag");
+        }
+        if (round.offer) {
+            throw new GameError(
+                "Kies eerst welke kaarten je houdt van de vorige vraag",
+            );
+        }
+        handDiscard = round.hand.filter(
+            (c) => c !== action.card && !discard.includes(c),
+        );
+    }
     const allDiscard = [...discard, ...castingDiscard, ...handDiscard];
 
     const pending = round.asked.find((q) => q.key === round.pendingKey);
@@ -195,8 +228,25 @@ const playCard = (
             break;
 
         case "randomize": {
-            const replacement: any = action.question;
             const original = questions.find((q) => q?.key === pending!.key);
+            // Radius en thermometer kiest de server; de rest stuurt de app mee.
+            let consumed: number | undefined;
+            let replacement: any = action.question;
+            if (serverPicks(pending!.category)) {
+                const picked = pickRandomQuestion(
+                    content.rules,
+                    questions,
+                    round,
+                    pending!.key,
+                );
+                if (!picked) {
+                    throw new GameError(
+                        "Er is geen andere, nog niet gestelde vraag in deze categorie",
+                    );
+                }
+                replacement = picked.question;
+                consumed = picked.consumed;
+            }
             if (
                 !replacement ||
                 replacement.key !== pending!.key ||
@@ -207,14 +257,35 @@ const playCard = (
                     "Geen geldige vervangende vraag meegestuurd",
                 );
             }
-            questions = questions.map((q) =>
-                q?.key === pending!.key
-                    ? {
-                          ...replacement,
-                          data: { ...replacement.data, drag: false },
-                      }
-                    : q,
-            );
+            // Het moet een andere, nog niet gestelde vraag zijn.
+            const subject = questionSubject(replacement);
+            if (
+                subject?.includes("undefined") ||
+                (subject &&
+                    (subject === questionSubject(original) ||
+                        round.asked.some(
+                            (q) =>
+                                q.key !== pending!.key && q.subject === subject,
+                        )))
+            ) {
+                throw new GameError(
+                    "De vervangende vraag moet een andere, nog niet gestelde vraag zijn",
+                );
+            }
+            questions = questions
+                .filter((q) => q?.key !== consumed)
+                .map((q) =>
+                    q?.key === pending!.key
+                        ? {
+                              ...replacement,
+                              data: { ...replacement.data, drag: false },
+                          }
+                        : q,
+                );
+            const categoryRules =
+                content.rules.categories[
+                    pending!.category as keyof typeof content.rules.categories
+                ]!;
             round = log(
                 {
                     ...round,
@@ -223,7 +294,13 @@ const playCard = (
                             ? {
                                   ...q,
                                   randomized: true,
-                                  subject: questionSubject(replacement),
+                                  // De oorspronkelijke vraag telt niet als gesteld.
+                                  subject,
+                                  // De nieuwe vraag wordt nu gesteld: antwoordtijd begint opnieuw.
+                                  askedAt: now,
+                                  deadline:
+                                      now +
+                                      categoryRules.answerMinutes * 60_000,
                               }
                             : q,
                     ),
@@ -279,11 +356,31 @@ const playCard = (
             };
             break;
 
-        case "move":
-            // De zoekers zien in het logboek en de spelbalk dat er verplaatst wordt.
-            // De vaste plek vervalt: het team zet zich opnieuw vast.
-            round = { ...round, hiderStop: null };
+        case "move": {
+            // Verstoptijd staat stil en de zoekers wachten tot de klok om is.
+            // De oude halte wordt aan de zoekers getoond; de nieuwe moet weer
+            // op een halte vastgezet worden.
+            const minutes = valueForSize(
+                content.rules.move!.minutes,
+                game.size,
+            );
+            round = log(
+                {
+                    ...round,
+                    moves: [
+                        ...round.moves,
+                        {
+                            at: now,
+                            endsAt: now + minutes * 60_000,
+                            from: round.hiderStop,
+                        },
+                    ],
+                    hiderStop: null,
+                },
+                { at: now, by: me.id, kind: "move" },
+            );
             break;
+        }
 
         case "curse":
             round = {

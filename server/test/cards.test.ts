@@ -73,6 +73,14 @@ const cards = cardsFileSchema.parse({
 const rules = rulesSchema.parse({
     hidingMinutes: 30,
     handLimit: 4,
+    move: { minutes: 7 },
+    randomize: {
+        radii: [
+            { radius: 1, unit: "kilometers" },
+            { radius: 2, unit: "kilometers" },
+            { radius: 7, unit: "kilometers" },
+        ],
+    },
     categories: Object.fromEntries(
         ["matching", "measuring", "radius", "thermometer", "tentacles"].map(
             (c) => [c, { draw: 2, keep: 1, answerMinutes: 5 }],
@@ -215,31 +223,119 @@ test("veto: open vraag vervalt zonder antwoord en zonder kaarten", () => {
     assert.equal(play.played?.title, "V");
 });
 
-test("randomize: open vraag wordt vervangen, blijft open", () => {
+test("randomize: client-vraag wordt gecontroleerd, oorspronkelijke vraag telt niet", () => {
     const g = setup(["random#1"]);
+    const matching = (k: number, type: string) => ({
+        id: "matching",
+        key: k,
+        data: { type },
+    });
+    g.act(g.anna, { type: "set-questions", questions: [matching(1, "a")] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    // Zelfde soort of onzin: geweigerd
+    for (const question of [
+        matching(1, "a"),
+        { id: "matching", key: 1, data: {} },
+        { id: "radius", key: 1, data: { radius: 1 } },
+    ]) {
+        fails(
+            () =>
+                g.act(
+                    g.bram,
+                    { type: "play-card", card: "random#1", question },
+                    32,
+                ),
+            /vervangende vraag/,
+        );
+    }
+    g.act(
+        g.bram,
+        { type: "play-card", card: "random#1", question: matching(1, "b") },
+        33,
+    );
+    assert.equal((g.game.questions[0] as any).data.type, "b");
+    const asked = g.game.round!.asked[0];
+    assert.equal(g.game.round!.pendingKey, 1);
+    assert.equal(asked.randomized, true);
+    // Het origineel telt niet als gesteld; de nieuwe vraag wel
+    assert.equal(asked.subject, "matching:b");
+    // Antwoordtijd begint opnieuw
+    assert.equal(asked.deadline, T0 + 33 * MIN + 5 * MIN);
+});
+
+test("randomize bij radius: server kiest een andere, nog niet gestelde straal", () => {
+    // Elke straal behalve 7 is al gesteld of de huidige: alleen 7 blijft over
+    const g = setup(["random#1", "random#2"], ["bonus#9", "move#9", "veto#9"]);
+    g.act(
+        g.anna,
+        {
+            type: "set-questions",
+            questions: [radius(1, 1), radius(2, 2), radius(3, 3)],
+        },
+        1,
+    );
+    g.act(g.anna, { type: "ask-question", key: 2 }, 31);
+    g.act(g.bram, { type: "answer-question", key: 2, answer: true }, 32);
+    g.act(
+        g.bram,
+        { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
+        32,
+    );
+    g.act(g.anna, { type: "ask-question", key: 1 }, 33);
+    // De app mag zelf niets kiezen voor radius
+    g.act(
+        g.bram,
+        {
+            type: "play-card",
+            card: "random#1",
+            question: radius(1, 999),
+        },
+        34,
+    );
+    const q = g.game.questions.find((x: any) => x.key === 1) as any;
+    assert.equal(q.data.radius, 7);
+    assert.equal(
+        g.game.round!.asked.find((a) => a.key === 1)!.subject,
+        "radius:7kilometers",
+    );
+    // Het origineel (radius 1) kan opnieuw gesteld worden
+    g.act(g.bram, { type: "answer-question", key: 1, answer: true }, 35);
+});
+
+test("randomize zonder andere ongestelde vraag in de categorie: geweigerd", () => {
+    const rulesNoRadii = rulesSchema.parse({
+        ...rules,
+        randomize: { radii: [{ radius: 1, unit: "kilometers" }] },
+    });
+    const g = setup(["random#1"], undefined, {
+        ...content,
+        rules: rulesNoRadii,
+    });
     g.act(g.anna, { type: "set-questions", questions: [radius(1, 1)] }, 1);
     g.act(g.anna, { type: "ask-question", key: 1 }, 31);
     fails(
-        () =>
-            g.act(
-                g.bram,
-                {
-                    type: "play-card",
-                    card: "random#1",
-                    question: { id: "matching", key: 1, data: {} },
-                },
-                32,
-            ),
-        /vervangende vraag/,
+        () => g.act(g.bram, { type: "play-card", card: "random#1" }, 32),
+        /geen andere/,
     );
+});
+
+test("randomize bij thermometer: neemt een andere ongestelde thermometervraag", () => {
+    const g = setup(["random#1"]);
+    const thermo = (key: number, lat: number) => ({
+        id: "thermometer",
+        key,
+        data: { latA: lat, lngA: 5, latB: lat + 1, lngB: 5 },
+    });
     g.act(
-        g.bram,
-        { type: "play-card", card: "random#1", question: radius(1, 7) },
-        32,
+        g.anna,
+        { type: "set-questions", questions: [thermo(1, 51), thermo(2, 52)] },
+        1,
     );
-    assert.equal((g.game.questions[0] as any).data.radius, 7);
-    assert.equal(g.game.round!.pendingKey, 1);
-    assert.equal(g.game.round!.asked[0].randomized, true);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
+    const keys = g.game.questions.map((q: any) => q.key);
+    assert.deepEqual(keys, [1]);
+    assert.equal((g.game.questions[0] as any).data.latA, 52);
 });
 
 test("dupliceren maakt een kopie die als tijdbonus meetelt", () => {
@@ -340,19 +436,86 @@ test("vaste verstopplek: alleen verstoppers, na de verstoptijd, verborgen voor z
     assert.equal(viewFor(g.game, g.anna, T0 + 32 * MIN).round!.hiderStop, null);
 });
 
-test("move-kaart wist de vaste verstopplek op de server", () => {
-    const g = setup(["move#1"]);
-    const stop = {
-        type: "set-hider-stop",
-        lat: 51.1,
-        lng: 5.2,
-        name: "Halte X",
-    };
-    g.act(g.bram, stop, 31);
+const stopX = {
+    type: "set-hider-stop",
+    lat: 51.1,
+    lng: 5.2,
+    name: "Halte X",
+};
+
+test("move: hand weg, klok loopt, zoekers geblokkeerd, oude halte zichtbaar", () => {
+    const g = setup(["move#1", "bonus#1", "veto#1"]);
+    g.act(g.bram, stopX, 31);
     g.act(g.bram, { type: "play-card", card: "move#1" }, 32);
-    assert.equal(g.game.round!.hiderStop, null);
-    g.act(g.bram, { ...stop, name: "Halte Y" }, 40);
-    assert.equal(g.game.round!.hiderStop!.name, "Halte Y");
+    const round = g.game.round!;
+    assert.equal(round.hiderStop, null);
+    assert.deepEqual(round.hand, []);
+    assert.ok(
+        ["move#1", "bonus#1", "veto#1"].every((c) => round.discard.includes(c)),
+    );
+    // Zoekers zien de oorspronkelijke halte, maar niet de hand die weggegooid is
+    const seeker = viewFor(g.game, g.anna, T0 + 33 * MIN);
+    assert.equal(seeker.round!.moves[0].from!.name, "Halte X");
+    assert.equal(seeker.round!.moves[0].endsAt, T0 + 39 * MIN);
+    const play = seeker.round!.log.find((e) => e.kind === "play")!;
+    assert.equal(play.cards, null);
+    // Tijdens de klok: geen vragen
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 33);
+    fails(
+        () => g.act(g.anna, { type: "ask-question", key: 1 }, 35),
+        /verhuizen/,
+    );
+    // Na de klok nog steeds niet zolang er geen nieuwe halte is
+    fails(
+        () => g.act(g.anna, { type: "ask-question", key: 1 }, 40),
+        /nieuwe halte/,
+    );
+    g.act(g.bram, { ...stopX, name: "Halte Y" }, 41);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 42);
+    assert.equal(g.game.round!.pendingKey, 1);
+});
+
+test("move: verstoptijd (score) staat stil tijdens de klok", () => {
+    const g = setup(["move#1"]);
+    g.act(g.bram, { type: "play-card", card: "move#1" }, 32);
+    g.act(g.bram, stopX, 33);
+    g.act(g.anna, { type: "claim-found" }, 50);
+    g.act(g.bram, { type: "confirm-found" }, 51);
+    // 50 - 30 minuten zoeken, min 7 minuten move-klok
+    assert.equal(g.game.results[0].seekingMs, 13 * MIN);
+    assert.equal(g.game.results[0].pausedMs, 7 * MIN);
+});
+
+test("move: niet in de endgame, niet met open vraag, niet zonder move-tijd", () => {
+    const g = setup(["move#1"]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "move#1" }, 32),
+        /openstaande vraag/,
+    );
+    g.act(g.bram, { type: "answer-question", key: 1, answer: true }, 32);
+    g.act(
+        g.bram,
+        { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
+        32,
+    );
+    // Hider kan de endgame niet starten; zoeker wel
+    fails(() => g.act(g.bram, { type: "start-endgame" }, 33), /zoekers/);
+    g.act(g.anna, { type: "start-endgame" }, 33);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "move#1" }, 34),
+        /endgame/,
+    );
+    const noMove = setup(["move#1"], undefined, {
+        ...content,
+        rules: { ...rules, move: undefined } as typeof rules,
+    });
+    fails(
+        () =>
+            noMove.act(noMove.bram, { type: "play-card", card: "move#1" }, 32),
+        /move-tijd/,
+    );
 });
 
 test("confirm-found gebruikt de vaste plek voor de tijdlijn en toont hem aan zoekers", () => {

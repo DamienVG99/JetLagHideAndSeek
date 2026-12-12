@@ -46,7 +46,7 @@ import {
     uploadPhoto,
 } from "@/lib/game";
 import { shrinkPhoto } from "@/lib/photo";
-import { canRandomize, randomizeQuestion } from "@/lib/randomize";
+import { canRandomize, randomizeQuestion, serverPicks } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
 
@@ -186,6 +186,8 @@ export const GameHud = () => {
                     </div>
                 )}
 
+            <MoveStatus round={round} now={now} hider={hider} />
+
             {round.foundClaim && !ended && (
                 <div className="rounded bg-blue-500/20 px-2 py-1">
                     {playerName(game, round.foundClaim.by)}{" "}
@@ -324,6 +326,29 @@ export const GameHud = () => {
                         </Button>
                     </>
                 )}
+                {!hider &&
+                    !ended &&
+                    !hiding &&
+                    !round.endgameAt &&
+                    !round.foundClaim && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                                if (
+                                    confirm(
+                                        t(
+                                            "Start the endgame? The hiders can no longer play a move card.",
+                                        ),
+                                    )
+                                ) {
+                                    sendAction({ type: "start-endgame" });
+                                }
+                            }}
+                        >
+                            {t("Start endgame")}
+                        </Button>
+                    )}
                 {!hider && !ended && !hiding && !round.foundClaim && (
                     <Button
                         size="sm"
@@ -943,7 +968,9 @@ const EFFECT_HELP: Record<string, string> = {
         "Replaces the open question with a random one of the same category, at the same place.",
     ),
     duplicate: t("Becomes a copy of another card in your hand."),
-    move: t("Tells the seekers you are moving."),
+    move: t(
+        "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.",
+    ),
     "discard-draw": t("Discard cards from your hand and draw new ones."),
     "expand-hand": t("Makes your hand bigger for the rest of the round."),
     curse: t("Played on the seekers."),
@@ -1009,7 +1036,10 @@ const PlayCard = ({
             confirmed: casting.confirmed,
         };
         if (effect.kind === "duplicate") action.target = target;
-        if (effect.kind === "randomize") {
+        if (
+            effect.kind === "randomize" &&
+            !serverPicks(pending?.category ?? "")
+        ) {
             const replacement = randomizeQuestion(
                 $questions.find((q) => q.key === pending?.key),
             );
@@ -1088,6 +1118,41 @@ const PlayCard = ({
                 </Button>
             </div>
         </>
+    );
+};
+
+/** Move-klok en (voor de zoekers) de oorspronkelijke halte. */
+const MoveStatus = ({
+    round,
+    now,
+    hider,
+}: {
+    round: NonNullable<GameState["round"]>;
+    now: number;
+    hider: boolean;
+}) => {
+    const moves = round.moves ?? [];
+    const last = moves[moves.length - 1];
+    if (!last || round.endedAt !== null) return null;
+    const running = now < last.endsAt;
+    return (
+        <div className="rounded bg-purple-500/20 px-2 py-1 text-xs">
+            {running
+                ? hider
+                    ? t(
+                          "Move: reach your new stop within {time}. The hiding time is paused.",
+                          { time: formatDuration(last.endsAt - now) },
+                      )
+                    : t(
+                          "The hiders are moving: stay where you are and ask no questions for {time}.",
+                          { time: formatDuration(last.endsAt - now) },
+                      )
+                : !round.hiderStop &&
+                  t("The hiders have not locked a new stop yet.")}
+            {!hider && last.from && (
+                <> {t("Original stop: {name}.", { name: last.from.name })}</>
+            )}
+        </div>
     );
 };
 
@@ -1208,6 +1273,8 @@ const LOG_TEXT: Record<string, string> = {
     play: t("played"),
     veto: t("vetoed the question"),
     randomize: t("randomized the question"),
+    move: t("started a move"),
+    endgame: t("started the endgame"),
     "curse-done-claim": t("says the curse is done"),
     "curse-done": t("confirmed the curse is done"),
     "curse-done-reject": t("says the curse is not done yet"),

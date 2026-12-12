@@ -53,6 +53,15 @@ export type CurseCost = {
     durationMinutes?: number;
 };
 
+/** Een gespeelde move-kaart: de verstoppers verhuizen terwijl de zoekers wachten. */
+export type MoveRecord = {
+    at: number;
+    /** Einde van de move-klok; tot dan stilstaan en geen vragen. */
+    endsAt: number;
+    /** De halte waar de verstoppers vandaan gingen; de zoekers krijgen die te zien. */
+    from: HiderStop | null;
+};
+
 export type Curse = {
     id: string;
     /** Gespeelde kaart-instantie. */
@@ -87,6 +96,8 @@ export type LogEntry = {
         | "play"
         | "veto"
         | "randomize"
+        | "move"
+        | "endgame"
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
@@ -118,6 +129,10 @@ export type Round = {
     /** Extra handruimte door gespeelde kaarten. */
     handLimitBonus: number;
     curses: Curse[];
+    /** Gespeelde move-kaarten, oudste eerst. */
+    moves: MoveRecord[];
+    /** Moment waarop de endgame begon (daarna kan er niet meer verhuisd worden). */
+    endgameAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
     hiderStop: HiderStop | null;
     log: LogEntry[];
@@ -189,6 +204,8 @@ export const newRound = (
     offer: null,
     handLimitBonus: 0,
     curses: [],
+    moves: [],
+    endgameAt: null,
     hiderStop: null,
     log: [{ at: now, by: null, kind: "round-start" }],
 });
@@ -294,17 +311,27 @@ export const lateRules = (rules: Rules) => ({
     ...rules.lateAnswer,
 });
 
+/** Loopt er nu een move-klok? (Zoekers wachten; de verstoptijd staat stil.) */
+export const moveActive = (round: Round, now: number) =>
+    round.moves.some((m) => now >= m.at && now < m.endsAt);
+
 /**
- * Tijd die de verstoptijd stilstond doordat een antwoord te laat was: van de
- * deadline tot het antwoord (of tot `until` als er nog geen antwoord is).
+ * Tijd die de verstoptijd stilstond: bij een te laat antwoord van de deadline
+ * tot het antwoord (of tot `until`), en tijdens een move-klok.
  */
 export const pausedMs = (round: Round, rules: Rules, until: number) => {
-    if (!lateRules(rules).pauseHiderTime) return 0;
-    return round.asked.reduce((sum, q) => {
-        const from = Math.max(q.deadline, round.hidingEndsAt);
-        const to = Math.min(q.answeredAt ?? until, until);
-        return sum + Math.max(0, to - from);
-    }, 0);
+    const late = lateRules(rules).pauseHiderTime
+        ? round.asked.reduce((sum, q) => {
+              const from = Math.max(q.deadline, round.hidingEndsAt);
+              const to = Math.min(q.answeredAt ?? until, until);
+              return sum + Math.max(0, to - from);
+          }, 0)
+        : 0;
+    const moving = round.moves.reduce(
+        (sum, m) => sum + Math.max(0, Math.min(m.endsAt, until) - m.at),
+        0,
+    );
+    return late + moving;
 };
 
 /** Tijdbonus van de kaarten in een hand, in minuten. */

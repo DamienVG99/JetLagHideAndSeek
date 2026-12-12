@@ -72,6 +72,9 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                 ...curse,
                 card: cardView(game, curse.card),
             })),
+            // Na een move zien de zoekers waar de verstoppers vandaan gingen.
+            moves: round.moves,
+            endgameAt: round.endgameAt,
             // Verborgen voor zoekers tot de ronde voorbij is.
             hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,

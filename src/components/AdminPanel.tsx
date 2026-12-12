@@ -710,6 +710,33 @@ const emptyRules = () => ({
     ),
 });
 
+/** Stralen waaruit een willekeurige radiusvraag gekozen wordt (kommagescheiden, in km). */
+const RadiiField = ({
+    value,
+    onChange,
+}: {
+    value: { radius: number; unit: string }[];
+    onChange: (value: { radius: number; unit: string }[]) => void;
+}) => (
+    <label className="flex flex-col gap-1 text-sm">
+        {t("Radii for a random radius question")}
+        <input
+            className="h-10 rounded-md border border-input bg-background px-2"
+            defaultValue={value.map((r) => r.radius).join(", ")}
+            placeholder="1, 2, 5"
+            onBlur={(e) =>
+                onChange(
+                    e.target.value
+                        .split(",")
+                        .map((x) => Number(x.trim()))
+                        .filter((n) => n > 0)
+                        .map((radius) => ({ radius, unit: "kilometers" })),
+                )
+            }
+        />
+    </label>
+);
+
 /** Straal van het verstopgebied (leeg = niet instellen). */
 const ZoneRadiusField = ({
     value,
@@ -835,6 +862,26 @@ const RulesEditor = ({
                             noCards,
                         },
                     })
+                }
+            />
+
+            <SizeFields
+                label={t("Move time (minutes)")}
+                value={rules.move?.minutes}
+                onChange={(minutes) => {
+                    const v = minutes as Record<string, number | undefined>;
+                    set({
+                        move:
+                            v.small || v.medium || v.large
+                                ? { minutes: v }
+                                : undefined,
+                    });
+                }}
+            />
+            <RadiiField
+                value={rules.randomize?.radii ?? []}
+                onChange={(radii) =>
+                    set({ randomize: radii.length ? { radii } : undefined })
                 }
             />
 

@@ -119,6 +119,7 @@ export const applyAction = (
         case "confirm-found":
         case "set-hider-stop":
         case "reject-found":
+        case "start-endgame":
         case "next-round":
             return roundAction(game, me, action, env);
 

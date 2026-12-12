@@ -100,6 +100,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         to: z.enum(["all", "team"]),
     }),
     z.object({ type: z.literal("reject-found") }),
+    /** De zoekers melden dat de endgame begint (daarna kan er niet meer verhuisd worden). */
+    z.object({ type: z.literal("start-endgame") }),
     z.object({
         type: z.literal("next-round"),
         hiderTeamId: z.string().optional(),

@@ -86,6 +86,8 @@ export type LogEntry = {
         | "play"
         | "veto"
         | "randomize"
+        | "move"
+        | "endgame"
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
@@ -114,6 +116,14 @@ export type GameRound = {
     handCount: number;
     handLimit: number | null;
     curses: GameCurse[];
+    /** Gespeelde move-kaarten: de zoekers zien de oorspronkelijke halte. */
+    moves?: {
+        at: number;
+        endsAt: number;
+        from: { lat: number; lng: number; name: string } | null;
+    }[];
+    /** Moment waarop de endgame begon. */
+    endgameAt?: number | null;
     /** Alleen voor het verstopteam. */
     hand: GameCard[] | null;
     offer: {
@@ -185,6 +195,8 @@ export type GameState = {
         handLimit: number;
         uniqueQuestions: boolean;
         lateAnswer?: { pauseHiderTime: boolean; noCards: boolean };
+        move?: { minutes: number | Record<string, number> };
+        randomize?: { radii: { radius: number; unit: string }[] };
         categories: Record<
             string,
             { draw: number; keep: number; answerMinutes: number }

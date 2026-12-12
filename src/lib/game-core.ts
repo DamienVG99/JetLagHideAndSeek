@@ -47,16 +47,25 @@ export const pausedTime = (
     round: {
         hidingEndsAt: number;
         asked: { deadline: number; answeredAt: number | null }[];
+        moves?: { at: number; endsAt: number }[];
     },
     rules: { lateAnswer?: { pauseHiderTime: boolean } } | null,
     until: number,
 ) => {
-    if (rules?.lateAnswer?.pauseHiderTime === false) return 0;
-    return round.asked.reduce((sum, q) => {
-        const from = Math.max(q.deadline, round.hidingEndsAt);
-        const to = Math.min(q.answeredAt ?? until, until);
-        return sum + Math.max(0, to - from);
-    }, 0);
+    const late =
+        rules?.lateAnswer?.pauseHiderTime === false
+            ? 0
+            : round.asked.reduce((sum, q) => {
+                  const from = Math.max(q.deadline, round.hidingEndsAt);
+                  const to = Math.min(q.answeredAt ?? until, until);
+                  return sum + Math.max(0, to - from);
+              }, 0);
+    // Tijdens een move-klok staat de verstoptijd ook stil.
+    const moving = (round.moves ?? []).reduce(
+        (sum, m) => sum + Math.max(0, Math.min(m.endsAt, until) - m.at),
+        0,
+    );
+    return late + moving;
 };
 
 export const isHost = computed(
