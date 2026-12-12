@@ -791,19 +791,19 @@ test("vragenmenu: vaste foto-vraag stellen, niet twee keer per ronde", () => {
     assert.equal(randomized.randomized, true);
 });
 
-test("vragenmenu: dezelfde foto-vraag mag niet nog een keer", () => {
+test("vragenmenu: dezelfde foto-vraag mag nog een keer", () => {
     const g = setup([], undefined, menuContent);
     g.act(g.anna, { type: "ask-photo", question: "boom" }, 31);
     // Antwoord buiten de actie om afronden (foto-upload loopt via HTTP)
     const round = g.game.round!;
     (g as any).game.round.pendingKey = null;
     round.asked[0].answeredAt = T0 + 32 * MIN;
-    fails(
-        () => g.act(g.anna, { type: "ask-photo", question: "boom" }, 33),
-        /al gesteld/,
-    );
+    g.act(g.anna, { type: "ask-photo", question: "boom" }, 33);
+    assert.equal(g.game.round!.asked.length, 2);
+    g.game.round!.asked[1].answeredAt = T0 + 34 * MIN;
+    (g as any).game.round.pendingKey = null;
     // Zelf typen mag standaard
-    g.act(g.anna, { type: "ask-photo", text: "Een paal" }, 33);
+    g.act(g.anna, { type: "ask-photo", text: "Een paal" }, 35);
 });
 
 test("vragenmenu: zelf typen uit, en foto-vragen vragen de foto-categorie", () => {

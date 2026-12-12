@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 
 import { t } from "@/i18n";
 import {
+    displayHidingZonesOptions,
     hiderMode,
     type HiderPoint,
     mapGeoJSON,
@@ -38,6 +39,8 @@ import type {
     HomeGameMeasuringQuestions,
     MeasuringQuestion,
 } from "@/maps/schema";
+
+import { findStations } from "./stations";
 
 export interface AdminZoneInfo {
     name: string;
@@ -118,10 +121,43 @@ const bboxExtension = (
 
 export const determineMeasuringBoundary = async (
     question: MeasuringQuestion,
-) => {
+): Promise<any> => {
     const bBox = turf.bbox(mapGeoJSON.get()!);
 
     switch (question.type) {
+        case "aquarium":
+        case "zoo":
+        case "theme_park":
+        case "peak":
+        case "museum":
+        case "hospital":
+        case "cinema":
+        case "library":
+        case "golf_course":
+        case "consulate":
+        case "park":
+            // Zelfde berekening als de "-full"-variant, zodat de vraag de kaart
+            // ook beïnvloedt zonder op een verstopgebied te klikken.
+            return determineMeasuringBoundary({
+                ...question,
+                type: `${question.type}-full`,
+            } as MeasuringQuestion);
+        case "rail-measure":
+            return [
+                turf.combine(turf.featureCollection(await findStations()))
+                    .features[0],
+            ];
+        case "mcdonalds":
+        case "seven11":
+            return [
+                turf.combine(
+                    (await findPlacesSpecificInZone(
+                        question.type === "mcdonalds"
+                            ? QuestionSpecificLocation.McDonalds
+                            : QuestionSpecificLocation.Seven11,
+                    )) as any,
+                ).features[0],
+            ];
         case "highspeed-measure-shinkansen": {
             const features = osmtogeojson(
                 await findPlacesInZone(
@@ -305,21 +341,6 @@ export const determineMeasuringBoundary = async (
             return turf.combine(
                 turf.featureCollection((question as any).geo.features),
             ).features;
-        case "aquarium":
-        case "zoo":
-        case "theme_park":
-        case "peak":
-        case "museum":
-        case "hospital":
-        case "cinema":
-        case "library":
-        case "golf_course":
-        case "consulate":
-        case "park":
-        case "mcdonalds":
-        case "seven11":
-        case "rail-measure":
-            return false;
     }
 };
 
@@ -358,6 +379,7 @@ const bufferedDeterminer = _.memoize(
                 : mapGeoLocation.get(),
             geo: (question as any).geo,
             cat: (question as any).cat,
+            stops: displayHidingZonesOptions.get(),
         }),
 );
 

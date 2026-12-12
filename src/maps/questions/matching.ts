@@ -12,8 +12,11 @@ import { toast } from "react-toastify";
 
 import { t } from "@/i18n";
 import {
+    displayHidingZonesOptions,
     hiderMode,
     type HiderPoint,
+    hidingRadius,
+    hidingRadiusUnits,
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
@@ -35,6 +38,12 @@ import type {
     HomeGameMatchingQuestions,
     MatchingQuestion,
 } from "@/maps/schema";
+
+import {
+    STATION_MATCHING_TYPES,
+    stationBoundary,
+    type StationQuestion,
+} from "./stations";
 
 export const findMatchingPlaces = async (question: MatchingQuestion) => {
     switch (question.type) {
@@ -212,8 +221,10 @@ export const landmassArea = (
     );
 };
 
-export const determineMatchingBoundary = _.memoize(
-    async (question: MatchingQuestion) => {
+export const determineMatchingBoundary: (
+    question: MatchingQuestion,
+) => Promise<any> = _.memoize(
+    async (question: MatchingQuestion): Promise<any> => {
         let boundary;
 
         switch (question.type) {
@@ -228,6 +239,13 @@ export const determineMatchingBoundary = _.memoize(
             case "golf_course":
             case "consulate":
             case "park":
+                // Zelfde berekening als de "-full"-variant: het gebied rond
+                // het dichtstbijzijnde exemplaar (Voronoi), ook zonder dat je
+                // in de zijbalk op een verstopgebied klikt.
+                return determineMatchingBoundary({
+                    ...question,
+                    type: `${question.type}-full`,
+                } as MatchingQuestion);
             case "same-first-letter-station":
             case "same-length-station":
             case "same-train-line": {
@@ -330,6 +348,7 @@ export const determineMatchingBoundary = _.memoize(
             case "park-full":
             case "custom-points": {
                 const data = await findMatchingPlaces(question);
+                if (!data || data.length < 2) return false;
 
                 const voronoi = geoSpatialVoronoi(data);
                 const point = turf.point([question.lng, question.lat]);
@@ -353,6 +372,9 @@ export const determineMatchingBoundary = _.memoize(
             lng: question.lng,
             cat: question.cat,
             geo: question.geo,
+            // Voor de haltevragen
+            zone: [hidingRadius.get(), hidingRadiusUnits.get()],
+            stops: displayHidingZonesOptions.get(),
             entirety: polyGeoJSON.get()
                 ? polyGeoJSON.get()
                 : mapGeoLocation.get(),
@@ -364,6 +386,12 @@ export const adjustPerMatching = async (
     mapData: any,
 ) => {
     if (mapData === null) return;
+
+    if (STATION_MATCHING_TYPES.includes(question.type)) {
+        // Verstopgebieden rond de haltes die bij het antwoord passen.
+        const zones = await stationBoundary(question as StationQuestion);
+        return zones ? modifyMapData(mapData, zones, true) : mapData;
+    }
 
     const boundary = await determineMatchingBoundary(question);
 

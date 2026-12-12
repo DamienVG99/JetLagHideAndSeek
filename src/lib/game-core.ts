@@ -18,6 +18,16 @@ export const gameConnection = atom<"offline" | "connecting" | "connected">(
     "offline",
 );
 
+/** Sleutels van vragen die de verstoppers met een veto hebben geweigerd. */
+export const vetoedQuestionKeys = computed(gameState, (game) =>
+    (game?.round?.asked ?? []).filter((q) => q.vetoed).map((q) => q.key),
+);
+/** Zonder de gevetode vragen: die tellen niet meer mee in de kaart. */
+export const withoutVetoed = <T extends { key: number }>(items: T[]) => {
+    const vetoed = vetoedQuestionKeys.get();
+    return vetoed.length ? items.filter((q) => !vetoed.includes(q.key)) : items;
+};
+
 export const me = computed([gameState, gameSession], (game, session) =>
     game && session
         ? game.players.find((p) => p.id === session.playerId)

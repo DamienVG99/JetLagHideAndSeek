@@ -87,7 +87,7 @@ export const PhotoQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
                             <button
                                 key={q.id}
                                 type="button"
-                                disabled={done || !!reason || busy}
+                                disabled={!!reason || busy}
                                 onClick={() =>
                                     setSelected((s) =>
                                         s === q.id ? null : q.id,

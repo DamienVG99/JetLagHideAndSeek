@@ -38,6 +38,7 @@ import {
     trainStations,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
+import { withoutVetoed } from "@/lib/game-core";
 import { whenIdle } from "@/lib/loading";
 import { cn } from "@/lib/utils";
 import {
@@ -283,6 +284,13 @@ export const ZoneSidebar = () => {
                 }),
             );
 
+            // arcDistance rekent hier in mijlen; de straal staat in de eenheid
+            // van de instelling (bijv. meters).
+            const radiusMiles = turf.convertLength(
+                $hidingRadius,
+                $hidingRadiusUnits,
+                "miles",
+            );
             let circles = places
                 .map((place) => {
                     const radius = $hidingRadius;
@@ -299,7 +307,7 @@ export const ZoneSidebar = () => {
                     return !turf.booleanWithin(circle, unionized);
                 });
 
-            for (const question of questions.get()) {
+            for (const question of withoutVetoed(questions.get())) {
                 if (planningModeEnabled.get() && question.data.drag) {
                     continue;
                 }
@@ -447,8 +455,8 @@ export const ZoneSidebar = () => {
                             );
 
                             return question.data.hiderCloser
-                                ? stationDistance < distance + $hidingRadius
-                                : stationDistance > distance - $hidingRadius;
+                                ? stationDistance < distance + radiusMiles
+                                : stationDistance > distance - radiusMiles;
                         }),
                     );
                     circles = circles.filter(
@@ -482,6 +490,7 @@ export const ZoneSidebar = () => {
         $displayHidingZones,
         $displayHidingZonesOptions,
         $hidingRadius,
+        $hidingRadiusUnits,
         useCustomStations,
         includeDefaultStations,
         $customStations,
@@ -508,7 +517,12 @@ export const ZoneSidebar = () => {
                     stations,
                     showGeoJSON,
                     $questionFinishedMapData,
-                    $hidingRadius,
+                    // selectionProcess rekent in mijlen
+                    turf.convertLength(
+                        $hidingRadius,
+                        $hidingRadiusUnits,
+                        "miles",
+                    ),
                 ).catch((error) => {
                     console.log("Error in hiding zone selection:", error);
                     toast.error(
@@ -538,6 +552,7 @@ export const ZoneSidebar = () => {
         $displayHidingZones,
         $displayHidingZonesStyle,
         $hidingRadius,
+        $hidingRadiusUnits,
         $questionFinishedMapData,
         hidingZoneModeStationID,
         stations,
@@ -1209,6 +1224,7 @@ async function selectionProcess(
     stations: any[],
     showGeoJSON: (geoJSONData: any) => void,
     $questionFinishedMapData: any,
+    /** Straal van het verstopgebied in mijlen. */
     $hidingRadius: number,
 ) {
     const bbox = turf.bbox(station);
@@ -1227,7 +1243,7 @@ async function selectionProcess(
         ),
     ]);
 
-    for (const question of questions.get()) {
+    for (const question of withoutVetoed(questions.get())) {
         if (planningModeEnabled.get() && question.data.drag) {
             continue;
         }
@@ -1383,7 +1399,7 @@ async function selectionProcess(
                             station.properties.geometry,
                             x.properties.geometry,
                         )) <
-                        distance + 1.61 * $hidingRadius,
+                        distance + 1.609344 * $hidingRadius,
                 ),
             );
             const circles = stations

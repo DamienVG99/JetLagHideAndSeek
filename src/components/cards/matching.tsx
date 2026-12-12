@@ -126,25 +126,6 @@ export const MatchingQuestionComponent = ({
                 </span>
             );
             break;
-        case "aquarium":
-        case "hospital":
-        case "peak":
-        case "museum":
-        case "theme_park":
-        case "zoo":
-        case "cinema":
-        case "library":
-        case "golf_course":
-        case "consulate":
-        case "park":
-            questionSpecific = (
-                <span className="px-2 text-center text-orange-500">
-                    {t(
-                        "This question will only influence the map when you click on a hiding zone in the hiding zone sidebar.",
-                    )}
-                </span>
-            );
-            break;
         case "custom-zone":
         case "custom-points":
             if (data.drag) {

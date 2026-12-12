@@ -493,7 +493,7 @@ export const rulesSchema = z
          */
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive(),
-        /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
+        /** Niet meer in gebruik: dezelfde vraag mag vaker (blijft staan voor oudere rules.json). */
         uniqueQuestions: z.boolean().default(false),
         /** Wat er gebeurt bij een te laat antwoord. */
         lateAnswer: lateAnswerSchema.default(DEFAULT_LATE_ANSWER),
