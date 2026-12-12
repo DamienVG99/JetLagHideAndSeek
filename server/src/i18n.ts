@@ -142,8 +142,6 @@ export const EN: Record<string, string> = {
         "You can only move after the hiding time is over",
     "Je bent al aan het verhuizen": "You are already moving",
     "Beantwoord eerst de openstaande vraag": "Answer the open question first",
-    "Alleen zoekers beginnen de endgame": "Only the seekers start the endgame",
-    "De endgame is al begonnen": "The endgame has already started",
     "Er is geen andere, nog niet gestelde vraag in deze categorie":
         "There is no other unasked question in this category",
     "De vervangende vraag moet een andere, nog niet gestelde vraag zijn":

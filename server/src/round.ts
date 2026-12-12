@@ -98,6 +98,7 @@ export type LogEntry = {
         | "randomize"
         | "move"
         | "endgame"
+        | "endgame-end"
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
@@ -131,7 +132,7 @@ export type Round = {
     curses: Curse[];
     /** Gespeelde move-kaarten, oudste eerst. */
     moves: MoveRecord[];
-    /** Moment waarop de endgame begon (daarna kan er niet meer verhuisd worden). */
+    /** Sinds wanneer een zoeker binnen het verstopgebied is (endgame); null = geen endgame. */
     endgameAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
     hiderStop: HiderStop | null;

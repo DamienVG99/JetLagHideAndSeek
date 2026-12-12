@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { bonusMinutes } from "../src/round.ts";
+import { updateEndgame } from "../src/endgame.ts";
 import { type Content, cardsFileSchema, rulesSchema } from "../src/content.ts";
 import {
     addPlayer,
@@ -74,6 +75,7 @@ const rules = rulesSchema.parse({
     hidingMinutes: 30,
     handLimit: 4,
     move: { minutes: 7 },
+    hidingZone: { radius: 500, unit: "meters" },
     randomize: {
         radii: [
             { radius: 1, unit: "kilometers" },
@@ -500,11 +502,24 @@ test("move: niet in de endgame, niet met open vraag, niet zonder move-tijd", () 
         { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
         32,
     );
-    // Hider kan de endgame niet starten; zoeker wel
-    fails(() => g.act(g.bram, { type: "start-endgame" }, 33), /zoekers/);
-    g.act(g.anna, { type: "start-endgame" }, 33);
+    // Endgame: zoeker komt binnen het verstopgebied (straal rond de vaste halte)
+    g.act(g.bram, stopX, 33);
+    const positions = new Map([
+        [g.anna, { lat: 51.1, lng: 5.2, at: T0 + 34 * MIN }],
+    ]);
+    const started = updateEndgame(g.game, positions, T0 + 34 * MIN);
+    assert.ok(started);
+    assert.equal(started.round!.endgameAt, T0 + 34 * MIN);
+    // Niets veranderd: geen nieuwe stand
+    assert.equal(updateEndgame(started, positions, T0 + 34 * MIN), null);
     fails(
-        () => g.act(g.bram, { type: "play-card", card: "move#1" }, 34),
+        () =>
+            applyAction(
+                started,
+                g.bram,
+                { type: "play-card", card: "move#1" },
+                { content, now: T0 + 35 * MIN },
+            ),
         /endgame/,
     );
     const noMove = setup(["move#1"], undefined, {

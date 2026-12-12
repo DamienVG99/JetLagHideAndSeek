@@ -31,7 +31,6 @@ export type RoundAction = Extract<
             | "confirm-found"
             | "set-hider-stop"
             | "reject-found"
-            | "start-endgame"
             | "next-round";
     }
 >;
@@ -207,26 +206,6 @@ export const roundAction = (
                         name: action.name,
                     },
                 },
-            });
-        }
-
-        case "start-endgame": {
-            const round = requireRound(game);
-            if (isHider(game, me)) {
-                throw new GameError("Alleen zoekers beginnen de endgame", 403);
-            }
-            if (!isSeeking(round, now)) {
-                throw new GameError("De verstoptijd is nog niet voorbij");
-            }
-            if (round.endgameAt !== null) {
-                throw new GameError("De endgame is al begonnen");
-            }
-            return touch({
-                ...game,
-                round: log(
-                    { ...round, endgameAt: now },
-                    { at: now, by: me.id, kind: "endgame" },
-                ),
             });
         }
 

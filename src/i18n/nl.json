@@ -1046,15 +1046,15 @@
     "Late answer: the hiding time is paused until the question is answered.": "Te laat antwoord: de verstoptijd staat stil tot de vraag beantwoord is.",
     "No cards for this answer.": "Geen kaarten voor dit antwoord.",
     "Paused by late answers: {time}.": "Stilgezet door te late antwoorden: {time}.",
-    "Start the endgame? The hiders can no longer play a move card.": "Endgame starten? De verstoppers kunnen dan geen move-kaart meer spelen.",
-    "Start endgame": "Endgame starten",
     "started a move": "is gaan verhuizen (move)",
-    "started the endgame": "startte de endgame",
-    "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.": "Pauzeert de verstoptijd en blokkeert vragen tot de move-klok om is. Je gooit je hele hand weg en de zoekers zien je oorspronkelijke halte. Niet mogelijk in de endgame.",
+    "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.": "Pauzeert de verstoptijd en blokkeert vragen tot de move-klok om is. Je gooit je hele hand weg en de zoekers zien je oorspronkelijke halte. Niet mogelijk in de endgame (zoekers in je verstopgebied).",
     "Move: reach your new stop within {time}. The hiding time is paused.": "Move: bereik je nieuwe halte binnen {time}. De verstoptijd staat stil.",
     "The hiders are moving: stay where you are and ask no questions for {time}.": "De verstoppers verhuizen: blijf waar je bent en stel geen vragen, nog {time}.",
     "The hiders have not locked a new stop yet.": "De verstoppers hebben nog geen nieuwe halte vastgezet.",
     "Original stop: {name}.": "Oorspronkelijke halte: {name}.",
     "Move time (minutes)": "Move-tijd (minuten)",
-    "Radii for a random radius question": "Stralen voor een willekeurige radiusvraag"
+    "Radii for a random radius question": "Stralen voor een willekeurige radiusvraag",
+    "The endgame started: seekers are in the hiding zone": "De endgame is begonnen: zoekers zijn in het verstopgebied",
+    "The endgame ended: seekers left the hiding zone": "De endgame is afgelopen: de zoekers zijn uit het verstopgebied",
+    "Endgame: a seeker is in the hiding zone. A move is no longer possible.": "Endgame: een zoeker is in het verstopgebied. Verhuizen kan nu niet."
 }

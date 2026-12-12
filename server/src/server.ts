@@ -18,6 +18,8 @@
 //        (alleen het verstopteam; body = foto (max 5 MB) of video mp4/mov/webm (max 40 MB))
 //   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag of bewijs
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
+import { isSeeking } from "./round.ts";
+import { POSITION_MAX_AGE, updateEndgame } from "./endgame.ts";
 import {
     createServer as createHttpServer,
     type IncomingMessage,
@@ -250,7 +252,6 @@ export const createServer = async ({
 
     // Live posities (alleen in het geheugen, nooit in de database) en alleen
     // naar teamgenoten. Oude posities tellen niet mee.
-    const POSITION_MAX_AGE = 5 * 60_000;
     const positions = new Map<
         string,
         Map<string, { lat: number; lng: number; at: number }>
@@ -645,7 +646,19 @@ export const createServer = async ({
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
                 const { lat, lng } = await readBody(req);
-                if (!game.options.shareLocations || game.status !== "playing") {
+                // Zoekers sturen hun positie ook zonder delen: de server gebruikt
+                // die voor de endgame, maar toont hem niet aan anderen.
+                const me = game.players.find((p) => p.id === playerId);
+                const seeking =
+                    !!game.round &&
+                    game.round.endedAt === null &&
+                    isSeeking(game.round, Date.now()) &&
+                    !!me?.teamId &&
+                    me.teamId !== game.round.hiderTeamId;
+                if (
+                    game.status !== "playing" ||
+                    !(game.options.shareLocations || seeking)
+                ) {
                     throw new GameError("Posities delen staat uit", 409);
                 }
                 if (
@@ -663,6 +676,14 @@ export const createServer = async ({
                     .get(game.code)!
                     .set(playerId, { lat, lng, at: Date.now() });
                 sendPositions(game);
+                // Endgame: een zoeker komt het verstopgebied in of uit.
+                const changed = seeking
+                    ? updateEndgame(game, positions.get(game.code), Date.now())
+                    : null;
+                if (changed) {
+                    store.saveGame(changed);
+                    broadcast(changed);
+                }
                 return send(res, 200, { ok: true });
             }
             if (sub === "group" && method === "POST") {
@@ -704,10 +725,22 @@ export const createServer = async ({
                     store.syncGroupResults(next, resultsOf(next));
                 }
                 broadcast(next);
-                // Delen uitgezet of spel gestopt: posities vergeten.
-                if (!next.options.shareLocations || next.status !== "playing") {
-                    if (positions.delete(next.code)) sendPositions(next);
+                // Endgame opnieuw bekijken (bijv. na het vastzetten van de halte).
+                const withEndgame = updateEndgame(
+                    next,
+                    positions.get(next.code),
+                    Date.now(),
+                );
+                if (withEndgame) {
+                    store.saveGame(withEndgame);
+                    broadcast(withEndgame);
                 }
+                // Delen uitgezet of spel gestopt: posities vergeten (de ronde
+                // heeft ze voor de endgame nodig zolang er gezocht wordt).
+                if (next.status !== "playing") {
+                    positions.delete(next.code);
+                }
+                if (!next.options.shareLocations) sendPositions(next);
                 for (const note of gameEvents(game, next)) {
                     notify(next, note, playerId);
                 }

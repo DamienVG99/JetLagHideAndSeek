@@ -174,14 +174,17 @@ let lastSent: { lat: number; lng: number; at: number } | null = null;
 const sharePosition = ({ latitude, longitude }: Position) => {
     const game = gameState.get();
     const session = gameSession.get();
-    if (
-        !game ||
-        !session ||
-        game.status !== "playing" ||
-        !game.options?.shareLocations
-    ) {
+    if (!game || !session || game.status !== "playing") {
         return;
     }
+    // Zoekers sturen hun positie ook zonder delen: de server bepaalt daarmee
+    // de endgame (binnen het verstopgebied), en toont hem niet aan anderen.
+    const seeking =
+        game.role === "seeker" &&
+        !!game.round &&
+        game.round.endedAt === null &&
+        serverNow.get() >= game.round.hidingEndsAt;
+    if (!game.options?.shareLocations && !seeking) return;
     const now = Date.now();
     const moved = lastSent
         ? turf.distance([lastSent.lng, lastSent.lat], [longitude, latitude], {

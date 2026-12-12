@@ -13,7 +13,11 @@ import {
 import { GameError } from "../errors.ts";
 
 const MAX_HIDING_ZONE_METERS = 50_000;
-const UNIT_METERS = { meters: 1, kilometers: 1000, miles: 1609.344 } as const;
+export const UNIT_METERS = {
+    meters: 1,
+    kilometers: 1000,
+    miles: 1609.344,
+} as const;
 
 export type LobbyAction = Extract<
     Action,

@@ -186,6 +186,13 @@ export const GameHud = () => {
                     </div>
                 )}
 
+            {round.endgameAt && !ended && (
+                <div className="rounded bg-orange-500/20 px-2 py-1 text-xs">
+                    {t(
+                        "Endgame: a seeker is in the hiding zone. A move is no longer possible.",
+                    )}
+                </div>
+            )}
             <MoveStatus round={round} now={now} hider={hider} />
 
             {round.foundClaim && !ended && (
@@ -326,29 +333,6 @@ export const GameHud = () => {
                         </Button>
                     </>
                 )}
-                {!hider &&
-                    !ended &&
-                    !hiding &&
-                    !round.endgameAt &&
-                    !round.foundClaim && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                                if (
-                                    confirm(
-                                        t(
-                                            "Start the endgame? The hiders can no longer play a move card.",
-                                        ),
-                                    )
-                                ) {
-                                    sendAction({ type: "start-endgame" });
-                                }
-                            }}
-                        >
-                            {t("Start endgame")}
-                        </Button>
-                    )}
                 {!hider && !ended && !hiding && !round.foundClaim && (
                     <Button
                         size="sm"
@@ -1274,7 +1258,8 @@ const LOG_TEXT: Record<string, string> = {
     veto: t("vetoed the question"),
     randomize: t("randomized the question"),
     move: t("started a move"),
-    endgame: t("started the endgame"),
+    endgame: t("The endgame started: seekers are in the hiding zone"),
+    "endgame-end": t("The endgame ended: seekers left the hiding zone"),
     "curse-done-claim": t("says the curse is done"),
     "curse-done": t("confirmed the curse is done"),
     "curse-done-reject": t("says the curse is not done yet"),

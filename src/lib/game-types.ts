@@ -88,6 +88,7 @@ export type LogEntry = {
         | "randomize"
         | "move"
         | "endgame"
+        | "endgame-end"
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
