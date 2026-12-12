@@ -2,6 +2,7 @@
 // opruimen. Alles gaat via de spelserver, met het beheerwachtwoord.
 import { useEffect, useState } from "react";
 
+import { QuestionMenuEditor } from "@/components/QuestionMenuEditor";
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
 import { locale, t } from "@/i18n";
@@ -708,6 +709,8 @@ const CATEGORIES = [
     "tentacles",
 ] as const;
 const SIZES = ["small", "medium", "large"] as const;
+/** Optionele categorie: alleen nodig als je foto-vragen speelt. */
+const OPTIONAL_CATEGORIES = ["photo"] as const;
 
 const emptyRules = () => ({
     hidingMinutes: undefined,
@@ -798,13 +801,38 @@ const RulesEditor = ({
 }) => {
     const set = (changes: Record<string, unknown>) =>
         onChange({ ...rules, ...changes });
-    const setCategory = (category: string, changes: Record<string, unknown>) =>
-        set({
-            categories: {
-                ...rules.categories,
-                [category]: { ...rules.categories?.[category], ...changes },
-            },
+    const setCategory = (
+        category: string,
+        changes: Record<string, unknown>,
+    ) => {
+        const categories = {
+            ...rules.categories,
+            [category]: { ...rules.categories?.[category], ...changes },
+        };
+        // Een optionele categorie zonder getallen valt weg.
+        if (
+            (OPTIONAL_CATEGORIES as readonly string[]).includes(category) &&
+            Object.values(categories[category]).every((v) => v === undefined)
+        ) {
+            delete categories[category];
+        }
+        set({ categories });
+    };
+    /** Afwijkende antwoordtijd van een categorie bij één spelgrootte. */
+    const setSizeAnswer = (
+        size: string,
+        category: string,
+        answerMinutes: number | undefined,
+    ) => {
+        const categories = { ...(rules.sizes?.[size]?.categories ?? {}) };
+        const next = { ...categories[category], answerMinutes };
+        if (answerMinutes === undefined) delete next.answerMinutes;
+        if (Object.keys(next).length) categories[category] = next;
+        else delete categories[category];
+        setSize(size, {
+            categories: Object.keys(categories).length ? categories : undefined,
         });
+    };
     const setSize = (size: string, changes: Record<string, unknown> | null) => {
         const sizes = { ...(rules.sizes ?? {}) };
         if (changes === null) delete sizes[size];
@@ -899,13 +927,20 @@ const RulesEditor = ({
 
             <div className="flex flex-col gap-2">
                 <h3 className="font-semibold">{t("Per question category")}</h3>
-                {CATEGORIES.map((category) => {
+                {[...CATEGORIES, ...OPTIONAL_CATEGORIES].map((category) => {
                     const c = rules.categories?.[category] ?? {};
                     return (
                         <div key={category} className="rounded-md border p-2">
                             <div className="pb-1 text-sm font-semibold capitalize">
                                 {category}
                             </div>
+                            {category === "photo" && (
+                                <p className="pb-1 text-xs text-muted-foreground">
+                                    {t(
+                                        "Optional: fill these in to play photo questions. Leave empty to turn photo questions off.",
+                                    )}
+                                </p>
+                            )}
                             <div className="grid grid-cols-3 gap-2">
                                 <NumberField
                                     label={t("Draw")}
@@ -936,6 +971,11 @@ const RulesEditor = ({
                     );
                 })}
             </div>
+
+            <QuestionMenuEditor
+                value={rules.questionMenu}
+                onChange={(questionMenu) => set({ questionMenu })}
+            />
 
             <div className="flex flex-col gap-2">
                 <h3 className="font-semibold">{t("Game sizes")}</h3>
@@ -984,6 +1024,43 @@ const RulesEditor = ({
                                         }
                                     />
                                 </div>
+                            )}
+                            {s && (
+                                <fieldset className="flex flex-col gap-1 pt-2">
+                                    <legend className="text-sm">
+                                        {t(
+                                            "Answer time for this size (minutes)",
+                                        )}
+                                    </legend>
+                                    <div className="grid grid-cols-3 gap-2">
+                                        {[...CATEGORIES, ...OPTIONAL_CATEGORIES]
+                                            .filter(
+                                                (category) =>
+                                                    rules.categories?.[
+                                                        category
+                                                    ],
+                                            )
+                                            .map((category) => (
+                                                <NumberField
+                                                    key={category}
+                                                    label={category}
+                                                    optional
+                                                    step={0.5}
+                                                    value={
+                                                        s.categories?.[category]
+                                                            ?.answerMinutes
+                                                    }
+                                                    onChange={(n) =>
+                                                        setSizeAnswer(
+                                                            size,
+                                                            category,
+                                                            n,
+                                                        )
+                                                    }
+                                                />
+                                            ))}
+                                    </div>
+                                </fieldset>
                             )}
                         </div>
                     );

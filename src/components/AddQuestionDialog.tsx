@@ -184,7 +184,7 @@ export const AddQuestionDialog = ({
                                 return (
                                     <SidebarMenuButton
                                         key={i}
-                                        className="h-auto min-h-8 whitespace-normal"
+                                        className="h-auto min-h-8 whitespace-normal border"
                                         disabled={$isLoading}
                                         onClick={() => {
                                             if (
