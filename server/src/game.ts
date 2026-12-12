@@ -28,6 +28,7 @@ import {
     newRound,
     parseAnswer,
     questionSubject,
+    type AskedQuestion,
     type LogEntry,
     type Round,
     type RoundResult,
@@ -192,6 +193,11 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({ type: z.literal("ask-question"), key: z.number() }),
     z.object({
+        type: z.literal("ask-photo"),
+        /** Waar de foto van moet zijn (vrije tekst). */
+        text: z.string().trim().min(1).max(200),
+    }),
+    z.object({
         type: z.literal("answer-question"),
         key: z.number(),
         answer: json,
@@ -323,6 +329,29 @@ const setTeam = (game: Game, playerId: string, teamId: string | null) => ({
         p.id === playerId ? { ...p, teamId } : p,
     ),
 });
+
+/** Mag deze speler nu een vraag stellen? (Gedeeld door gewone en foto-vragen.) */
+const requireCanAsk = (game: Game, round: Round, me: Player, now: number) => {
+    if (isHider(game, me)) {
+        throw new GameError("Alleen zoekers stellen vragen", 403);
+    }
+    if (round.foundClaim) {
+        throw new GameError("Eerst moet 'gevonden' afgehandeld zijn");
+    }
+    if (!isSeeking(round, now)) {
+        throw new GameError(
+            "Vragen stellen kan pas als de verstoptijd voorbij is",
+        );
+    }
+    if (round.pendingKey !== null) {
+        throw new GameError(
+            "Er staat nog een vraag open; wacht op het antwoord",
+        );
+    }
+    if (round.curses.some((c) => c.blocksQuestions && curseActive(c, now))) {
+        throw new GameError("Er loopt een curse: vragen stellen kan nu niet");
+    }
+};
 
 /**
  * Voert een actie van `playerId` uit en geeft de nieuwe stand terug.
@@ -618,31 +647,7 @@ export const applyAction = (
         case "ask-question": {
             const round = requireRound(game);
             const content = game.content!;
-            if (isHider(game, me)) {
-                throw new GameError("Alleen zoekers stellen vragen", 403);
-            }
-            if (round.foundClaim) {
-                throw new GameError("Eerst moet 'gevonden' afgehandeld zijn");
-            }
-            if (!isSeeking(round, now)) {
-                throw new GameError(
-                    "Vragen stellen kan pas als de verstoptijd voorbij is",
-                );
-            }
-            if (round.pendingKey !== null) {
-                throw new GameError(
-                    "Er staat nog een vraag open; wacht op het antwoord",
-                );
-            }
-            if (
-                round.curses.some(
-                    (c) => c.blocksQuestions && curseActive(c, now),
-                )
-            ) {
-                throw new GameError(
-                    "Er loopt een curse: vragen stellen kan nu niet",
-                );
-            }
+            requireCanAsk(game, round, me, now);
             const question = (game.questions as any[]).find(
                 (q) => q?.key === action.key,
             );
@@ -651,6 +656,9 @@ export const applyAction = (
                 throw new GameError("Deze vraag is al gesteld");
             }
             const category = String(question.id);
+            if (category === "photo") {
+                throw new GameError("Foto-vragen stel je met 'ask-photo'");
+            }
             const categoryRules =
                 content.rules.categories[
                     category as keyof typeof content.rules.categories
@@ -704,72 +712,56 @@ export const applyAction = (
             });
         }
 
+        case "ask-photo": {
+            const round = requireRound(game);
+            requireCanAsk(game, round, me, now);
+            const categoryRules = game.content!.rules.categories.photo;
+            if (!categoryRules) {
+                throw new GameError("Foto-vragen staan niet in de regels");
+            }
+            // Foto-vragen staan niet in de kaart-app; ze krijgen een eigen
+            // (negatieve) sleutel, zodat ze nooit botsen met kaartvragen.
+            const key = -(
+                round.asked.filter((q) => q.category === "photo").length + 1
+            );
+            const asked: AskedQuestion = {
+                key,
+                category: "photo",
+                subject: null,
+                text: action.text,
+                askedBy: me.id,
+                askedAt: now,
+                deadline: now + categoryRules.answerMinutes * 60_000,
+                answeredAt: null,
+                late: false,
+            };
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        pendingKey: key,
+                        asked: [...round.asked, asked],
+                    },
+                    { at: now, by: me.id, kind: "ask", questionKey: key },
+                ),
+            });
+        }
+
         case "answer-question": {
             const round = requireRound(game);
             requireHiderOf(game, me);
-            if (round.pendingKey !== action.key) {
-                throw new GameError("Deze vraag staat niet open");
-            }
-            if (round.offer) {
+            const asked = requireOpenQuestion(round, action.key);
+            if (asked.category === "photo") {
                 throw new GameError(
-                    "Kies eerst welke kaarten je houdt van de vorige vraag",
+                    "Een foto-vraag beantwoord je met een foto",
                 );
             }
-            const asked = round.asked.find((q) => q.key === action.key)!;
             const { field, value } = parseAnswer(asked.category, action.answer);
-            const late = now > asked.deadline;
-            const categoryRules =
-                game.content!.rules.categories[
-                    asked.category as keyof Rules["categories"]
-                ]!;
-            const drawn = round.deck.slice(0, categoryRules.draw);
-            let next: Round = {
-                ...round,
-                pendingKey: null,
-                asked: round.asked.map((q) =>
-                    q.key === action.key ? { ...q, answeredAt: now, late } : q,
-                ),
-                deck: round.deck.slice(drawn.length),
-                offer: drawn.length
-                    ? {
-                          cards: drawn,
-                          keep: Math.min(categoryRules.keep, drawn.length),
-                          questionKey: action.key,
-                      }
-                    : null,
-            };
-            next = log(next, {
-                at: now,
-                by: me.id,
-                kind: "answer",
-                questionKey: action.key,
-                late,
-            });
-            if (drawn.length) {
-                next = log(next, {
-                    at: now,
-                    by: me.id,
-                    kind: "draw",
-                    cards: drawn,
-                });
-            }
-            return touch({
-                ...game,
-                questions: (game.questions as any[]).map((q) =>
-                    q?.key === action.key
-                        ? {
-                              ...q,
-                              data: {
-                                  ...q.data,
-                                  [field]: value,
-                                  hidden: false,
-                                  drag: false,
-                              },
-                          }
-                        : q,
-                ),
-                round: next,
-            });
+            return finishAnswer(game, me, asked, now, (q) => ({
+                ...q,
+                data: { ...q.data, [field]: value, hidden: false, drag: false },
+            }));
         }
 
         case "keep-cards": {
@@ -1285,6 +1277,96 @@ const requireHiderOf = (game: Game, player: Player) => {
     if (!isHider(game, player)) {
         throw new GameError("Alleen het verstopteam kan dit", 403);
     }
+};
+
+const requireOpenQuestion = (round: Round, key: number) => {
+    if (round.pendingKey !== key) {
+        throw new GameError("Deze vraag staat niet open");
+    }
+    if (round.offer) {
+        throw new GameError(
+            "Kies eerst welke kaarten je houdt van de vorige vraag",
+        );
+    }
+    return round.asked.find((q) => q.key === key)!;
+};
+
+/**
+ * Rondt een antwoord af: antwoordtijd, kaarten trekken en loggen. `patch` past
+ * de vraag in de kaart-app aan (niet bij foto-vragen); `photo` bewaart de foto.
+ */
+const finishAnswer = (
+    game: Game,
+    me: Player,
+    asked: AskedQuestion,
+    now: number,
+    patch: ((question: any) => any) | null,
+    photo?: AskedQuestion["photo"],
+): Game => {
+    const round = game.round!;
+    const late = now > asked.deadline;
+    const categoryRules =
+        game.content!.rules.categories[
+            asked.category as keyof Rules["categories"]
+        ]!;
+    const drawn = round.deck.slice(0, categoryRules.draw);
+    let next: Round = {
+        ...round,
+        pendingKey: null,
+        asked: round.asked.map((q) =>
+            q.key === asked.key
+                ? { ...q, answeredAt: now, late, ...(photo ? { photo } : {}) }
+                : q,
+        ),
+        deck: round.deck.slice(drawn.length),
+        offer: drawn.length
+            ? {
+                  cards: drawn,
+                  keep: Math.min(categoryRules.keep, drawn.length),
+                  questionKey: asked.key,
+              }
+            : null,
+    };
+    next = log(next, {
+        at: now,
+        by: me.id,
+        kind: "answer",
+        questionKey: asked.key,
+        late,
+    });
+    if (drawn.length) {
+        next = log(next, { at: now, by: me.id, kind: "draw", cards: drawn });
+    }
+    return touch({
+        ...game,
+        questions: patch
+            ? (game.questions as any[]).map((q) =>
+                  q?.key === asked.key ? patch(q) : q,
+              )
+            : game.questions,
+        round: next,
+    });
+};
+
+/**
+ * Beantwoordt de openstaande foto-vraag met een geüploade foto. Alleen de
+ * server roept dit aan (na een geslaagde upload), niet via `applyAction`.
+ */
+export const answerPhoto = (
+    game: Game,
+    playerId: string,
+    key: number,
+    photo: NonNullable<AskedQuestion["photo"]>,
+    now = Date.now(),
+): Game => {
+    const me = requirePlayer(game, playerId);
+    const round = requireRound(game);
+    requireHiderOf(game, me);
+    const asked = requireOpenQuestion(round, key);
+    if (asked.category !== "photo") {
+        throw new GameError("Dit is geen foto-vraag");
+    }
+    return finishAnswer(game, me, asked, now, null, photo);
 };
 
 /** Een kaart zoals de verstoppers hem zien. */

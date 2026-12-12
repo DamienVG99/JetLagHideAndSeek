@@ -185,6 +185,12 @@ Terugzetten (stop eerst de stack):
 docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/jetlag-data.tgz -C /data
 ```
 
+## Foto-vragen
+
+Zoekers kunnen een foto-vraag stellen (vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit.
+
+De foto's staan in `/data/photos/<spelcode>/`. Ze worden verwijderd zodra het spel terug naar de lobby gaat of verwijderd wordt, en uiterlijk 7 dagen na het uploaden.
+
 ## Speelgroepen en eindstand
 
 Een speelgroep (naam + code) koppelt spellen aan elkaar, bijvoorbeeld voor een spelavond of een vaste groep spelers. De spelleider maakt of kiest een groep in de lobby (of vult de code in bij "Nieuw spel"); iedereen in het spel ziet daarna de **Eindstand**: per team (spelers met dezelfde namen tellen samen, ook als het team per spel anders heet), per speler en per spel. De rondes staan in `games.sqlite` bij de groep en blijven dus bestaan als het spel wordt opgeruimd. Op `/admin` (tab Spellen) zie en verwijder je groepen.

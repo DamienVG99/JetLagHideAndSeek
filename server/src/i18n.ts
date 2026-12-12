@@ -42,6 +42,20 @@ export const both = (message: string, params?: Params): Localized => ({
 });
 
 export const EN: Record<string, string> = {
+    "Foto-vragen stel je met 'ask-photo'":
+        "Photo questions are asked with 'ask-photo'",
+    "Foto-vragen staan niet in de regels":
+        "Photo questions are not in the rules",
+    "Een foto-vraag beantwoord je met een foto":
+        "A photo question is answered with a photo",
+    "Dit is geen foto-vraag": "This is not a photo question",
+    "Foto is te groot (max 5 MB)": "The photo is too large (max 5 MB)",
+    "Alleen jpeg, png of webp is toegestaan":
+        "Only jpeg, png or webp is allowed",
+    "Vraag ontbreekt": "The question is missing",
+    "Dit is geen geldige foto": "This is not a valid photo",
+    "Foto niet gevonden": "Photo not found",
+    "Foto is al opgeruimd": "The photo has already been removed",
     "Ongeldige actie: {reason}": "Invalid action: {reason}",
     "Te veel pogingen, probeer het later opnieuw":
         "Too many attempts, try again later",

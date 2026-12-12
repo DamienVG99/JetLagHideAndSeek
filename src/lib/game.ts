@@ -45,6 +45,10 @@ export type AskedQuestion = {
     late: boolean;
     vetoed?: boolean;
     randomized?: boolean;
+    /** Foto-vraag: waar de foto van moet zijn. */
+    text?: string;
+    /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
+    photo?: { id: string; type: string };
 };
 export type GameCurse = {
     id: string;
@@ -1249,6 +1253,69 @@ export const sendAction = async (
         toast.error(error.message, { toastId: "game-action" });
         return false;
     }
+};
+
+/** Stuurt een foto als antwoord op de openstaande foto-vraag. */
+export const uploadPhoto = async (
+    key: number,
+    photo: Blob,
+): Promise<boolean> => {
+    const session = gameSession.get();
+    if (!session) return false;
+    try {
+        const res = await fetch(
+            `${API}/games/${session.code}/photos?key=${key}`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": photo.type,
+                    "Accept-Language": locale,
+                    Authorization: `Bearer ${session.token}`,
+                },
+                body: photo,
+            },
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            toast.error(data.error ?? `Fout ${res.status}`, {
+                toastId: "game-action",
+            });
+            return false;
+        }
+        if (data.game.version >= (gameState.get()?.version ?? 0)) {
+            setState(data.game);
+        }
+        return true;
+    } catch {
+        toast.warn(
+            "No connection: this was not sent. Try again when you are back online.",
+            { toastId: "game-offline" },
+        );
+        return false;
+    }
+};
+
+const photoUrls = new Map<string, Promise<string>>();
+
+/** Haalt een foto op (met je token) en geeft een adres voor <img>. */
+export const fetchPhoto = (id: string): Promise<string> => {
+    const session = gameSession.get();
+    if (!session) return Promise.reject(new Error("No game"));
+    const cacheKey = `${session.code}/${id}`;
+    if (!photoUrls.has(cacheKey)) {
+        photoUrls.set(
+            cacheKey,
+            fetch(`${API}/games/${session.code}/photos/${id}`, {
+                headers: { Authorization: `Bearer ${session.token}` },
+            }).then(async (res) => {
+                if (!res.ok) throw new Error(String(res.status));
+                return URL.createObjectURL(await res.blob());
+            }),
+        );
+        // Mislukt (bijv. al opgeruimd): later opnieuw proberen mag.
+        photoUrls.get(cacheKey)!.catch(() => photoUrls.delete(cacheKey));
+    }
+    return photoUrls.get(cacheKey)!;
 };
 
 /** Bij het openen van de app: terug in het spel waar deze telefoon in zat. */

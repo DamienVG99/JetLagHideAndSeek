@@ -27,6 +27,11 @@
             "draw": 2,
             "keep": 1,
             "answerMinutes": 5
+        },
+        "photo": {
+            "draw": 1,
+            "keep": 1,
+            "answerMinutes": 10
         }
     },
     "sizes": {

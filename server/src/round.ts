@@ -25,6 +25,10 @@ export type AskedQuestion = {
     vetoed?: boolean;
     /** Vervangen door een willekeurige vraag uit dezelfde categorie. */
     randomized?: boolean;
+    /** Foto-vraag: waar de foto van moet zijn. */
+    text?: string;
+    /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
+    photo?: { id: string; type: string };
 };
 
 export type Curse = {
