@@ -520,12 +520,19 @@ export const findPlacesSpecificInZone = async (
     );
 };
 
+const MAX_NEAREST_RADIUS_MILES = 300;
+
 export const nearestToQuestion = async (
     question: HomeGameMatchingQuestions | HomeGameMeasuringQuestions,
 ) => {
     let radius = 30;
     let instances: any = { features: [] };
+    // Without a cap this looped forever when Overpass failed (every answer
+    // empty), which kept the hider's phone "loading" for the rest of the game.
     while (instances.features.length === 0) {
+        if (radius > MAX_NEAREST_RADIUS_MILES) {
+            throw new Error(`No ${question.type} found nearby`);
+        }
         instances = await findTentacleLocations(
             {
                 lat: question.lat,

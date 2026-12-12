@@ -5,7 +5,7 @@ import "leaflet-contextmenu";
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { MapContainer, ScaleControl, TileLayer } from "react-leaflet";
 import { toast } from "react-toastify";
 
@@ -29,6 +29,7 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
 } from "@/lib/context";
+import { whenIdle } from "@/lib/loading";
 import { cn } from "@/lib/utils";
 import { applyQuestionsToMapGeoData, holedMask } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
@@ -122,7 +123,6 @@ export const Map = ({ className }: { className?: string }) => {
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
-    const $isLoading = useStore(isLoading);
     const $followMe = useStore(followMe);
     const $permanentOverlay = useStore(permanentOverlay);
     const map = useStore(leafletMapContext);
@@ -139,51 +139,64 @@ export const Map = ({ className }: { className?: string }) => {
     const refreshQuestions = async (focus: boolean = false) => {
         if (!map) return;
 
-        if ($isLoading) return;
+        // Busy (another refresh, or the hiding zones): run again afterwards
+        // instead of dropping this update. Read the store itself; the
+        // rendered value can be stale inside the timer.
+        if (isLoading.get()) {
+            whenIdle("map-refresh", () => latestRefresh.current(focus));
+            return;
+        }
 
         isLoading.set(true);
 
-        if ($questions.length === 0) {
-            await clearCache();
-        }
-
-        let mapGeoData = mapGeoJSON.get();
-
-        if (!mapGeoData) {
-            const polyGeoData = polyGeoJSON.get();
-            if (polyGeoData) {
-                mapGeoData = polyGeoData;
-                mapGeoJSON.set(polyGeoData);
-            } else {
-                await toast.promise(
-                    determineMapBoundaries()
-                        .then((x) => {
-                            mapGeoJSON.set(x);
-                            mapGeoData = x;
-                        })
-                        .catch((error) => console.log(error)),
-                    {
-                        error: "Error refreshing map data",
-                    },
-                );
-            }
-        }
-
-        if ($hiderMode !== false) {
-            for (const question of $questions) {
-                await hiderifyQuestion(question);
-            }
-
-            triggerLocalRefresh.set(Math.random()); // Refresh the question sidebar with new information but not this map
-        }
-
-        map.eachLayer((layer: any) => {
-            if (layer.questionKey || layer.questionKey === 0) {
-                map.removeLayer(layer);
-            }
-        });
-
         try {
+            if ($questions.length === 0) {
+                await clearCache();
+            }
+
+            let mapGeoData = mapGeoJSON.get();
+
+            if (!mapGeoData) {
+                const polyGeoData = polyGeoJSON.get();
+                if (polyGeoData) {
+                    mapGeoData = polyGeoData;
+                    mapGeoJSON.set(polyGeoData);
+                } else {
+                    await toast.promise(
+                        determineMapBoundaries()
+                            .then((x) => {
+                                mapGeoJSON.set(x);
+                                mapGeoData = x;
+                            })
+                            .catch((error) => console.log(error)),
+                        {
+                            error: "Error refreshing map data",
+                        },
+                    );
+                }
+            }
+
+            if ($hiderMode !== false) {
+                for (const question of $questions) {
+                    // One question that can't be worked out (e.g. Overpass
+                    // gave no stations) must not block the map and the
+                    // hiding zones for the rest of the game.
+                    try {
+                        await hiderifyQuestion(question);
+                    } catch (error) {
+                        console.log("Could not work out answer", error);
+                    }
+                }
+
+                triggerLocalRefresh.set(Math.random()); // Refresh the question sidebar with new information but not this map
+            }
+
+            map.eachLayer((layer: any) => {
+                if (layer.questionKey || layer.questionKey === 0) {
+                    map.removeLayer(layer);
+                }
+            });
+
             mapGeoData = await applyQuestionsToMapGeoData(
                 $questions,
                 mapGeoData,
@@ -231,14 +244,15 @@ export const Map = ({ className }: { className?: string }) => {
         } catch (error) {
             console.log(error);
 
-            isLoading.set(false);
             if (document.querySelectorAll(".Toastify__toast").length === 0) {
-                return toast.error("No solutions found / error occurred");
+                toast.error("No solutions found / error occurred");
             }
         } finally {
             isLoading.set(false);
         }
     };
+    const latestRefresh = useRef(refreshQuestions);
+    latestRefresh.current = refreshQuestions;
 
     const displayMap = useMemo(
         () => (
@@ -417,7 +431,7 @@ export const Map = ({ className }: { className?: string }) => {
             });
             if (layerCount > 1) {
                 console.log("Too many layers, refreshing...");
-                refreshQuestions(false);
+                latestRefresh.current(false);
             }
         }, 1000);
 

@@ -37,6 +37,7 @@ import {
     trainStations,
     useCustomStations as useCustomStationsAtom,
 } from "@/lib/context";
+import { whenIdle } from "@/lib/loading";
 import { cn } from "@/lib/utils";
 import {
     BLANK_GEOJSON,
@@ -107,6 +108,8 @@ export const ZoneSidebar = () => {
     const setStations = trainStations.set;
     const sidebarRef = useRef<HTMLDivElement>(null);
     const [importUrl, setImportUrl] = useState("");
+    const [zonesRetry, setZonesRetry] = useState(0);
+    const [showRetry, setShowRetry] = useState(0);
 
     const removeHidingZones = () => {
         if (!map) return;
@@ -173,7 +176,13 @@ export const ZoneSidebar = () => {
     };
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        if (!map) return;
+        // Busy (e.g. the map working out the hider's answers): try again
+        // once it is done, instead of never loading the stops.
+        if (isLoading.get()) {
+            whenIdle("hiding-zones", () => setZonesRetry((n) => n + 1));
+            return;
+        }
 
         const initializeHidingZones = async () => {
             isLoading.set(true);
@@ -351,8 +360,12 @@ export const ZoneSidebar = () => {
 
                     const englishName = extractStationName(nearestTrainStation);
 
-                    if (!englishName)
-                        return toast.error("No English name found");
+                    if (!englishName) {
+                        toast.warning(
+                            "Nearest station has no English name; skipping this filter.",
+                        );
+                        continue;
+                    }
 
                     if (question.data.type === "same-first-letter-station") {
                         const letter = englishName[0].toUpperCase();
@@ -437,15 +450,20 @@ export const ZoneSidebar = () => {
         };
 
         if ($displayHidingZones && $questionFinishedMapData) {
-            initializeHidingZones().catch((error) => {
-                console.log("Error in hiding zone initialization:", error);
-                toast.error(
-                    "An error occurred during hiding zone initialization",
-                    { toastId: "hiding-zone-initialization-error" },
-                );
-            });
+            initializeHidingZones()
+                .catch((error) => {
+                    console.log("Error in hiding zone initialization:", error);
+                    toast.error(
+                        "An error occurred during hiding zone initialization",
+                        { toastId: "hiding-zone-initialization-error" },
+                    );
+                })
+                // Never leave the app "loading": that blocked every later
+                // map refresh and stops search until a reload.
+                .finally(() => isLoading.set(false));
         }
     }, [
+        zonesRetry,
         $questionFinishedMapData,
         $displayHidingZones,
         $displayHidingZonesOptions,
@@ -457,7 +475,11 @@ export const ZoneSidebar = () => {
     ]);
 
     useEffect(() => {
-        if (!map || isLoading.get()) return;
+        if (!map) return;
+        if (isLoading.get()) {
+            whenIdle("hiding-zones-show", () => setShowRetry((n) => n + 1));
+            return;
+        }
 
         if ($displayHidingZones && hidingZoneModeStationID) {
             const hiderStation = _.find(
@@ -497,6 +519,7 @@ export const ZoneSidebar = () => {
             removeHidingZones();
         }
     }, [
+        showRetry,
         $disabledStations,
         $displayHidingZones,
         $displayHidingZonesStyle,
