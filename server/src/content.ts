@@ -94,8 +94,15 @@ export const castingCostSchema = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("seekers-condition"),
+            /**
+             * De voorwaarde in eigen woorden, bijv. "binnen {distance} van
+             * water". `{distance}` wordt de afstand hieronder.
+             */
+            text: z.string().trim().min(1).max(300).optional(),
             /** Zoekers moeten minstens zover van de verstoppers zijn. */
             minDistanceKm: perSize(positive).optional(),
+            /** Zoekers moeten binnen deze afstand zijn (van wat de tekst zegt). */
+            maxDistanceKm: perSize(positive).optional(),
         })
         .strict(),
 ]);
@@ -763,6 +770,10 @@ export const resolveCastingCost = (cost: CastingCost, size: GameSize | null) =>
                     cost.minDistanceKm === undefined
                         ? undefined
                         : valueForSize(cost.minDistanceKm, size),
+                maxDistanceKm:
+                    cost.maxDistanceKm === undefined
+                        ? undefined
+                        : valueForSize(cost.maxDistanceKm, size),
             }
           : cost;
 export type ResolvedCastingCost = ReturnType<typeof resolveCastingCost>;

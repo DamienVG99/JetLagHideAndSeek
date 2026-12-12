@@ -141,8 +141,14 @@ const playCard = (
         curseCost = {
             kind: "seekers-condition",
             pending: false,
+            ...(castingCost.text !== undefined
+                ? { text: castingCost.text }
+                : {}),
             ...(castingCost.minDistanceKm !== undefined
                 ? { minDistanceKm: castingCost.minDistanceKm }
+                : {}),
+            ...(castingCost.maxDistanceKm !== undefined
+                ? { maxDistanceKm: castingCost.maxDistanceKm }
                 : {}),
         };
     } else if (castingCost?.kind === "task") {

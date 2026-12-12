@@ -24,7 +24,12 @@ export type CastingCost =
     | { kind: "discard-hand" }
     | { kind: "task"; proof: ProofKind }
     | { kind: "dice"; sides: number; noEffect: "even" | "odd" }
-    | { kind: "seekers-condition"; minDistanceKm?: number };
+    | {
+          kind: "seekers-condition";
+          text?: string;
+          minDistanceKm?: number;
+          maxDistanceKm?: number;
+      };
 /** Casting cost van een gespeelde curse. */
 export type CurseCost = {
     kind: "task" | "dice" | "seekers-condition" | "discard";
@@ -33,7 +38,9 @@ export type CurseCost = {
     sides?: number;
     noEffectOn?: "even" | "odd";
     roll?: number;
+    text?: string;
     minDistanceKm?: number;
+    maxDistanceKm?: number;
     discarded?: number;
     file?: { id: string; type: string };
 };
