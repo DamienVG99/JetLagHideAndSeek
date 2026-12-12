@@ -9,6 +9,7 @@ import {
     GAME_SIZES,
     type GameSize,
     type Rules,
+    hidingZoneSchema,
     rulesForSize,
     sizesOf,
 } from "./content.ts";
@@ -90,7 +91,16 @@ export type GameOptions = {
     chat: boolean;
     /** Welke haltes verstopgebieden zijn (en waar de verstopper vaststaat). */
     stopFilters: string[];
+    /**
+     * Straal van het verstopgebied, gekozen bij het aanmaken van het spel.
+     * null = de standaard uit rules.json.
+     */
+    hidingZone: HidingZone | null;
 };
+export type HidingZone = z.infer<typeof hidingZoneSchema>;
+/** Bovengrens zodat een tikfout (bijv. 500 mijl) het spel niet onspeelbaar maakt. */
+const MAX_HIDING_ZONE_METERS = 50_000;
+const UNIT_METERS = { meters: 1, kilometers: 1000, miles: 1609.344 } as const;
 export const DEFAULT_OPTIONS: GameOptions = {
     shareLocations: false,
     chat: true,
@@ -100,6 +110,7 @@ export const DEFAULT_OPTIONS: GameOptions = {
         "[railway=tram_stop]",
         "[highway=bus_stop]",
     ],
+    hidingZone: null,
 };
 
 export type Message = {
@@ -191,6 +202,11 @@ export const actionSchema = z.discriminatedUnion("type", [
         type: z.literal("confirm-found"),
         /** Waar de verstoppers zaten (voor de tijdlijn op de kaart). */
         location: point.optional(),
+    }),
+    z.object({
+        type: z.literal("set-hiding-zone"),
+        /** null = terug naar de standaard uit rules.json. */
+        zone: hidingZoneSchema.nullable(),
     }),
     z.object({
         type: z.literal("set-option"),
@@ -436,11 +452,14 @@ export const applyAction = (
             if (!cards.length) {
                 throw new GameError("Er zitten geen kaarten in het deck");
             }
+            const rules = rulesForSize(
+                content.rules,
+                sizes.length ? game.size : null,
+            );
+            const hidingZone = game.options.hidingZone ?? rules.hidingZone;
             const snapshot = {
-                rules: rulesForSize(
-                    content.rules,
-                    sizes.length ? game.size : null,
-                ),
+                // De straal komt uit de spelinstellingen, niet uit de grootte.
+                rules: hidingZone ? { ...rules, hidingZone } : rules,
                 cards,
             };
             return touch({
@@ -493,6 +512,22 @@ export const applyAction = (
                     stopFilters: [...new Set(action.filters)],
                 },
             });
+
+        case "set-hiding-zone": {
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            const zone = action.zone;
+            if (
+                zone &&
+                zone.radius * UNIT_METERS[zone.unit] > MAX_HIDING_ZONE_METERS
+            ) {
+                throw new GameError("Die straal is te groot");
+            }
+            return touch({
+                ...game,
+                options: { ...game.options, hidingZone: zone },
+            });
+        }
 
         case "send-message": {
             if (!game.options.chat) {

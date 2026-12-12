@@ -143,6 +143,10 @@ export type TeamPosition = {
     at: number;
 };
 export type GameSize = "small" | "medium" | "large";
+export type HidingZone = {
+    radius: number;
+    unit: "miles" | "kilometers" | "meters";
+};
 export type GameState = {
     code: string;
     version: number;
@@ -160,10 +164,8 @@ export type GameState = {
     role: "hider" | "seeker" | null;
     rules: {
         hidingMinutes: number;
-        hidingZone?: {
-            radius: number;
-            unit: "miles" | "kilometers" | "meters";
-        };
+        /** Uit de spelinstellingen (of de standaard), vastgelegd bij de start. */
+        hidingZone?: HidingZone;
         handLimit: number;
         uniqueQuestions: boolean;
         categories: Record<
@@ -177,6 +179,8 @@ export type GameState = {
         shareLocations: boolean;
         chat: boolean;
         stopFilters?: string[];
+        /** Straal van het verstopgebied voor dit spel; null = standaard. */
+        hidingZone?: HidingZone | null;
     };
     messages?: GameMessage[];
 };
@@ -352,7 +356,13 @@ export const pushQuestionsNow = async () => {
 // Tijdens een spel houdt de app één GPS-watch bij. Vragen stellen en hider
 // mode gebruiken die positie, zodat er nooit op een nieuwe fix gewacht wordt.
 
-type Position = { latitude: number; longitude: number; at: number };
+type Position = {
+    latitude: number;
+    longitude: number;
+    /** Nauwkeurigheid in meters (straal), zoals de telefoon die opgeeft. */
+    accuracy: number | null;
+    at: number;
+};
 let livePosition: Position | null = null;
 let liveWatch: number | null = null;
 const positionListeners = new Set<(position: Position) => void>();
@@ -402,6 +412,9 @@ const startLiveGps = () => {
             livePosition = {
                 latitude: coords.latitude,
                 longitude: coords.longitude,
+                accuracy: Number.isFinite(coords.accuracy)
+                    ? coords.accuracy
+                    : null,
                 at: Date.now(),
             };
             positionListeners.forEach((listener) => listener(livePosition!));
@@ -432,6 +445,8 @@ const stopLiveGps = () => {
 export const currentPosition = async (): Promise<{
     latitude: number;
     longitude: number;
+    /** Nauwkeurigheid in meters, of null als onbekend. */
+    accuracy: number | null;
 } | null> => {
     if (livePosition && Date.now() - livePosition.at < 60_000) {
         return livePosition;
@@ -447,6 +462,9 @@ export const currentPosition = async (): Promise<{
                 resolve({
                     latitude: coords.latitude,
                     longitude: coords.longitude,
+                    accuracy: Number.isFinite(coords.accuracy)
+                        ? coords.accuracy
+                        : null,
                 });
             },
             () => {
@@ -1163,6 +1181,8 @@ export type ContentSummary = {
     deckSize?: number;
     byType?: Record<string, number>;
     sizes?: { size: GameSize; hidingMinutes: number }[];
+    /** Standaardstraal van het verstopgebied (beheerpagina). */
+    hidingZone?: HidingZone | null;
     baseDeckSize?: number;
     expansions?: { id: string; name: string; cards: number }[];
 };

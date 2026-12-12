@@ -188,7 +188,7 @@ export const GAME_SIZES = ["small", "medium", "large"] as const;
 export type GameSize = (typeof GAME_SIZES)[number];
 
 /** Straal van het verstopgebied rond een station of halte. */
-const hidingZoneSchema = z
+export const hidingZoneSchema = z
     .object({
         radius: positive,
         unit: z.enum(["miles", "kilometers", "meters"]),
@@ -199,6 +199,11 @@ const hidingZoneSchema = z
 const sizeRulesSchema = z
     .object({
         hidingMinutes: positive.optional(),
+        /**
+         * Verouderd en genegeerd: de straal hangt niet van de spelgrootte af
+         * maar wordt bij het aanmaken van het spel gekozen. Blijft toegestaan
+         * zodat een oudere rules.json niet ongeldig wordt.
+         */
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive().optional(),
         uniqueQuestions: z.boolean().optional(),
@@ -211,7 +216,10 @@ const sizeRulesSchema = z
 export const rulesSchema = z
     .object({
         hidingMinutes: positive,
-        /** Straal van het verstopgebied; leeg = de spelers stellen hem zelf in. */
+        /**
+         * Standaardstraal van het verstopgebied; de spelleider kan hem per spel
+         * aanpassen in de lobby. Leeg = de spelers stellen hem zelf in.
+         */
         hidingZone: hidingZoneSchema.optional(),
         handLimit: z.number().int().positive(),
         /** Een vraag van dezelfde soort met dezelfde waarde mag maar één keer per ronde. */
@@ -241,8 +249,10 @@ export const sizesOf = (rules: Rules) =>
 /** De regels voor één spelgrootte: algemene regels met de afwijkingen erover. */
 export const rulesForSize = (rules: Rules, size: GameSize | null): Rules => {
     const { sizes, ...base } = rules;
-    const extra = size ? sizes?.[size] : undefined;
-    if (!extra) return base;
+    const found = size ? sizes?.[size] : undefined;
+    if (!found) return base;
+    // De straal van het verstopgebied hangt niet van de spelgrootte af.
+    const { hidingZone: _ignored, ...extra } = found;
     return {
         ...base,
         ...extra,
@@ -373,6 +383,8 @@ export const summarizeContent = (content: Content) => {
         uniqueCards: content.cards.length,
         byType,
         categories: Object.keys(content.rules.categories),
+        /** Standaardstraal voor nieuwe spellen (de lobby toont hem). */
+        hidingZone: content.rules.hidingZone ?? null,
         sizes: sizesOf(content.rules).map((size) => ({
             size,
             hidingMinutes: rulesForSize(content.rules, size).hidingMinutes,

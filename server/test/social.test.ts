@@ -255,3 +255,87 @@ test("posities gaan alleen naar teamgenoten, en alleen als delen aan staat", asy
     hostWs.ws.close();
     bramWs.ws.close();
 });
+
+test("verstopgebied: straal uit de spelinstellingen, niet uit de spelgrootte", () => {
+    assert.ok(content.ok);
+    // Standaard 1 km; de grootte "large" probeert er 9 mijl van te maken.
+    const withZone = {
+        ...content,
+        rules: {
+            ...content.rules,
+            hidingZone: { radius: 1, unit: "kilometers" as const },
+            sizes: {
+                ...content.rules.sizes,
+                large: {
+                    hidingMinutes: 30,
+                    hidingZone: { radius: 9, unit: "miles" as const },
+                },
+            },
+        },
+    };
+    const start = (zone?: object | null) => {
+        const s = setup();
+        if (zone !== undefined) {
+            s.act(s.host, { type: "set-hiding-zone", zone });
+        }
+        return applyAction(
+            s.game,
+            s.host,
+            { type: "start" },
+            { content: withZone, now: 1_000_000 },
+        );
+    };
+    // Niets gekozen: de standaard, ook bij een grootte met een eigen straal.
+    assert.deepEqual(start().content?.rules.hidingZone, {
+        radius: 1,
+        unit: "kilometers",
+    });
+    // Gekozen in de lobby: die geldt.
+    assert.deepEqual(
+        start({ radius: 300, unit: "meters" }).content?.rules.hidingZone,
+        { radius: 300, unit: "meters" },
+    );
+    // Terug naar de standaard.
+    assert.deepEqual(start(null).content?.rules.hidingZone, {
+        radius: 1,
+        unit: "kilometers",
+    });
+});
+
+test("verstopgebied: alleen de spelleider, in de lobby, met een redelijke straal", () => {
+    const s = setup();
+    assert.equal(s.game.options.hidingZone, null);
+    fails(
+        () =>
+            s.act(s.anna, {
+                type: "set-hiding-zone",
+                zone: { radius: 500, unit: "meters" },
+            }),
+        /spelleider/,
+    );
+    fails(
+        () =>
+            s.act(s.host, {
+                type: "set-hiding-zone",
+                zone: { radius: 500, unit: "miles" },
+            }),
+        /te groot/,
+    );
+    fails(
+        () =>
+            s.act(s.host, {
+                type: "set-hiding-zone",
+                zone: { radius: -1, unit: "meters" },
+            }),
+        /Ongeldige actie/,
+    );
+    s.act(s.host, { type: "start" });
+    fails(
+        () =>
+            s.act(s.host, {
+                type: "set-hiding-zone",
+                zone: { radius: 500, unit: "meters" },
+            }),
+        /lobby/,
+    );
+});
