@@ -4,6 +4,7 @@ import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
 
+import { GameGuideButton } from "@/components/GameGuide";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -271,6 +272,7 @@ export const GameHud = () => {
                         {t("Next round")}
                     </Button>
                 )}
+                <GameGuideButton />
                 <Button
                     size="sm"
                     variant="ghost"
