@@ -10,6 +10,7 @@ const server = await createServer({
     dataDir,
     adminPassword,
     pushSubject: process.env.PUSH_SUBJECT,
+    trustedProxies: Number(process.env.TRUSTED_PROXIES ?? 1),
 });
 server.http.listen(port, () => {
     console.log(`Spelserver luistert op :${port} (data: ${dataDir})`);

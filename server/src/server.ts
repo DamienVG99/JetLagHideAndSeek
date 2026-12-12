@@ -29,6 +29,7 @@ import {
     normalizeCode,
     viewFor,
 } from "./game.ts";
+import { type Limit, clientAddress, createLimiter } from "./ratelimit.ts";
 import { Store } from "./store.ts";
 
 const MAX_BODY_BYTES = 2_000_000;
@@ -38,12 +39,18 @@ export type ServerOptions = {
     adminPassword?: string;
     /** Contact voor de pushdiensten: https://jouw-domein of mailto:... */
     pushSubject?: string;
+    /** Aantal proxies (Traefik) voor de server; bepaalt het adres uit X-Forwarded-For. */
+    trustedProxies?: number;
+    /** Limieten per adres; bedoeld voor tests. */
+    limits?: { create?: Limit; join?: Limit };
 };
 
 export const createServer = async ({
     dataDir,
     adminPassword,
     pushSubject,
+    trustedProxies = 1,
+    limits,
 }: ServerOptions) => {
     const store = new Store(dataDir);
     const push = await createPush(
@@ -104,10 +111,28 @@ export const createServer = async ({
     const text = (value: unknown, max: number) =>
         typeof value === "string" && value ? value.slice(0, max) : null;
 
+    // Spel maken en meedoen: per adres begrensd, tegen misbruik en het
+    // raden van spelcodes.
+    const createGameLimiter = createLimiter(
+        limits?.create ?? { max: 20, windowMs: 60 * 60 * 1000 },
+    );
+    const joinLimiter = createLimiter(
+        limits?.join ?? { max: 30, windowMs: 10 * 60 * 1000 },
+    );
+    const limited = (
+        limiter: ReturnType<typeof createLimiter>,
+        req: IncomingMessage,
+    ) => {
+        if (!limiter.take(clientAddress(req, trustedProxies))) {
+            throw new GameError(
+                "Te veel pogingen, probeer het later opnieuw",
+                429,
+            );
+        }
+    };
+
     const recordClientError = (req: IncomingMessage, body: any) => {
-        const address = String(
-            req.headers["x-forwarded-for"] ?? req.socket.remoteAddress ?? "",
-        ).split(",")[0];
+        const address = clientAddress(req, trustedProxies);
         const now = Date.now();
         const budget = errorBudget.get(address);
         if (budget && now < budget.reset && budget.count >= 60) return;
@@ -217,6 +242,7 @@ export const createServer = async ({
         res.writeHead(status, {
             "Content-Type": "application/json",
             "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
         });
         res.end(JSON.stringify(body));
     };
@@ -262,6 +288,7 @@ export const createServer = async ({
             return send(res, 200, { key: push.publicKey });
         }
         if (path === "/api/games" && method === "POST") {
+            limited(createGameLimiter, req);
             const { name } = await readBody(req);
             // Nieuw spel = laatste versie van de bestanden
             await reloadContent();
@@ -287,6 +314,7 @@ export const createServer = async ({
         if (match) {
             const [, code, sub] = match;
             if (sub === "join" && method === "POST") {
+                limited(joinLimiter, req);
                 const { name } = await readBody(req);
                 const result = addPlayer(loadGame(code), String(name ?? ""));
                 store.saveGame(result.game);
@@ -473,8 +501,12 @@ export const createServer = async ({
         if (sentTimers.size > 10_000) sentTimers.clear();
     }, 15_000);
 
-    const purge = setInterval(() => store.purgeIdle(), 60 * 60 * 1000);
-    store.purgeIdle();
+    const purgeAll = () => {
+        store.purgeIdle();
+        store.purgeSessions();
+    };
+    const purge = setInterval(purgeAll, 60 * 60 * 1000);
+    purgeAll();
 
     return {
         http,

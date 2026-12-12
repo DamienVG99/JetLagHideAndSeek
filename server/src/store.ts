@@ -39,6 +39,10 @@ export const normalizeGame = (raw: any): Game => ({
     messages: raw.messages ?? [],
 });
 
+/** Sessies die zoveel dagen niet gebruikt zijn, verlopen. */
+export const SESSION_MAX_IDLE_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const hash = (token: string) =>
     createHash("sha256").update(token).digest("base64url");
 
@@ -69,6 +73,23 @@ export class Store {
             );
         `);
         this.ensureLangColumn();
+        this.ensureLastUsedColumn();
+    }
+
+    /** Laatste gebruik van een sessie (kolom van een latere versie). */
+    private ensureLastUsedColumn() {
+        const columns = this.db
+            .prepare("PRAGMA table_info(sessions)")
+            .all() as { name: string }[];
+        if (!columns.some((c) => c.name === "last_used")) {
+            this.db.exec(
+                "ALTER TABLE sessions ADD COLUMN last_used INTEGER NOT NULL DEFAULT 0",
+            );
+            // Bestaande sessies beginnen met een volle periode.
+            this.db
+                .prepare("UPDATE sessions SET last_used = ?")
+                .run(Date.now());
+        }
     }
 
     /** Taal van meldingen per aanmelding (kolom van een latere versie). */
@@ -110,19 +131,45 @@ export class Store {
         const token = randomBytes(24).toString("base64url");
         this.db
             .prepare(
-                "INSERT INTO sessions (token_hash, game_code, player_id) VALUES (?, ?, ?)",
+                "INSERT INTO sessions (token_hash, game_code, player_id, last_used) VALUES (?, ?, ?, ?)",
             )
-            .run(hash(token), code, playerId);
+            .run(hash(token), code, playerId, Date.now());
         return token;
     }
 
-    findSession(code: string, token: string) {
+    findSession(code: string, token: string, now = Date.now()) {
         const row = this.db
             .prepare(
-                "SELECT player_id FROM sessions WHERE token_hash = ? AND game_code = ?",
+                "SELECT player_id, last_used FROM sessions WHERE token_hash = ? AND game_code = ?",
             )
-            .get(hash(token), code) as { player_id: string } | undefined;
-        return row?.player_id ?? null;
+            .get(hash(token), code) as
+            | { player_id: string; last_used: number }
+            | undefined;
+        if (!row) return null;
+        if (now - row.last_used > SESSION_MAX_IDLE_DAYS * DAY_MS) {
+            // Verlopen: meteen weg, ook als de opruiming nog niet draaide.
+            this.db
+                .prepare("DELETE FROM sessions WHERE token_hash = ?")
+                .run(hash(token));
+            return null;
+        }
+        // Hooguit eens per uur bijwerken: niet bij elk verzoek schrijven.
+        if (now - row.last_used > 60 * 60 * 1000) {
+            this.db
+                .prepare(
+                    "UPDATE sessions SET last_used = ? WHERE token_hash = ?",
+                )
+                .run(now, hash(token));
+        }
+        return row.player_id;
+    }
+
+    /** Verwijdert sessies die zoveel dagen niet gebruikt zijn. */
+    purgeSessions(now = Date.now(), days = SESSION_MAX_IDLE_DAYS) {
+        const result = this.db
+            .prepare("DELETE FROM sessions WHERE last_used < ?")
+            .run(now - days * DAY_MS);
+        return Number(result.changes);
     }
 
     deleteSessions(code: string, playerId: string) {

@@ -40,6 +40,9 @@ services:
             ADMIN_PASSWORD: ${JLHS_ADMIN_PASSWORD:-}
             # Contactadres voor de pushdiensten van Google/Apple/Mozilla.
             PUSH_SUBJECT: https://${JLHS_DOMAIN:?Zet JLHS_DOMAIN}
+            # Aantal proxies (alleen Traefik = 1) voor de server; bepaalt het
+            # adres voor de limieten. Zet 2 als er ook Cloudflare voor staat.
+            TRUSTED_PROXIES: ${JLHS_TRUSTED_PROXIES:-1}
         networks:
             - traefik
         labels:
