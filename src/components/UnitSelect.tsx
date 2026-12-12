@@ -1,3 +1,4 @@
+import { t } from "@/i18n";
 import type { Units } from "@/maps/schema";
 
 import { Select } from "./ui/select";
@@ -13,7 +14,7 @@ export const UnitSelect = ({
 }) => {
     return (
         <Select
-            trigger="Unit"
+            trigger={t("Unit")}
             options={{
                 miles: "Miles",
                 kilometers: "Kilometers",

@@ -1,11 +1,11 @@
 import * as turf from "@turf/turf";
 
 import { hiderMode } from "@/lib/context";
-import { safeUnion } from "@/maps/geo-utils";
+import { intersectWithAsync } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils/voronoi";
 import type { ThermometerQuestion } from "@/maps/schema";
 
-export const adjustPerThermometer = (
+export const adjustPerThermometer = async (
     question: ThermometerQuestion,
     mapData: any,
 ) => {
@@ -16,15 +16,11 @@ export const adjustPerThermometer = (
 
     const voronoi = geoSpatialVoronoi(turf.featureCollection([pointA, pointB]));
 
-    if (question.warmer) {
-        return turf.intersect(
-            turf.featureCollection([safeUnion(mapData), voronoi.features[1]]),
-        );
-    } else {
-        return turf.intersect(
-            turf.featureCollection([safeUnion(mapData), voronoi.features[0]]),
-        );
-    }
+    // Zwaar rekenwerk in de worker (zie geo-utils/offMainThread)
+    return intersectWithAsync(
+        mapData,
+        voronoi.features[question.warmer ? 1 : 0] as any,
+    );
 };
 
 export const hiderifyThermometer = (question: ThermometerQuestion) => {

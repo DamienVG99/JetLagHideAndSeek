@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { t } from "@/i18n";
 import { defaultUnit } from "@/lib/context";
 import {
     hiderMode,
@@ -98,7 +99,7 @@ export const ThermometerQuestionComponent = ({
             <LatitudeLongitude
                 latitude={data.latA}
                 longitude={data.lngA}
-                label="Start"
+                label={t("Start")}
                 colorName={data.colorA}
                 onChange={(lat, lng) => {
                     if (lat !== null) data.latA = lat;
@@ -111,7 +112,7 @@ export const ThermometerQuestionComponent = ({
             <LatitudeLongitude
                 latitude={data.latB}
                 longitude={data.lngB}
-                label="End"
+                label={t("End")}
                 colorName={data.colorB}
                 onChange={(lat, lng) => {
                     if (lat !== null) data.latB = lat;
@@ -123,7 +124,7 @@ export const ThermometerQuestionComponent = ({
 
             {distanceValue !== null && (
                 <div className="px-2 text-sm text-muted-foreground">
-                    Distance:{" "}
+                    {t("Distance:")}{" "}
                     <span className="font-medium text-foreground">
                         {distanceValue.toFixed(3)} {unitLabel}
                     </span>
@@ -137,7 +138,7 @@ export const ThermometerQuestionComponent = ({
                         $isLoading && "text-muted-foreground",
                     )}
                 >
-                    Result
+                    {t("Result")}
                 </Label>
                 <ToggleGroup
                     className="grow"
@@ -149,9 +150,11 @@ export const ThermometerQuestionComponent = ({
                     disabled={!!$hiderMode || !data.drag || $isLoading}
                 >
                     <ToggleGroupItem color="red" value="colder">
-                        Colder
+                        {t("Colder")}
                     </ToggleGroupItem>
-                    <ToggleGroupItem value="warmer">Warmer</ToggleGroupItem>
+                    <ToggleGroupItem value="warmer">
+                        {t("Warmer")}
+                    </ToggleGroupItem>
                 </ToggleGroup>
             </div>
         </QuestionCard>

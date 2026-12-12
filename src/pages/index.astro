@@ -19,8 +19,8 @@ import { TeamLayers } from "@/components/TeamLayers";
 ---
 
 <Layout className="bg-jetlag">
-    <SidebarProviderL client:load>
-        <SidebarProviderR client:load defaultOpen={false}>
+    <SidebarProviderL client:only="react">
+        <SidebarProviderR client:only="react" defaultOpen={false}>
             <QuestionSidebar client:only />
             <main class="flex flex-col flex-grow group">
                 <div
@@ -32,12 +32,12 @@ import { TeamLayers } from "@/components/TeamLayers";
                             class="absolute top-[72px] md:top-2 left-2 z-[1030] group-[.fullscreen]:hidden"
                             data-tutorial-id="left-sidebar-trigger"
                         >
-                            <SidebarTriggerL client:load />
+                            <SidebarTriggerL client:only="react" />
                         </div>
                         <div
                             class="absolute top-[72px] md:top-2 right-2 z-[1030] group-[.fullscreen]:hidden"
                         >
-                            <SidebarTriggerR client:load />
+                            <SidebarTriggerR client:only="react" />
                         </div>
                         <div
                             class="flex flex-shrink max-w-fit z-[1030] absolute left-4 right-0 m-auto group-[.fullscreen]:hidden"
@@ -60,7 +60,7 @@ import { TeamLayers } from "@/components/TeamLayers";
                         <div
                             class="bottom-5 right-2 mx-auto mb-2 w-fit absolute z-[1030] group-[.fullscreen]:hidden"
                         >
-                            <OptionDrawers client:load />
+                            <OptionDrawers client:only="react" />
                         </div>
                         <Map
                             className="w-full group-[.fullscreen]:w-full group-[.fullscreen]:h-full"

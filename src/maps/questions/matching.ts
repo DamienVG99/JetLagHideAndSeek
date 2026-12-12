@@ -10,6 +10,7 @@ import _ from "lodash";
 import osmtogeojson from "osmtogeojson";
 import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     hiderMode,
     mapGeoJSON,
@@ -139,7 +140,7 @@ export const determineMatchingBoundary = _.memoize(
                 );
 
                 if (!boundary) {
-                    toast.error("No boundary found for this zone");
+                    toast.error(t("No boundary found for this zone"));
                     throw new Error("No boundary found");
                 }
                 break;
@@ -152,7 +153,7 @@ export const determineMatchingBoundary = _.memoize(
                 );
 
                 if (!zone) {
-                    toast.error("No boundary found for this zone");
+                    toast.error(t("No boundary found for this zone"));
                     throw new Error("No boundary found");
                 }
 
@@ -164,7 +165,7 @@ export const determineMatchingBoundary = _.memoize(
                     if (/^[a-zA-Z]$/.test(name[0])) {
                         englishName = name;
                     } else {
-                        toast.error("No English name found for this zone");
+                        toast.error(t("No English name found for this zone"));
                         throw new Error("No English name");
                     }
                 }

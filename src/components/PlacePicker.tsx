@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/popover";
 import { useTutorialStep } from "@/hooks/use-tutorial-step";
 import { useDebounce } from "@/hooks/useDebounce";
+import { t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     isLoading,
@@ -112,7 +113,7 @@ export const PlacePicker = ({
                     data-tutorial-id="place-picker"
                 >
                     {$polyGeoJSON
-                        ? "Polygon selected"
+                        ? t("Polygon selected")
                         : $mapGeoLocation &&
                             $mapGeoLocation.properties &&
                             $mapGeoLocation.properties.name
@@ -124,7 +125,7 @@ export const PlacePicker = ({
                             ]
                                 .map((location) => determineName(location))
                                 .join("; ")
-                          : "Hiding bounds"}
+                          : t("Hiding bounds")}
                     <ChevronsUpDown className="opacity-50" />
                 </Button>
             </PopoverTrigger>
@@ -167,8 +168,8 @@ export const PlacePicker = ({
 
                                         <TooltipContent>
                                             {location.added
-                                                ? "Included location"
-                                                : "Excluded location"}
+                                                ? t("Included location")
+                                                : t("Excluded location")}
                                         </TooltipContent>
                                     </Tooltip>
                                 </TooltipProvider>
@@ -254,7 +255,9 @@ export const PlacePicker = ({
                                                 );
                                             } else {
                                                 return toast.error(
-                                                    "Please add another location in addition mode.",
+                                                    t(
+                                                        "Please add another location in addition mode.",
+                                                    ),
                                                     {
                                                         autoClose: 3000,
                                                     },
@@ -284,7 +287,7 @@ export const PlacePicker = ({
                 <Separator className="h-[0.5px]" />
                 <Command shouldFilter={false}>
                     <CommandInput
-                        placeholder="Search place..."
+                        placeholder={t("Search place...")}
                         onKeyUp={(x) => {
                             setInputValue(x.currentTarget.value);
                         }}
@@ -292,20 +295,21 @@ export const PlacePicker = ({
                     <CommandList>
                         <CommandEmpty>
                             {loading ? (
-                                <>Loading...</>
+                                <>{t("Loading...")}</>
                             ) : error ? (
                                 <>
                                     <a
                                         href="https://github.com/komoot/photon"
                                         className="text-blue-500"
                                     >
-                                        Photon
+                                        {t("Photon")}
                                     </a>{" "}
-                                    is down. Please draw a polygon instead at
-                                    the bottom left of the map.
+                                    {t(
+                                        "is down. Please draw a polygon instead at the bottom left of the map.",
+                                    )}
                                 </>
                             ) : (
-                                "No locations found."
+                                t("No locations found.")
                             )}
                         </CommandEmpty>
                         <CommandGroup>
@@ -350,7 +354,7 @@ export const PlacePicker = ({
                             clearCache(CacheType.ZONE_CACHE);
                         }}
                     >
-                        Clear Questions & Cache
+                        {t("Clear Questions & Cache")}
                     </Button>
                     {$polyGeoJSON && (
                         <Button
@@ -362,7 +366,7 @@ export const PlacePicker = ({
                                 questions.set([...questions.get()]);
                             }}
                         >
-                            Reuse Preset Locations
+                            {t("Reuse Preset Locations")}
                         </Button>
                     )}
                 </Command>

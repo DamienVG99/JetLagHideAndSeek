@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import type { Game } from "./game.ts";
+import { DEFAULT_OPTIONS, type Game } from "./game.ts";
 
 /** Spellen zonder wijziging na zoveel dagen worden opgeruimd. */
 const MAX_IDLE_DAYS = 14;
@@ -35,7 +35,7 @@ export const normalizeGame = (raw: any): Game => ({
         hiderLocation: r.hiderLocation ?? null,
         log: r.log ?? [],
     })),
-    options: { shareLocations: false, chat: true, ...raw.options },
+    options: { ...DEFAULT_OPTIONS, ...raw.options },
     messages: raw.messages ?? [],
 });
 
@@ -68,6 +68,19 @@ export class Store {
                 subscription TEXT NOT NULL
             );
         `);
+        this.ensureLangColumn();
+    }
+
+    /** Taal van meldingen per aanmelding (kolom van een latere versie). */
+    private ensureLangColumn() {
+        const columns = this.db
+            .prepare("PRAGMA table_info(push_subscriptions)")
+            .all() as { name: string }[];
+        if (!columns.some((c) => c.name === "lang")) {
+            this.db.exec(
+                "ALTER TABLE push_subscriptions ADD COLUMN lang TEXT NOT NULL DEFAULT 'en'",
+            );
+        }
     }
 
     getGame(code: string): Game | null {
@@ -124,19 +137,22 @@ export class Store {
         code: string,
         playerId: string,
         subscription: { endpoint: string },
+        lang: "en" | "nl" = "en",
     ) {
         this.db
             .prepare(
-                `INSERT INTO push_subscriptions (endpoint, game_code, player_id, subscription)
-                 VALUES (?, ?, ?, ?)
+                `INSERT INTO push_subscriptions (endpoint, game_code, player_id, subscription, lang)
+                 VALUES (?, ?, ?, ?, ?)
                  ON CONFLICT (endpoint) DO UPDATE SET game_code = excluded.game_code,
-                   player_id = excluded.player_id, subscription = excluded.subscription`,
+                   player_id = excluded.player_id, subscription = excluded.subscription,
+                   lang = excluded.lang`,
             )
             .run(
                 subscription.endpoint,
                 code,
                 playerId,
                 JSON.stringify(subscription),
+                lang,
             );
     }
 
@@ -150,11 +166,17 @@ export class Store {
         if (!playerIds.length) return [];
         const rows = this.db
             .prepare(
-                `SELECT subscription FROM push_subscriptions
+                `SELECT subscription, lang FROM push_subscriptions
                  WHERE game_code = ? AND player_id IN (${playerIds.map(() => "?").join(",")})`,
             )
-            .all(code, ...playerIds) as { subscription: string }[];
-        return rows.map((row) => JSON.parse(row.subscription));
+            .all(code, ...playerIds) as {
+            subscription: string;
+            lang: string;
+        }[];
+        return rows.map((row) => ({
+            ...JSON.parse(row.subscription),
+            lang: row.lang === "nl" ? "nl" : "en",
+        }));
     }
 
     /** Spellen die nu lopen (voor de klokken). */

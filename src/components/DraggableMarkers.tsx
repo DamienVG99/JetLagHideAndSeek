@@ -5,6 +5,7 @@ import { Fragment } from "react/jsx-runtime";
 import { Marker } from "react-leaflet";
 
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { t } from "@/i18n";
 import {
     autoSave,
     hiderMode,
@@ -105,7 +106,7 @@ const ColoredMarker = ({
                                             longitude ?? $hiderMode.longitude,
                                     });
                                 }}
-                                label="Hider Location"
+                                label={t("Hider Location")}
                             />
                         </SidebarMenu>
                     </>
@@ -171,7 +172,7 @@ const ColoredMarker = ({
                         variant="destructive"
                         className="font-semibold font-poppins"
                     >
-                        Disable
+                        {t("Disable")}
                     </Button>
                 )}
                 {!$autoSave && (
@@ -179,7 +180,7 @@ const ColoredMarker = ({
                         onClick={save}
                         className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500"
                     >
-                        Save
+                        {t("Save")}
                     </button>
                 )}
             </DialogContent>

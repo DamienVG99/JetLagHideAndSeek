@@ -124,6 +124,10 @@ Na 10 foute wachtwoorden blokkeert de server dat adres een kwartier.
 
 Kaarten zonder `expansion` horen bij het basisspel. In de lobby zet de spelleider per spel elke uitbreiding aan of uit (standaard staan ze aan); het deck bevat dan het basisspel plus de uitbreidingen die aan staan.
 
+**Straal van het verstopgebied.** Met `"hidingZone": { "radius": 0.5, "unit": "kilometers" }` (ook per spelgrootte onder `sizes`) krijgen alle telefoons tijdens het spel automatisch die straal in de zijbalk "Verstopgebied". De app controleert er ook mee of de verstopper binnen het verstopgebied van zijn halte staat. Vul de waarden uit je regelboek in; zonder `hidingZone` stellen de spelers de straal zelf in.
+
+**Verstopper vastzetten.** Na de verstoptijd zet de app de verstopper vast op het dichtstbijzijnde station of de dichtstbijzijnde halte; antwoorden worden vanaf die plek berekend. Welke soorten haltes meetellen (trein, halte, tram, bus, …) kiest de spelleider bij het aanmaken van het spel in de lobby. Na een "move"-kaart zet de verstopper zichzelf opnieuw vast.
+
 **Spelgroottes.** Met `sizes` in `rules.json` geef je per grootte (`small`, `medium`, `large`) aan wat anders is dan de algemene regels, bijvoorbeeld de verstoptijd:
 
 ```json

@@ -9,6 +9,7 @@ import {
     DrawerTitle,
     DrawerTrigger,
 } from "@/components/ui/drawer";
+import { type LocaleChoice, localeChoice, setLocaleChoice, t } from "@/i18n";
 import {
     additionalMapGeoLocations,
     allowGooglePlusCodes,
@@ -46,6 +47,7 @@ import {
     triggerLocalRefresh,
     useCustomStations,
 } from "@/lib/context";
+import { currentPosition } from "@/lib/game";
 import {
     cn,
     compress,
@@ -132,7 +134,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                 // Remove hiding zone parameter after initial load
                 window.history.replaceState({}, "", window.location.pathname);
             } catch (e) {
-                toast.error(`Invalid hiding zone settings: ${e}`);
+                toast.error(t("Invalid hiding zone settings: {0}", { 0: e }));
             }
         } else if (hidingZoneCompressed !== null) {
             // Modern compressed format
@@ -146,7 +148,9 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         window.location.pathname,
                     );
                 } catch (e) {
-                    toast.error(`Invalid hiding zone settings: ${e}`);
+                    toast.error(
+                        t("Invalid hiding zone settings: {0}", { 0: e }),
+                    );
                 }
             });
         } else if (pastebinId !== null) {
@@ -161,16 +165,20 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             window.location.pathname,
                         );
                         toast.success(
-                            "Successfully loaded data from Pastebin link!",
+                            t("Successfully loaded data from Pastebin link!"),
                         );
                     } catch (e) {
-                        toast.error(`Invalid data from Pastebin: ${e}`);
+                        toast.error(
+                            t("Invalid data from Pastebin: {0}", { 0: e }),
+                        );
                     }
                 })
                 .catch((error) => {
                     console.error("Failed to fetch from Pastebin:", error);
                     toast.error(
-                        `Failed to load from Pastebin: ${error.message}`,
+                        t("Failed to load from Pastebin: {0}", {
+                            0: error.message,
+                        }),
                     );
                 });
         } else if (fetchUrl !== null) {
@@ -190,16 +198,26 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             window.location.pathname,
                         );
                         toast.success(
-                            `Successfully loaded data from ${fetchUrl}`,
+                            t("Successfully loaded data from {0}", {
+                                0: fetchUrl,
+                            }),
                         );
                     } catch (e) {
-                        toast.error(`Invalid data from ${fetchUrl}: ${e}`);
+                        toast.error(
+                            t("Invalid data from {0}: {1}", {
+                                0: fetchUrl,
+                                1: e,
+                            }),
+                        );
                     }
                 })
                 .catch((error) => {
                     console.error(`Failed to fetch from ${fetchUrl}:`, error);
                     toast.error(
-                        `Failed to load from ${fetchUrl}: ${error.message}`,
+                        t("Failed to load from {0}: {1}", {
+                            0: fetchUrl,
+                            1: error.message,
+                        }),
                     );
                 });
         }
@@ -263,7 +281,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         });
                     if (normalized.length > 0) {
                         customPresets.set(normalized);
-                        toast.info(`Imported ${normalized.length} preset(s)`);
+                        toast.info(
+                            t("Imported {0} preset(s)", {
+                                0: normalized.length,
+                            }),
+                        );
                     }
                 } catch (err) {
                     console.warn("Failed to import presets", err);
@@ -306,11 +328,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                 permanentOverlay.set(null);
             }
 
-            toast.success("Hiding zone loaded successfully", {
+            toast.success(t("Hiding zone loaded successfully"), {
                 autoClose: 2000,
             });
         } catch (e) {
-            toast.error(`Invalid hiding zone settings: ${e}`);
+            toast.error(t("Invalid hiding zone settings: {0}", { 0: e }));
         }
     };
 
@@ -330,10 +352,10 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
             a.click();
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
-            toast.success("Hiding zone saved to file", { autoClose: 2000 });
+            toast.success(t("Hiding zone saved to file"), { autoClose: 2000 });
         } catch (e) {
             console.error("Failed to save file:", e);
-            toast.error(`Failed to save file: ${e}`);
+            toast.error(t("Failed to save file: {0}", { 0: e }));
         }
     };
 
@@ -344,11 +366,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
             if (typeof result === "string") {
                 loadHidingZone(result);
             } else {
-                toast.error("Failed to read file");
+                toast.error(t("Failed to read file"));
             }
         };
         reader.onerror = () => {
-            toast.error("Failed to read file");
+            toast.error(t("Failed to read file"));
         };
         reader.readAsText(file);
     };
@@ -375,16 +397,16 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
             <Button
                 className="shadow-md"
                 onClick={saveToFile}
-                title="Download current hiding zone as a JSON file"
+                title={t("Download current hiding zone as a JSON file")}
             >
-                Save File
+                {t("Save File")}
             </Button>
             <Button
                 className="shadow-md"
                 onClick={() => fileInputRef.current?.click()}
-                title="Load a hiding zone from a JSON file"
+                title={t("Load a hiding zone from a JSON file")}
             >
-                Load File
+                {t("Load File")}
             </Button>
             <Button
                 className="shadow-md"
@@ -395,7 +417,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         compressedData = await compress(hidingZoneString);
                     } catch (error) {
                         console.error("Compression failed:", error);
-                        toast.error(`Failed to prepare data for sharing`);
+                        toast.error(t("Failed to prepare data for sharing"));
                         return;
                     }
 
@@ -406,7 +428,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         if ($pastebinApiKey) {
                             try {
                                 toast.info(
-                                    "Data is being shared via Pastebin...",
+                                    t("Data is being shared via Pastebin..."),
                                 );
                                 const pastebinUrl = await uploadToPastebin(
                                     $pastebinApiKey,
@@ -417,19 +439,25 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 );
                                 shareUrl = `${baseUrl}?${PASTEBIN_URL_PARAM}=${pasteId}`;
                                 toast.success(
-                                    "Successfully uploaded to Pastebin! URL is ready to be shared.",
+                                    t(
+                                        "Successfully uploaded to Pastebin! URL is ready to be shared.",
+                                    ),
                                 );
                             } catch (error) {
                                 console.error("Pastebin upload failed:", error);
                                 toast.warning(
-                                    "Pastebin upload failed, falling back to file download.",
+                                    t(
+                                        "Pastebin upload failed, falling back to file download.",
+                                    ),
                                 );
                                 saveToFile();
                                 return;
                             }
                         } else {
                             toast.info(
-                                "Data is too large for a URL — saving to file instead.",
+                                t(
+                                    "Data is too large for a URL — saving to file instead.",
+                                ),
                             );
                             saveToFile();
                             return;
@@ -441,14 +469,17 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         console.log(`result ${result}`);
                         if (result === false) {
                             return toast.error(
-                                `Clipboard not supported. Try manually copying/pasting: ${shareUrl}`,
+                                t(
+                                    "Clipboard not supported. Try manually copying/pasting: {0}",
+                                    { 0: shareUrl },
+                                ),
                                 { className: "p-0 w-[1000px]" },
                             );
                         }
 
                         if (result === "clipboard") {
                             toast.success(
-                                "Hiding zone URL copied to clipboard",
+                                t("Hiding zone URL copied to clipboard"),
                                 {
                                     autoClose: 2000,
                                 },
@@ -458,7 +489,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                 }}
                 data-tutorial-id="share-questions-button"
             >
-                Share
+                {t("Share")}
             </Button>
             <Button
                 className="w-24 shadow-md"
@@ -466,7 +497,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                     showTutorial.set(true);
                 }}
             >
-                Tutorial
+                {t("Tutorial")}
             </Button>
             <Drawer open={isOptionsOpen} onOpenChange={setOptionsOpen}>
                 <DrawerTrigger className="w-24" asChild>
@@ -474,14 +505,14 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                         className="w-24 shadow-md"
                         data-tutorial-id="option-questions-button"
                     >
-                        Options
+                        {t("Options")}
                     </Button>
                 </DrawerTrigger>
                 <DrawerContent>
                     <div className="flex flex-col items-center gap-4 mb-4">
                         <DrawerHeader>
                             <DrawerTitle className="text-4xl font-semibold font-poppins">
-                                Options
+                                {t("Options")}
                             </DrawerTitle>
                         </DrawerHeader>
                         <div className="overflow-y-scroll max-h-[40vh] flex flex-col items-center gap-4 max-w-[1000px] px-12">
@@ -490,45 +521,64 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     onClick={() => {
                                         if (!navigator || !navigator.clipboard)
                                             return toast.error(
-                                                "Clipboard not supported",
+                                                t("Clipboard not supported"),
                                             );
                                         navigator.clipboard.writeText(
                                             JSON.stringify($hidingZone),
                                         );
                                         toast.success(
-                                            "Hiding zone copied successfully",
+                                            t(
+                                                "Hiding zone copied successfully",
+                                            ),
                                             {
                                                 autoClose: 2000,
                                             },
                                         );
                                     }}
                                 >
-                                    Copy Hiding Zone
+                                    {t("Copy Hiding Zone")}
                                 </Button>
                                 <Button
                                     onClick={() => {
                                         if (!navigator || !navigator.clipboard)
                                             return toast.error(
-                                                "Clipboard not supported",
+                                                t("Clipboard not supported"),
                                             );
                                         navigator.clipboard
                                             .readText()
                                             .then(loadHidingZone);
                                     }}
                                 >
-                                    Paste Hiding Zone
+                                    {t("Paste Hiding Zone")}
                                 </Button>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <Label>Default Unit</Label>
+                            <Label>{t("Language")}</Label>
+                            <select
+                                className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                                value={localeChoice()}
+                                onChange={(e) =>
+                                    setLocaleChoice(
+                                        e.target.value as LocaleChoice,
+                                    )
+                                }
+                            >
+                                <option value="auto">
+                                    {t("Automatic (phone setting)")}
+                                </option>
+                                <option value="nl">Nederlands</option>
+                                <option value="en">English</option>
+                            </select>
+                            <Separator className="bg-slate-300 w-[280px]" />
+                            <Label>{t("Default Unit")}</Label>
                             <UnitSelect
                                 unit={$defaultUnit}
                                 onChange={defaultUnit.set}
                             />
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <Label>New Custom Question Defaults</Label>
+                            <Label>{t("New Custom Question Defaults")}</Label>
                             <Select
-                                trigger="New custom default"
+                                trigger={t("New custom default")}
                                 options={{
                                     ask: "Ask each time",
                                     blank: "Start blank",
@@ -540,9 +590,9 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 }
                             />
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <Label>Base map style</Label>
+                            <Label>{t("Base map style")}</Label>
                             <Select
-                                trigger="Base map style"
+                                trigger={t("Base map style")}
                                 options={{
                                     voyager: "CARTO Voyager",
                                     light: "CARTO Light",
@@ -558,7 +608,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 }
                             />
                             <div className="flex flex-col items-center gap-2">
-                                <Label>Thunderforest API Key</Label>
+                                <Label>{t("Thunderforest API Key")}</Label>
                                 <Input
                                     type="text"
                                     value={$thunderforestApiKey}
@@ -566,25 +616,28 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     onChange={(e) =>
                                         thunderforestApiKey.set(e.target.value)
                                     }
-                                    placeholder="Enter your Thunderforest API key"
+                                    placeholder={t(
+                                        "Enter your Thunderforest API key",
+                                    )}
                                 />
                                 <p className="text-xs text-gray-500">
-                                    Needed for Thunderforest map styles. Create
-                                    a key{" "}
+                                    {t(
+                                        "Needed for Thunderforest map styles. Create a key",
+                                    )}{" "}
                                     <a
                                         href="https://manage.thunderforest.com/users/sign_up?price=hobby-project-usd"
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="text-blue-500 cursor-pointer"
                                     >
-                                        here.
+                                        {t("here.")}
                                     </a>{" "}
-                                    Don&apos;t worry, it&apos;s free.
+                                    {t("Don't worry, it's free.")}
                                 </p>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
                             <div className="flex flex-col items-center gap-2">
-                                <Label>Pastebin API Key</Label>
+                                <Label>{t("Pastebin API Key")}</Label>
                                 <Input
                                     type="text"
                                     value={$pastebinApiKey}
@@ -592,12 +645,14 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     onChange={(e) =>
                                         pastebinApiKey.set(e.target.value)
                                     }
-                                    placeholder="Enter your Pastebin API key"
+                                    placeholder={t(
+                                        "Enter your Pastebin API key",
+                                    )}
                                 />
                                 <p className="text-xs text-gray-500">
-                                    Optional. If set, large game data will be
-                                    shared via Pastebin URL; otherwise it falls
-                                    back to a JSON file download. Create a key{" "}
+                                    {t(
+                                        "Optional. If set, large game data will be shared via Pastebin URL; otherwise it falls back to a JSON file download. Create a key",
+                                    )}{" "}
                                     <a
                                         href="https://pastebin.com/doc_api"
                                         target="_blank"
@@ -610,9 +665,9 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 </p>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <Label>Overpass API Host</Label>
+                            <Label>{t("Overpass API Host")}</Label>
                             <Select
-                                trigger="Overpass API host"
+                                trigger={t("Overpass API host")}
                                 options={{
                                     ...Object.fromEntries(
                                         Object.entries(OVERPASS_HOSTS).map(
@@ -642,22 +697,26 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             )}
                             <p className="text-xs text-gray-500 text-center">
                                 {$overpassHost === "custom"
-                                    ? "The other hosts will be used as fallbacks if this one fails."
-                                    : "The remaining hosts will be tried as fallbacks if the selected one fails."}
+                                    ? t(
+                                          "The other hosts will be used as fallbacks if this one fails.",
+                                      )
+                                    : t(
+                                          "The remaining hosts will be tried as fallbacks if the selected one fails.",
+                                      )}
                             </p>
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <Label>Permanent Map Overlay</Label>
+                            <Label>{t("Permanent Map Overlay")}</Label>
                             <div className="flex flex-row max-[330px]:flex-col gap-4">
                                 <Button
                                     onClick={() => permanentOverlay.set(null)}
                                 >
-                                    Remove
+                                    {t("Remove")}
                                 </Button>
                                 <Button
                                     onClick={async () => {
                                         if (!navigator || !navigator.clipboard)
                                             return toast.error(
-                                                "Clipboard not supported",
+                                                t("Clipboard not supported"),
                                             );
 
                                         try {
@@ -668,18 +727,21 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                             permanentOverlay.set(geojson);
                                         } catch (e) {
                                             toast.error(
-                                                `Invalid GeoJSON overlay: ${e}`,
+                                                t(
+                                                    "Invalid GeoJSON overlay: {0}",
+                                                    { 0: e },
+                                                ),
                                             );
                                         }
                                     }}
                                 >
-                                    Paste GeoJSON
+                                    {t("Paste GeoJSON")}
                                 </Button>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Animate map movements?
+                                    {t("Animate map movements?")}
                                 </label>
                                 <Checkbox
                                     checked={$animateMapMovements}
@@ -692,7 +754,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Force Pastebin for sharing?
+                                    {t("Force Pastebin for sharing?")}
                                 </label>
                                 <Checkbox
                                     checked={$alwaysUsePastebin}
@@ -705,7 +767,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Enable planning mode?
+                                    {t("Enable planning mode?")}
                                 </label>
                                 <Checkbox
                                     checked={$planningMode}
@@ -733,7 +795,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Auto save?
+                                    {t("Auto save?")}
                                 </label>
                                 <Checkbox
                                     checked={$autoSave}
@@ -744,7 +806,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Auto zoom?
+                                    {t("Auto zoom?")}
                                 </label>
                                 <Checkbox
                                     checked={$autoZoom}
@@ -755,7 +817,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Follow Me (GPS)?
+                                    {t("Follow Me (GPS)?")}
                                 </label>
                                 <Checkbox
                                     checked={$followMe}
@@ -766,7 +828,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Default to custom questions?
+                                    {t("Default to custom questions?")}
                                 </label>
                                 <Checkbox
                                     checked={$defaultCustomQuestions}
@@ -779,7 +841,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Allow Google Plus codes?
+                                    {t("Allow Google Plus codes?")}
                                 </label>
                                 <Checkbox
                                     checked={$allowGooglePlusCodes}
@@ -792,7 +854,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <div className="flex flex-row items-center gap-2">
                                 <label className="text-2xl font-semibold font-poppins">
-                                    Hider mode?
+                                    {t("Hider mode?")}
                                 </label>
                                 <Checkbox
                                     checked={!!$hiderMode}
@@ -801,19 +863,30 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                             const $leafletMapContext =
                                                 leafletMapContext.get();
 
-                                            if ($leafletMapContext) {
-                                                const center =
-                                                    $leafletMapContext.getCenter();
-                                                hiderMode.set({
-                                                    latitude: center.lat,
-                                                    longitude: center.lng,
-                                                });
-                                            } else {
-                                                hiderMode.set({
-                                                    latitude: 0,
-                                                    longitude: 0,
-                                                });
-                                            }
+                                            // Eerst het midden van de kaart, dan meteen
+                                            // de echte GPS-locatie als die er is.
+                                            const center =
+                                                $leafletMapContext?.getCenter();
+                                            hiderMode.set({
+                                                latitude: center?.lat ?? 0,
+                                                longitude: center?.lng ?? 0,
+                                            });
+                                            currentPosition().then(
+                                                (position) => {
+                                                    if (
+                                                        position &&
+                                                        hiderMode.get() !==
+                                                            false
+                                                    ) {
+                                                        hiderMode.set({
+                                                            latitude:
+                                                                position.latitude,
+                                                            longitude:
+                                                                position.longitude,
+                                                        });
+                                                    }
+                                                },
+                                            );
                                         } else {
                                             hiderMode.set(false);
                                         }
@@ -843,7 +916,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                                 );
                                             }
                                         }}
-                                        label="Hider Location"
+                                        label={t("Hider Location")}
                                     />
                                     {!autoSave && (
                                         <SidebarMenuItem>
@@ -851,7 +924,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                                 className="bg-blue-600 p-2 rounded-md font-semibold font-poppins transition-shadow duration-500 mt-2"
                                                 onClick={save}
                                             >
-                                                Save
+                                                {t("Save")}
                                             </SidebarMenuButton>
                                         </SidebarMenuItem>
                                     )}

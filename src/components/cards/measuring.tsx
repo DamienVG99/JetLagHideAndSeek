@@ -13,6 +13,7 @@ import {
     SidebarMenuItem,
 } from "@/components/ui/sidebar-l";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { t } from "@/i18n";
 import {
     customInitPreference,
     displayHidingZones,
@@ -72,7 +73,7 @@ export const MeasuringQuestionComponent = ({
                 <>
                     <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                         <Select
-                            trigger="OSM Zone"
+                            trigger={t("OSM Zone")}
                             options={{
                                 2: "OSM Zone 2 (Country)",
                                 3: "OSM Zone 3 (region in Japan)",
@@ -131,10 +132,9 @@ export const MeasuringQuestionComponent = ({
         case "seven11":
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
-                    This question will eliminate hiding zones that don&apos;t
-                    fit the criteria. When you click on a zone, the parts of
-                    that zone that don&apos;t satisfy the criteria will be
-                    eliminated.
+                    {t(
+                        "This question will eliminate hiding zones that don't fit the criteria. When you click on a zone, the parts of that zone that don't satisfy the criteria will be eliminated.",
+                    )}
                 </span>
             );
             break;
@@ -151,8 +151,9 @@ export const MeasuringQuestionComponent = ({
         case "park":
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
-                    This question will only influence the map when you click on
-                    a hiding zone in the hiding zone sidebar.
+                    {t(
+                        "This question will only influence the map when you click on a hiding zone in the hiding zone sidebar.",
+                    )}
                 </span>
             );
             break;
@@ -161,7 +162,7 @@ export const MeasuringQuestionComponent = ({
                 questionSpecific = (
                     <>
                         <p className="px-2 mb-1 text-center text-orange-500">
-                            To modify the measuring question, enable it:
+                            {t("To modify the measuring question, enable it:")}
                             <Checkbox
                                 className="mx-1 my-1"
                                 checked={$drawingQuestionKey === questionKey}
@@ -174,7 +175,9 @@ export const MeasuringQuestionComponent = ({
                                 }}
                                 disabled={!data.drag || $isLoading}
                             />
-                            and use the buttons at the bottom left of the map.
+                            {t(
+                                "and use the buttons at the bottom left of the map.",
+                            )}
                         </p>
                         <div className="flex justify-center mb-2">
                             <PresetsDialog
@@ -235,24 +238,27 @@ export const MeasuringQuestionComponent = ({
             />
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                 <Select
-                    trigger="Measuring Type"
+                    trigger={t("Measuring Type")}
                     options={Object.fromEntries(
                         measuringQuestionSchema.options
                             .filter((x) => x.description === NO_GROUP)
                             .flatMap((x) =>
                                 determineUnionizedStrings(x.shape.type),
                             )
-                            .map((x) => [(x._def as any).value, x.description]),
+                            .map((x) => [
+                                (x._def as any).value,
+                                t(x.description ?? ""),
+                            ]),
                     )}
                     groups={measuringQuestionSchema.options
                         .filter((x) => x.description !== NO_GROUP)
                         .map((x) => [
-                            x.description,
+                            t(x.description ?? ""),
                             Object.fromEntries(
                                 determineUnionizedStrings(x.shape.type).map(
                                     (x) => [
                                         (x._def as any).value,
-                                        x.description,
+                                        t(x.description ?? ""),
                                     ],
                                 ),
                             ),
@@ -348,7 +354,7 @@ export const MeasuringQuestionComponent = ({
                         $isLoading && "text-muted-foreground",
                     )}
                 >
-                    Result
+                    {t("Result")}
                 </Label>
                 <ToggleGroup
                     className="grow"
@@ -362,10 +368,10 @@ export const MeasuringQuestionComponent = ({
                     disabled={!!$hiderMode || !data.drag || $isLoading}
                 >
                     <ToggleGroupItem value="further">
-                        Hider Further
+                        {t("Hider Further")}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="closer">
-                        Hider Closer
+                        {t("Hider Closer")}
                     </ToggleGroupItem>
                 </ToggleGroup>
             </div>
@@ -392,14 +398,14 @@ const AdminZoneNameDisplay = ({ data }: { data: MeasuringQuestion }) => {
     if (!zoneInfo) {
         return (
             <div className="flex items-center justify-center w-full h-[3rem] text-muted-foreground text-sm">
-                No zone found
+                {t("No zone found")}
             </div>
         );
     }
 
     return (
         <div className="flex flex-col items-center w-full h-[3rem]">
-            <Label className="text-xs text-muted-foreground">Zone</Label>
+            <Label className="text-xs text-muted-foreground">{t("Zone")}</Label>
             <span className="font-medium text-sm truncate max-w-full">
                 {zoneInfo.name}
             </span>
