@@ -86,7 +86,6 @@
     "Appears when auto-save is disabled, allowing manual saves": "Verschijnt als automatisch opslaan uit staat, zodat je zelf opslaat",
     "Appears when custom polygons exist, allowing you to return to the preset location mode": "Verschijnt als je eigen polygonen hebt, zodat je terug kunt naar bestaande gebieden",
     "Applied preset \"{0}\"": "Preset \"{0}\" toegepast",
-    "Applies to every game size. Leave empty for the default from the admin page.": "Geldt voor elke spelgrootte. Laat leeg voor de standaard van de beheerpagina.",
     "Apply from clipboard": "Toepassen vanaf klembord",
     "Aquarium Question": "Aquariumvraag",
     "Aquarium Question (Small+Medium Games)": "Aquariumvraag (klein+middel)",
@@ -201,7 +200,6 @@
     "Deck:": "Deck:",
     "Default Unit": "Standaardeenheid",
     "Default Unit:": "Standaardeenheid:",
-    "Default for new games. The game leader can change it in the lobby; it does not depend on the game size.": "Standaard voor nieuwe spellen. De spelleider kan hem in de lobby aanpassen; hij hangt niet af van de spelgrootte.",
     "Default to custom questions?": "Standaard eigen vragen?",
     "Default: {radius} {unit}": "Standaard: {radius} {unit}",
     "Define your own point categories": "Bepaal zelf de soorten punten",
@@ -1068,5 +1066,7 @@
     "Simulated point": "Gesimuleerd punt",
     "Drag the purple point to where you think the hider is. Only you can see it.": "Sleep het paarse punt naar waar je denkt dat de verstopper zit. Alleen jij ziet het.",
     "{n} answers could not be checked": "{n} antwoorden konden niet worden gecontroleerd",
-    "Move point to map center": "Punt naar het midden van de kaart"
+    "Move point to map center": "Punt naar het midden van de kaart",
+    "Leave empty for the default of the chosen game size from the admin page.": "Laat leeg voor de standaard van de gekozen spelgrootte op de beheerpagina.",
+    "Default for new games; each game size can have its own radius below. The game leader can still change it in the lobby.": "Standaard voor nieuwe spellen; elke spelgrootte kan hieronder een eigen straal hebben. De spelleider kan hem in de lobby nog aanpassen."
 }
