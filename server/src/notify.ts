@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import webpush from "web-push";
 
-import { cardIdOf, curseActive } from "./round.ts";
+import { cardIdOf, curseActive, curseHasSteps } from "./round.ts";
 import type { Game } from "./game.ts";
 import type { Store } from "./store.ts";
 
@@ -91,15 +91,28 @@ export const gameEvents = (prev: Game, next: Game): Note[] => {
             case "play":
                 if (entry.played) {
                     const title = cardTitle(next, entry.played);
-                    const curse = round.curses.some(
+                    const played = round.curses.find(
                         (c) => c.card === entry.played,
                     );
+                    const curse = !!played;
+                    // Opdracht of dobbelsteen: de zoekers horen pas na het bewijs van de curse.
+                    if (curseHasSteps(played)) break;
                     notes.push({
                         to: "seekers",
                         title: curse
                             ? `Curse: ${title}`
                             : `The hiders played "${title}"`,
                         tag: curse ? "curse" : "card",
+                    });
+                }
+                break;
+            case "curse-paid":
+            case "curse-no-effect":
+                if (entry.played) {
+                    notes.push({
+                        to: "seekers",
+                        title: `Curse: ${cardTitle(next, entry.played)}`,
+                        tag: "curse",
                     });
                 }
                 break;
