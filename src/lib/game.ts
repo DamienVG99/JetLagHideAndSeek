@@ -96,6 +96,8 @@ export type GameRound = {
     endedAt: number | null;
     foundClaim: { at: number; by: string } | null;
     pendingKey: number | null;
+    /** Vaste verstopplek: alleen voor het verstopteam, zoekers zien hem na de ronde. */
+    hiderStop?: { lat: number; lng: number; name: string } | null;
     asked: AskedQuestion[];
     deckCount: number;
     discardCount: number;
@@ -636,6 +638,16 @@ export const lockAtNearestStop = async () => {
             );
         }
         lockAttempts = 0;
+        // Een andere telefoon van het team kan al vastgezet hebben tijdens het zoeken.
+        if (gameState.get()?.round?.hiderStop) return;
+        // De server bewaart de plek; syncHiderStop zet hem daarna lokaal vast.
+        const sent = await sendAction({
+            type: "set-hider-stop",
+            lat: best.lat,
+            lng: best.lng,
+            name: best.name,
+        });
+        if (sent !== true) return;
         hiderLock.set({ code: game.code, round: round.number, stop: best });
         hiderMode.set({ latitude: best.lat, longitude: best.lng });
         toast.info(t("Locked at {stop}.", { stop: best.name }));
@@ -660,6 +672,7 @@ const maybeLock = () => {
     }
     const lock = hiderLock.get();
     const sameRound = lock?.code === game.code && lock.round === round.number;
+    if (round.hiderStop) return;
     // Losgemaakt door een move-kaart: de verstopper zet zelf opnieuw vast.
     if (sameRound) return;
     lockAtNearestStop();
@@ -683,6 +696,32 @@ const releaseOnMove = (previous: GameState | null, game: GameState) => {
     toast.info(
         t("Move: go to your new spot, then lock yourself at the nearest stop."),
     );
+};
+
+/**
+ * De server bewaart de vaste plek van het verstopteam: alle telefoons van het
+ * team nemen die over, ook na opnieuw laden of op een andere telefoon.
+ */
+const syncHiderStop = (game: GameState) => {
+    const round = game.round;
+    if (game.role !== "hider" || !round || round.endedAt !== null) return;
+    const lock = hiderLock.get();
+    const same = lock?.code === game.code && lock.round === round.number;
+    const stop = round.hiderStop;
+    if (stop) {
+        if (same && lock.stop?.lat === stop.lat && lock.stop.lng === stop.lng) {
+            return;
+        }
+        hiderLock.set({
+            code: game.code,
+            round: round.number,
+            stop: { ...stop, distanceM: 0 },
+        });
+        hiderMode.set({ latitude: stop.lat, longitude: stop.lng });
+    } else if (same && lock.stop) {
+        // Lokale plek die de server niet kent (oudere versie): opnieuw vastzetten.
+        hiderLock.set(null);
+    }
 };
 
 /** Spelinstellingen ook in de kaart-app: straal en soorten haltes. */
@@ -849,6 +888,7 @@ const setState = (game: GameState) => {
     gameState.set(game);
     applyRemote(game);
     syncHiderMode(game);
+    syncHiderStop(game);
     syncZoneSettings(game);
     // De spelleider zet het speelgebied van zijn telefoon in het spel.
     if (!game.map && isHost.get() && previous?.map !== game.map) pushMap();
