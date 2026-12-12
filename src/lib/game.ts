@@ -45,6 +45,7 @@ import type {
     Session,
     TeamPosition,
 } from "./game-types";
+import { testMode } from "./test-mode";
 
 // Alles wat andere bestanden uit "@/lib/game" halen, blijft hier beschikbaar.
 export * from "./game-core";
@@ -166,7 +167,7 @@ const positionListeners = new Set<(position: Position) => void>();
 /** De ronde die als tijdlijn op de kaart staat (of null). */
 export const replayRound = atom<RoundResult | null>(null);
 
-/** Live posities van teamgenoten (als delen aan staat). */
+/** Live posities van teamgenoten (als delen aan staat) en, voor het verstopteam, van de zoekers. */
 export const teamPositions = atom<TeamPosition[]>([]);
 
 /** Eigen positie naar de server, voor teamgenoten (niet vaker dan nodig). */
@@ -178,7 +179,7 @@ const sharePosition = ({ latitude, longitude }: Position) => {
         return;
     }
     // Zoekers sturen hun positie ook zonder delen: de server bepaalt daarmee
-    // de endgame (binnen het verstopgebied), en toont hem niet aan anderen.
+    // de endgame (binnen het verstopgebied) en toont hem aan het verstopteam.
     const seeking =
         game.role === "seeker" &&
         !!game.round &&
@@ -1001,5 +1002,7 @@ export const shareLink = (code: string) => {
     url.search = "";
     url.hash = "";
     url.searchParams.set("game", code);
+    // In de testmodus nodig je anderen ook in de testmodus uit.
+    if (testMode.get()) url.searchParams.set("mode", "test");
     return url.toString();
 };

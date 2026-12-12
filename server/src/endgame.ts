@@ -81,3 +81,48 @@ export const updateEndgame = (
         ),
     });
 };
+
+export type VisiblePosition = Fix & { playerId: string; seeker?: true };
+
+/**
+ * Welke posities een speler op de kaart ziet:
+ * - teamgenoten, als live delen aan staat (alleen recente posities);
+ * - voor het verstopteam ook altijd de zoekers, tijdens de ronde. Daarvan de
+ *   laatst bekende positie uit deze ronde, ook als die ouder is (de app toont
+ *   hoe oud). Zoekers zien nooit iets van de verstoppers.
+ */
+export const visiblePositions = (
+    game: Game,
+    viewerId: string,
+    known: Map<string, Fix> | undefined,
+    now: number,
+): VisiblePosition[] => {
+    const me = game.players.find((p) => p.id === viewerId);
+    if (!me?.teamId || !known) return [];
+    const result: VisiblePosition[] = [];
+    if (game.options.shareLocations) {
+        for (const p of game.players) {
+            if (p.teamId !== me.teamId || p.id === me.id) continue;
+            const fix = known.get(p.id);
+            if (fix && now - fix.at < POSITION_MAX_AGE) {
+                result.push({ playerId: p.id, ...fix });
+            }
+        }
+    }
+    const round = game.round;
+    if (
+        game.status === "playing" &&
+        round &&
+        round.endedAt === null &&
+        me.teamId === round.hiderTeamId
+    ) {
+        for (const p of game.players) {
+            if (!p.teamId || p.teamId === round.hiderTeamId) continue;
+            const fix = known.get(p.id);
+            if (fix && fix.at >= round.startedAt) {
+                result.push({ playerId: p.id, ...fix, seeker: true });
+            }
+        }
+    }
+    return result;
+};

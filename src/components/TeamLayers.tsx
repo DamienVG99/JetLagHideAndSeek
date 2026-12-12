@@ -1,13 +1,14 @@
-// Kaartlagen voor het spel: teamgenoten (als posities delen aan staat) en de
-// tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
+// Kaartlagen voor het spel: teamgenoten (als posities delen aan staat), voor
+// het verstopteam altijd de zoekers, en de tijdlijn van een afgelopen ronde (gestelde vragen en de verstopplek).
 import { useStore } from "@nanostores/react";
 import * as L from "leaflet";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameState, replayRound, teamPositions } from "@/lib/game";
+import { simulatedLocation, stopTestMode, testMode } from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
     radius: "Radius",
@@ -44,8 +45,44 @@ export const TeamLayers = () => {
     const positions = useStore(teamPositions);
     const game = useStore(gameState);
     const replay = useStore(replayRound);
+    const testing = useStore(testMode);
+    const simulated = useStore(simulatedLocation);
 
-    // Teamgenoten
+    // Testmodus: gesimuleerde locatie als versleepbare marker
+    useEffect(() => {
+        if (!map || !testing || !simulated) return;
+        const marker = L.marker([simulated.lat, simulated.lng], {
+            draggable: true,
+            zIndexOffset: 2000,
+            icon: L.divIcon({
+                className: "",
+                html: `<div style="font-size:26px;line-height:26px;text-shadow:0 0 3px #fff">📍</div>`,
+                iconSize: [26, 26],
+                iconAnchor: [13, 26],
+            }),
+        })
+            .bindTooltip(t("Simulated location (drag)"), {
+                direction: "top",
+                offset: [0, -26],
+            })
+            .on("dragend", () => {
+                const { lat, lng } = marker.getLatLng();
+                simulatedLocation.set({ lat, lng });
+            })
+            .addTo(map);
+        return () => {
+            marker.remove();
+        };
+    }, [map, testing, simulated]);
+    // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
+    const [tick, setTick] = useState(0);
+    useEffect(() => {
+        if (!positions.length) return;
+        const timer = setInterval(() => setTick((n) => n + 1), 30_000);
+        return () => clearInterval(timer);
+    }, [positions.length]);
+
+    // Teamgenoten (groen) en zoekers (rood, alleen voor het verstopteam)
     useEffect(() => {
         if (!map) return;
         const layer = L.layerGroup().addTo(map);
@@ -54,18 +91,25 @@ export const TeamLayers = () => {
                 game?.players.find((p) => p.id === position.playerId)?.name ??
                 "?";
             const ageMin = Math.round((Date.now() - position.at) / 60_000);
+            const details = [
+                position.seeker ? t("seeker") : "",
+                ageMin >= 1 ? `${ageMin} min` : "",
+            ].filter(Boolean);
+            const color = position.seeker ? "#dc2626" : "#16a34a";
             // DOM-marker: labels van canvas-cirkels blijven soms staan.
             L.marker([position.lat, position.lng], {
                 icon: L.divIcon({
                     className: "",
-                    html: `<div style="width:16px;height:16px;border-radius:9999px;background:#16a34a;border:2px solid #fff;box-shadow:0 0 3px #000"></div>`,
+                    html: `<div style="width:16px;height:16px;border-radius:9999px;background:${color};border:2px solid #fff;box-shadow:0 0 3px #000"></div>`,
                     iconSize: [16, 16],
                     iconAnchor: [8, 8],
                 }),
                 keyboard: false,
+                // Oude posities doorzichtiger
+                opacity: ageMin >= 5 ? 0.6 : 1,
             })
                 .bindTooltip(
-                    `${escape(name)}${ageMin >= 1 ? ` (${ageMin} min)` : ""}`,
+                    `${escape(name)}${details.length ? ` (${escape(details.join(", "))})` : ""}`,
                     { permanent: true, direction: "top", offset: [0, -8] },
                 )
                 .addTo(layer);
@@ -73,7 +117,7 @@ export const TeamLayers = () => {
         return () => {
             layer.remove();
         };
-    }, [map, positions, game?.players]);
+    }, [map, positions, game?.players, tick]);
 
     // Tijdlijn van een afgelopen ronde
     useEffect(() => {
@@ -135,23 +179,55 @@ export const TeamLayers = () => {
         };
     }, [map, replay]);
 
-    if (!replay) return null;
-    return (
-        <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
-            <span>
-                {t("Round {n}: {count} questions", {
-                    n: replay.number,
-                    count: (replay.asked ?? []).length,
-                })}
-                {replay.hiderLocation ? t(" and the hiding spot (⭐)") : ""}
+    const placeAtCenter = () => {
+        if (!map) return;
+        const { lat, lng } = map.getCenter();
+        simulatedLocation.set({ lat, lng });
+    };
+    const testPanel = testing ? (
+        <div className="flex max-w-xs flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md">
+            <span className="font-semibold">{t("Test mode")}</span>
+            <span className="text-muted-foreground">
+                {simulated ? t("Simulated location") : t("Real GPS")}
             </span>
-            <Button
-                size="sm"
-                variant="outline"
-                onClick={() => replayRound.set(null)}
-            >
-                {t("Close")}
+            <Button size="sm" variant="outline" onClick={placeAtCenter}>
+                {t("Place at map centre")}
+            </Button>
+            {simulated && (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => simulatedLocation.set(null)}
+                >
+                    {t("Use real GPS")}
+                </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={stopTestMode}>
+                {t("Turn off")}
             </Button>
         </div>
+    ) : null;
+
+    if (!replay) return testPanel;
+    return (
+        <>
+            {testPanel}
+            <div className="flex items-center gap-2 rounded-md bg-background/95 p-2 text-sm shadow-md">
+                <span>
+                    {t("Round {n}: {count} questions", {
+                        n: replay.number,
+                        count: (replay.asked ?? []).length,
+                    })}
+                    {replay.hiderLocation ? t(" and the hiding spot (⭐)") : ""}
+                </span>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => replayRound.set(null)}
+                >
+                    {t("Close")}
+                </Button>
+            </div>
+        </>
     );
 };

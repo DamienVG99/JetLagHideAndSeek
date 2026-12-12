@@ -1,4 +1,7 @@
 // Basis van de spelverbinding: sessie, spelstand, servertijd en REST-verzoeken.
+// Testmodus vroeg laden: vervangt zo nodig de GPS voordat iemand die gebruikt.
+import "@/lib/test-mode";
+
 import { persistentAtom } from "@nanostores/persistent";
 import { atom, computed } from "nanostores";
 

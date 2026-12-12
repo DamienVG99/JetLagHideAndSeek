@@ -19,7 +19,7 @@
 //   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag of bewijs
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
 import { isSeeking } from "./round.ts";
-import { POSITION_MAX_AGE, updateEndgame } from "./endgame.ts";
+import { updateEndgame, visiblePositions } from "./endgame.ts";
 import {
     createServer as createHttpServer,
     type IncomingMessage,
@@ -262,19 +262,7 @@ export const createServer = async ({
         for (const client of sockets.get(game.code) ?? []) {
             const me = game.players.find((p) => p.id === client.playerId);
             if (!me || client.ws.readyState !== WebSocket.OPEN) continue;
-            const visible =
-                game.options.shareLocations && me.teamId
-                    ? game.players
-                          .filter(
-                              (p) => p.teamId === me.teamId && p.id !== me.id,
-                          )
-                          .map((p) => ({ playerId: p.id, ...known?.get(p.id) }))
-                          .filter(
-                              (p): p is typeof p & { at: number } =>
-                                  typeof p.at === "number" &&
-                                  now - p.at < POSITION_MAX_AGE,
-                          )
-                    : [];
+            const visible = visiblePositions(game, me.id, known, now);
             client.ws.send(
                 JSON.stringify({ type: "positions", positions: visible }),
             );
@@ -647,7 +635,7 @@ export const createServer = async ({
                 const playerId = authenticate(game, bearer(req));
                 const { lat, lng } = await readBody(req);
                 // Zoekers sturen hun positie ook zonder delen: de server gebruikt
-                // die voor de endgame, maar toont hem niet aan anderen.
+                // die voor de endgame en toont hem aan het verstopteam.
                 const me = game.players.find((p) => p.id === playerId);
                 const seeking =
                     !!game.round &&
@@ -740,7 +728,9 @@ export const createServer = async ({
                 if (next.status !== "playing") {
                     positions.delete(next.code);
                 }
-                if (!next.options.shareLocations) sendPositions(next);
+                // Opnieuw versturen: delen uitgezet, of een ronde begon/eindigde
+                // (verstoppers zien de zoekers alleen tijdens hun ronde).
+                sendPositions(next);
                 for (const note of gameEvents(game, next)) {
                     notify(next, note, playerId);
                 }
