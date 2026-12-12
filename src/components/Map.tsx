@@ -1,6 +1,8 @@
 import "leaflet/dist/leaflet.css";
 import "leaflet-contextmenu/dist/leaflet.contextmenu.css";
 import "leaflet-contextmenu";
+// Testmodus vroeg laden (gesimuleerde locatie voor "volg mij").
+import "@/lib/test-mode";
 
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";

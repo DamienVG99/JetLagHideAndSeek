@@ -8,12 +8,7 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameState, replayRound, teamPositions } from "@/lib/game";
-import {
-    applyTestModeFromUrl,
-    hideSeekers,
-    stopTestMode,
-    testMode,
-} from "@/lib/test-mode";
+import { simulatedLocation, stopTestMode, testMode } from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
     radius: "Radius",
@@ -47,17 +42,38 @@ const escape = (text: string) =>
 
 export const TeamLayers = () => {
     const map = useStore(leafletMapContext);
-    const allPositions = useStore(teamPositions);
+    const positions = useStore(teamPositions);
     const game = useStore(gameState);
     const replay = useStore(replayRound);
     const testing = useStore(testMode);
-    const seekersHidden = useStore(hideSeekers);
-    useEffect(applyTestModeFromUrl, []);
-    // Alleen in de testmodus kunnen de zoekers verborgen worden.
-    const positions =
-        testing && seekersHidden
-            ? allPositions.filter((p) => !p.seeker)
-            : allPositions;
+    const simulated = useStore(simulatedLocation);
+
+    // Testmodus: gesimuleerde locatie als versleepbare marker
+    useEffect(() => {
+        if (!map || !testing || !simulated) return;
+        const marker = L.marker([simulated.lat, simulated.lng], {
+            draggable: true,
+            zIndexOffset: 2000,
+            icon: L.divIcon({
+                className: "",
+                html: `<div style="font-size:26px;line-height:26px;text-shadow:0 0 3px #fff">📍</div>`,
+                iconSize: [26, 26],
+                iconAnchor: [13, 26],
+            }),
+        })
+            .bindTooltip(t("Simulated location (drag)"), {
+                direction: "top",
+                offset: [0, -26],
+            })
+            .on("dragend", () => {
+                const { lat, lng } = marker.getLatLng();
+                simulatedLocation.set({ lat, lng });
+            })
+            .addTo(map);
+        return () => {
+            marker.remove();
+        };
+    }, [map, testing, simulated]);
     // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
     const [tick, setTick] = useState(0);
     useEffect(() => {
@@ -163,24 +179,34 @@ export const TeamLayers = () => {
         };
     }, [map, replay]);
 
-    const testPanel =
-        testing && game ? (
-            <div className="flex flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md">
-                <span className="font-semibold">{t("Test mode")}</span>
-                {game.role === "hider" && (
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => hideSeekers.set(!seekersHidden)}
-                    >
-                        {seekersHidden ? t("Show seekers") : t("Hide seekers")}
-                    </Button>
-                )}
-                <Button size="sm" variant="ghost" onClick={stopTestMode}>
-                    {t("Turn off")}
+    const placeAtCenter = () => {
+        if (!map) return;
+        const { lat, lng } = map.getCenter();
+        simulatedLocation.set({ lat, lng });
+    };
+    const testPanel = testing ? (
+        <div className="flex max-w-xs flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md">
+            <span className="font-semibold">{t("Test mode")}</span>
+            <span className="text-muted-foreground">
+                {simulated ? t("Simulated location") : t("Real GPS")}
+            </span>
+            <Button size="sm" variant="outline" onClick={placeAtCenter}>
+                {t("Place at map centre")}
+            </Button>
+            {simulated && (
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => simulatedLocation.set(null)}
+                >
+                    {t("Use real GPS")}
                 </Button>
-            </div>
-        ) : null;
+            )}
+            <Button size="sm" variant="ghost" onClick={stopTestMode}>
+                {t("Turn off")}
+            </Button>
+        </div>
+    ) : null;
 
     if (!replay) return testPanel;
     return (
