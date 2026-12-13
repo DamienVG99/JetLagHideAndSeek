@@ -32,6 +32,7 @@ export type CastingCost =
       };
 /** Casting cost van een gespeelde curse. */
 export type CurseCost = {
+    paidAt?: number;
     kind: "task" | "dice" | "seekers-condition" | "discard";
     pending: boolean;
     proof?: ProofKind;
@@ -44,6 +45,23 @@ export type CurseCost = {
     discarded?: number;
     file?: { id: string; type: string };
 };
+/** Hoe lang een curse zonder effect zichtbaar blijft. */
+export const NO_EFFECT_SHOWN_MS = 5 * 60_000;
+
+/** Heeft deze curse geen (blijvend) effect: geen duur of opdracht, of de dobbelsteen redde hem? */
+export const curseWithoutEffect = (curse: GameCurse) =>
+    !curse.cost?.pending &&
+    (curse.cost?.kind === "dice" &&
+    curse.completedAt !== null &&
+    curse.cost.roll !== undefined
+        ? (curse.cost.roll % 2 === 0) === (curse.cost.noEffectOn === "even")
+        : curse.completedAt === null &&
+          curse.endsAt === null &&
+          !curse.requiresCompletion);
+
+/** Wanneer de zoekers de curse te zien kregen (voor de 5 minuten zichtbaar). */
+export const curseShownAt = (curse: GameCurse) =>
+    curse.cost?.paidAt ?? curse.playedAt;
 export type AskedQuestion = {
     key: number;
     category: string;

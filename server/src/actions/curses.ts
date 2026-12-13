@@ -138,6 +138,7 @@ export const payCurse = (
         cost: {
             ...cost,
             pending: false,
+            paidAt: now,
             ...(file ? { file } : {}),
             ...(roll !== undefined && cost.kind === "dice" ? { roll } : {}),
         },

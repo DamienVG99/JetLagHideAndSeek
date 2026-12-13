@@ -34,6 +34,8 @@ export type AskedQuestion = {
 
 /** Hoe de casting cost van een curse ervoor staat (vastgelegd bij het spelen). */
 export type CurseCost = {
+    /** Wanneer de casting cost betaald is (opdracht of dobbelsteen). */
+    paidAt?: number;
     kind: "task" | "dice" | "seekers-condition" | "discard";
     /** Opdracht of dobbelsteen: de verstoppers moeten nog bewijs sturen. */
     pending: boolean;

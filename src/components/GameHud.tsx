@@ -219,7 +219,7 @@ export const GameHud = () => {
 
             {hider && !ended && !hiding && <LockStatus game={game} />}
 
-            <PendingCurses game={game} round={round} />
+            <PendingCurses game={game} round={round} now={now} />
             <CurseList game={game} round={round} now={now} />
 
             {ended && (
