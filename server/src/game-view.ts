@@ -98,6 +98,10 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             deckCount: hideHand ? null : round.deck.length,
             discardCount: hideHand ? null : round.discard.length,
             handCount: hideHand ? null : round.hand.length,
+            // Wat de zoekers weten: welke vragen uitgesloten zijn en hoeveel
+            // vragen nog gratis zijn (de verstopper trekt dan geen kaarten).
+            excludedSubjects: round.excludedSubjects,
+            freeQuestions: round.freeQuestions,
             // Extra handruimte (een kaart) verraadt een gespeelde kaart.
             handLimit: content && !hideHand ? handLimit(content, round) : null,
             // Zoekers zien een curse pas als de casting cost betaald is.

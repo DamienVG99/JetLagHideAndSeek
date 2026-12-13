@@ -76,6 +76,10 @@ export type Curse = {
     requiresCompletion: boolean;
     /** Blijft actief tot het einde van de ronde. */
     untilRoundEnd?: boolean;
+    /** Elke gestelde vraag loot opnieuw een categorie die uitstaat. */
+    randomCategory?: boolean;
+    /** De categorie die nu uitstaat (alleen bij `randomCategory`). */
+    disabledCategory?: string;
     /** Bonus voor de verstoppers bij een overtreding (minuten) en wanneer die gemeld is. */
     penaltyMinutes?: number;
     penaltyAt?: number | null;
@@ -146,6 +150,12 @@ export type Round = {
     handLimitBonus: number;
     /** Bonusminuten door overtredingen van curses (gemeld door de verstoppers). */
     penaltyMinutes: number;
+    /** Aantal komende vragen dat gratis is (geen kaarten voor de verstopper). */
+    freeQuestions: number;
+    /** Extra getrokken kaarten bij de komende vragen. */
+    extraDraw: { left: number; draw: number } | null;
+    /** Vragen (onderwerpen) die de zoekers niet meer mogen stellen. */
+    excludedSubjects: string[];
     curses: Curse[];
     /** Gespeelde move-kaarten, oudste eerst. */
     moves: MoveRecord[];
@@ -222,6 +232,9 @@ export const newRound = (
     offer: null,
     handLimitBonus: 0,
     penaltyMinutes: 0,
+    freeQuestions: 0,
+    extraDraw: null,
+    excludedSubjects: [],
     curses: [],
     moves: [],
     endgameAt: null,
@@ -335,6 +348,44 @@ export const curseActive = (curse: Curse, now: number) =>
     (curse.endsAt !== null
         ? now < curse.endsAt
         : curse.requiresCompletion || !!curse.untilRoundEnd);
+
+/** Loot een categorie die uitgezet wordt (alleen categorieën met regels in dit spel). */
+export const rollDisabledCategory = (rules: Rules) => {
+    const names = Object.keys(rules.categories);
+    return names[randomInt(names.length)];
+};
+
+/**
+ * Mag deze vraag gesteld worden? Niet als een lopende curse de categorie
+ * uitzet, en niet als de verstoppers de vraag hebben uitgesloten.
+ */
+export const requireQuestionAllowed = (
+    round: Round,
+    category: string,
+    subject: string | null,
+    now: number,
+) => {
+    if (
+        round.curses.some(
+            (c) => c.disabledCategory === category && curseActive(c, now),
+        )
+    ) {
+        throw new GameError("Deze vraagcategorie staat uit door een curse");
+    }
+    if (subject && round.excludedSubjects.includes(subject)) {
+        throw new GameError("Deze vraag mag niet meer gesteld worden (curse)");
+    }
+};
+
+/** Na een gestelde vraag loten curses met een willekeurige categorie opnieuw. */
+export const rerollCategories = (round: Round, rules: Rules, now: number) => ({
+    ...round,
+    curses: round.curses.map((c) =>
+        c.randomCategory && curseActive(c, now)
+            ? { ...c, disabledCategory: rollDisabledCategory(rules) }
+            : c,
+    ),
+});
 
 /** Regels voor te late antwoorden; oudere spellen hebben ze nog niet. */
 export const lateRules = (rules: Rules) => ({

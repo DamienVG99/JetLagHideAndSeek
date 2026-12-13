@@ -18,6 +18,7 @@ import {
     moveActive,
     questionSubject,
     type Round,
+    rollDisabledCategory,
 } from "../round.ts";
 import {
     pickPhotoQuestion,
@@ -83,6 +84,27 @@ const playCard = (
         if (action.target === action.card || discard.includes(action.target)) {
             throw new GameError("Die kaart kun je niet dupliceren");
         }
+    }
+
+    // Curse die vragen uitsluit: de verstoppers kiezen er nu zoveel.
+    const excluded = [...new Set(action.excluded)];
+    if (effect.kind === "curse" && effect.excludeQuestions) {
+        if (excluded.length !== effect.excludeQuestions) {
+            throw new GameError(
+                "Kies precies {n} vragen om uit te sluiten",
+                400,
+                { n: effect.excludeQuestions },
+            );
+        }
+        const categories = excluded.map((s) => s.split(":")[0]);
+        if (new Set(categories).size !== excluded.length) {
+            throw new GameError("Kies vragen uit verschillende categorieën");
+        }
+        if (excluded.some((s) => round.asked.some((q) => q.subject === s))) {
+            throw new GameError("Een van die vragen is al gesteld");
+        }
+    } else if (excluded.length) {
+        throw new GameError("Deze curse sluit geen vragen uit");
     }
 
     // Casting cost van een curse
@@ -472,6 +494,20 @@ const playCard = (
             const penaltyMinutes = cursePenaltyMinutes(card, game.size);
             round = {
                 ...round,
+                freeQuestions:
+                    round.freeQuestions + (effect.freeQuestions ?? 0),
+                extraDraw: effect.extraDraw
+                    ? {
+                          left:
+                              (round.extraDraw?.left ?? 0) +
+                              effect.extraDraw.questions,
+                          draw: Math.max(
+                              round.extraDraw?.draw ?? 0,
+                              effect.extraDraw.draw,
+                          ),
+                      }
+                    : round.extraDraw,
+                excludedSubjects: [...round.excludedSubjects, ...excluded],
                 curses: [
                     ...round.curses,
                     {
@@ -484,8 +520,20 @@ const playCard = (
                             curseMinutes && !curseCost?.pending
                                 ? now + curseMinutes * 60_000
                                 : null,
-                        ...(effect.untilEndOfRound
+                        // Een curse die de hele ronde de vragen beperkt, blijft zichtbaar.
+                        ...(effect.untilEndOfRound ||
+                        ((effect.randomDisabledCategory ||
+                            effect.excludeQuestions) &&
+                            !curseMinutes)
                             ? { untilRoundEnd: true }
+                            : {}),
+                        ...(effect.randomDisabledCategory
+                            ? {
+                                  randomCategory: true,
+                                  disabledCategory: rollDisabledCategory(
+                                      content.rules,
+                                  ),
+                              }
                             : {}),
                         ...(penaltyMinutes
                             ? { penaltyMinutes, penaltyAt: null }

@@ -18,6 +18,8 @@ import {
     mergeQuestions,
     parseAnswer,
     questionSubject,
+    requireQuestionAllowed,
+    rerollCategories,
     type AskedQuestion,
     type Round,
 } from "../round.ts";
@@ -43,7 +45,9 @@ const finishAnswer = (
             asked.category as keyof Rules["categories"]
         ]!;
     // Te laat: volgens de regels geen kaarten voor dit antwoord.
-    const noCards = late && lateRules(game.content!.rules).noCards;
+    // Gratis vraag (curse): ook geen kaarten.
+    const free = round.freeQuestions > 0;
+    const noCards = free || (late && lateRules(game.content!.rules).noCards);
     // Een vraag die deze ronde al eerder gesteld is (zelfde soort en waarde)
     // levert dubbel zoveel kaarten op om te trekken en te houden.
     const repeated =
@@ -55,12 +59,19 @@ const finishAnswer = (
             )
             .some((q) => q.subject === asked.subject && !q.vetoed);
     const factor = repeated ? 2 : 1;
+    // Extra trekken (curse): meer getrokken, maar even veel te houden.
+    const extra = round.extraDraw?.left ? round.extraDraw.draw : 0;
     const drawn = noCards
         ? []
-        : round.deck.slice(0, categoryRules.draw * factor);
+        : round.deck.slice(0, categoryRules.draw * factor + extra);
     let next: Round = {
         ...round,
         pendingKey: null,
+        freeQuestions: Math.max(0, round.freeQuestions - 1),
+        extraDraw:
+            round.extraDraw && round.extraDraw.left > 1
+                ? { ...round.extraDraw, left: round.extraDraw.left - 1 }
+                : null,
         asked: round.asked.map((q) =>
             q.key === asked.key
                 ? { ...q, answeredAt: now, late, ...(photo ? { photo } : {}) }
@@ -176,6 +187,7 @@ export const questionAction = (
             // Dezelfde vraag mag vaker: de verstopper krijgt dan gewoon opnieuw
             // kaarten. `subject` blijft bewaard voor het logboek en randomize.
             const subject = questionSubject(question);
+            requireQuestionAllowed(round, category, subject, now);
             const asked = {
                 key: action.key,
                 category,
@@ -196,7 +208,7 @@ export const questionAction = (
                 ),
                 round: log(
                     {
-                        ...round,
+                        ...rerollCategories(round, content.rules, now),
                         pendingKey: action.key,
                         asked: [...round.asked, asked],
                     },
@@ -246,6 +258,7 @@ export const questionAction = (
                     "Zelf een foto-vraag typen staat uit: kies er een uit de lijst",
                 );
             }
+            requireQuestionAllowed(round, "photo", subject, now);
             // Foto-vragen staan niet in de kaart-app; ze krijgen een eigen
             // (negatieve) sleutel, zodat ze nooit botsen met kaartvragen.
             const key = -(
@@ -266,7 +279,7 @@ export const questionAction = (
                 ...game,
                 round: log(
                     {
-                        ...round,
+                        ...rerollCategories(round, rules, now),
                         pendingKey: key,
                         asked: [...round.asked, asked],
                     },

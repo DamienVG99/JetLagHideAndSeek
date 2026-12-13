@@ -41,6 +41,10 @@ const cards = cardsFileSchema.parse({
         curse("c-ronde", { untilEndOfRound: true }),
         curse("c-straf", { requiresCompletion: true, penaltyVariable: "x1" }),
         curse("c-vast", { untilEndOfRound: true, penaltyMinutes: 4 }),
+        curse("c-gratis", { freeQuestions: 1 }),
+        curse("c-extra", { extraDraw: { questions: 2, draw: 1 } }),
+        curse("c-uit", { randomDisabledCategory: true }),
+        curse("c-sluit", { excludeQuestions: 2 }),
         {
             id: "geen-endgame",
             type: "powerup",
@@ -209,4 +213,104 @@ test("schema: duur en penalty moeten kloppen", () => {
     assert.equal(bad({ penaltyVariable: "nope" }), false);
     assert.equal(bad({ durationMinutes: 5, untilEndOfRound: true }), false);
     assert.equal(bad({ penaltyMinutes: 5, penaltyVariable: "x1" }), false);
+});
+
+/** Vraag stellen en beantwoorden; geeft het aantal getrokken kaarten. */
+const ask = (g: ReturnType<typeof setup>, key: number, at: number) => {
+    g.act(g.anna, { type: "ask-question", key }, at);
+    g.act(g.bram, { type: "answer-question", key, answer: true }, at);
+    return g.game.round!.offer?.cards.length ?? 0;
+};
+const questionsOf = (n: number) => ({
+    type: "set-questions",
+    questions: Array.from({ length: n }, (_, i) => radius(i + 1, i + 1)),
+});
+const DECK = Array.from({ length: 12 }, (_, i) => `bonus#${i + 2}`);
+
+test("gratis vraag: de verstopper trekt niets, daarna weer gewoon", () => {
+    const g = setup(["c-gratis#1"], DECK);
+    g.act(g.anna, questionsOf(2), 1);
+    play(g, "c-gratis#1");
+    assert.equal(ask(g, 1, 32), 0);
+    assert.equal(g.game.round!.freeQuestions, 0);
+    assert.equal(ask(g, 2, 33), 2);
+});
+
+test("extra trekken: meer getrokken, even veel te houden, een aantal vragen lang", () => {
+    const g = setup(["c-extra#1"], DECK);
+    g.act(g.anna, questionsOf(3), 1);
+    play(g, "c-extra#1");
+    assert.equal(ask(g, 1, 32), 3);
+    assert.equal(g.game.round!.offer!.keep, 1);
+    g.act(
+        g.bram,
+        { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
+        33,
+    );
+    assert.equal(ask(g, 2, 34), 3);
+    g.act(
+        g.bram,
+        { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
+        35,
+    );
+    assert.equal(ask(g, 3, 36), 2);
+});
+
+test("willekeurige categorie uit: de server loot, vraag erin wordt geweigerd", () => {
+    const g = setup(["c-uit#1"], DECK);
+    g.act(g.anna, questionsOf(1), 1);
+    play(g, "c-uit#1");
+    const curse = g.game.round!.curses[0];
+    assert.ok(curse.disabledCategory);
+    // Radius is de enige gevraagde categorie: uit = geweigerd, anders mag het.
+    if (curse.disabledCategory === "radius") {
+        fails(
+            () => g.act(g.anna, { type: "ask-question", key: 1 }, 32),
+            /categorie/,
+        );
+    } else {
+        g.act(g.anna, { type: "ask-question", key: 1 }, 32);
+        assert.ok(g.game.round!.curses[0].disabledCategory);
+    }
+    assert.equal(
+        viewFor(g.game, g.anna).round!.curses[0].disabledCategory !== undefined,
+        true,
+    );
+});
+
+test("vragen uitsluiten: precies n, verschillende categorieën, daarna geweigerd", () => {
+    const g = setup(["c-sluit#1", "geen-endgame#1"], DECK);
+    g.act(g.anna, questionsOf(2), 1);
+    const play2 = (excluded: string[]) =>
+        g.act(g.bram, { type: "play-card", card: "c-sluit#1", excluded }, 31);
+    fails(() => play2(["radius:1kilometers"]), /precies/);
+    fails(
+        () => play2(["radius:1kilometers", "radius:2kilometers"]),
+        /verschillende/,
+    );
+    play2(["radius:1kilometers", "matching:zone:3"]);
+    assert.deepEqual(g.game.round!.excludedSubjects, [
+        "radius:1kilometers",
+        "matching:zone:3",
+    ]);
+    fails(
+        () => g.act(g.anna, { type: "ask-question", key: 1 }, 32),
+        /mag niet/,
+    );
+    g.act(g.anna, { type: "ask-question", key: 2 }, 33);
+    assert.deepEqual(viewFor(g.game, g.anna).round!.excludedSubjects.length, 2);
+    // Zonder uitsluit-effect mogen er geen vragen meegestuurd worden.
+    fails(
+        () =>
+            g.act(
+                g.bram,
+                {
+                    type: "play-card",
+                    card: "geen-endgame#1",
+                    excluded: ["x:y"],
+                },
+                34,
+            ),
+        /sluit geen/,
+    );
 });

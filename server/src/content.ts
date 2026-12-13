@@ -158,6 +158,26 @@ export const effectSchema = z.discriminatedUnion("kind", [
              */
             durationVariable: variableName.optional(),
             durationUnit: z.enum(["minutes", "hours"]).default("minutes"),
+            /** De volgende zoveel vragen zijn gratis: de verstopper trekt dan geen kaarten. */
+            freeQuestions: z.number().int().min(1).optional(),
+            /** Bij de volgende zoveel vragen trekt de verstopper extra kaarten (houden blijft gelijk). */
+            extraDraw: z
+                .object({
+                    questions: z.number().int().min(1),
+                    draw: z.number().int().min(1),
+                })
+                .strict()
+                .optional(),
+            /**
+             * Er staat steeds één willekeurige vraagcategorie uit; de server
+             * loot bij het spelen en opnieuw bij elke gestelde vraag.
+             */
+            randomDisabledCategory: z.boolean().default(false),
+            /**
+             * De verstoppers kiezen bij het spelen zoveel vragen uit
+             * verschillende categorieën die de zoekers niet meer mogen stellen.
+             */
+            excludeQuestions: z.number().int().min(1).optional(),
             /** De curse blijft actief tot het einde van de ronde ("rest van je run"). */
             untilEndOfRound: z.boolean().default(false),
             /**
@@ -265,6 +285,23 @@ export const cardSchema = z
                     path: ["effect", "durationMinutes"],
                     message:
                         "kies één van durationMinutes, durationVariable en untilEndOfRound",
+                });
+            }
+            const changesRound =
+                e.freeQuestions ||
+                e.extraDraw ||
+                e.randomDisabledCategory ||
+                e.excludeQuestions;
+            if (
+                changesRound &&
+                (card.castingCost?.kind === "task" ||
+                    card.castingCost?.kind === "dice")
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["castingCost"],
+                    message:
+                        "gratis vragen, extra trekken en vragen uitsluiten kunnen niet samen met een opdracht of dobbelsteen als casting cost",
                 });
             }
             if (e.penaltyMinutes !== undefined && e.penaltyVariable) {

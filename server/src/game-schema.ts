@@ -117,6 +117,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         castingDiscard: z.array(z.string()).max(20).default([]),
         /** Curse: de verstoppers bevestigen dat de voorwaarde voor de zoekers klopt. */
         confirmed: z.boolean().default(false),
+        /** Curse "vragen uitsluiten": de gekozen vragen (onderwerpen). */
+        excluded: z.array(z.string().min(1).max(100)).max(10).default([]),
         /** Doelkaart voor "dupliceren". */
         target: z.string().optional(),
         /** Nieuwe vraag bij "willekeurige vraag". */

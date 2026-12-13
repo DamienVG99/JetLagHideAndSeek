@@ -120,6 +120,18 @@ export const EN: Record<string, string> = {
     "De verstoptijd is al voorbij": "The hiding time is already over",
     "De verstoptijd is nog niet voorbij": "The hiding time is not over yet",
     "De zoekers hebben niets gemeld": "The seekers have not reported anything",
+    "Deze vraagcategorie staat uit door een curse":
+        "This question category is switched off by a curse",
+    "Deze vraag mag niet meer gesteld worden (curse)":
+        "This question can no longer be asked (curse)",
+    "Kies precies {n} vragen om uit te sluiten":
+        "Choose exactly {n} questions to rule out",
+    "Kies vragen uit verschillende categorieën":
+        "Choose questions from different categories",
+    "Een van die vragen is al gesteld":
+        "One of those questions has already been asked",
+    "Deze curse sluit geen vragen uit":
+        "This curse does not rule out questions",
     "Deze kaart kun je niet in de endgame spelen":
         "You cannot play this card during the endgame",
     "Op deze curse staat geen bonus": "This curse has no bonus",

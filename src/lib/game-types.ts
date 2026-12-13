@@ -70,6 +70,9 @@ export type GameCurse = {
     requiresCompletion: boolean;
     /** Blijft actief tot het einde van de ronde. */
     untilRoundEnd?: boolean;
+    /** Elke gestelde vraag loot opnieuw; dit is de categorie die nu uitstaat. */
+    randomCategory?: boolean;
+    disabledCategory?: string;
     /** Bonus (minuten) voor de verstoppers bij een overtreding, en wanneer die gemeld is. */
     penaltyMinutes?: number;
     penaltyAt?: number | null;
@@ -140,6 +143,10 @@ export type GameRound = {
     handCount: number | null;
     handLimit: number | null;
     curses: GameCurse[];
+    /** Vragen (onderwerpen) die de zoekers niet meer mogen stellen. */
+    excludedSubjects?: string[];
+    /** Aantal komende vragen waarvoor de verstopper geen kaarten trekt. */
+    freeQuestions?: number;
     /** Gespeelde move-kaarten: de zoekers zien de oorspronkelijke halte. */
     moves?: {
         at: number;

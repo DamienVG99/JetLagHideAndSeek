@@ -12,6 +12,7 @@ import {
     ProofMedia,
     useCastingCost,
 } from "@/components/CurseCost";
+import { ExcludeQuestions } from "@/components/ExcludeQuestions";
 import { GameGuideButton } from "@/components/GameGuide";
 import {
     PhotoQuestionPicker,
@@ -984,6 +985,8 @@ const PlayCard = ({
         (effect.kind === "discard-draw" ? Number(effect.discard) : 0);
     const [discard, setDiscard] = useState<string[]>([]);
     const [target, setTarget] = useState<string | null>(null);
+    const [excluded, setExcluded] = useState<string[]>([]);
+    const excludeCount = Number(effect.excludeQuestions ?? 0);
     const casting = useCastingCost(card, others, discard);
     const pending = round.asked.find((q) => q.key === round.pendingKey);
 
@@ -1012,6 +1015,7 @@ const PlayCard = ({
         !blocked &&
         discard.length === toDiscard &&
         casting.ready &&
+        excluded.length === excludeCount &&
         (effect.kind !== "duplicate" ||
             (target !== null && !discard.includes(target)));
 
@@ -1022,6 +1026,7 @@ const PlayCard = ({
             discard,
             castingDiscard: casting.castingDiscard,
             confirmed: casting.confirmed,
+            excluded,
         };
         if (effect.kind === "duplicate") action.target = target;
         if (
@@ -1081,6 +1086,13 @@ const PlayCard = ({
                         />
                     ))}
                 </>
+            )}
+            {!blocked && excludeCount > 0 && (
+                <ExcludeQuestions
+                    count={excludeCount}
+                    selected={excluded}
+                    onChange={setExcluded}
+                />
             )}
             {!blocked && effect.kind === "duplicate" && (
                 <>
@@ -1182,6 +1194,19 @@ const CurseList = ({
                         </p>
                     )}
                     <CurseCostInfo curse={curse} />
+                    {curse.disabledCategory && (
+                        <p className="text-xs">
+                            {t(
+                                "Switched off for the next question: {category}",
+                                {
+                                    category:
+                                        CATEGORY_LABEL[
+                                            curse.disabledCategory
+                                        ] ?? curse.disabledCategory,
+                                },
+                            )}
+                        </p>
+                    )}
                     {curse.blocksQuestions && (
                         <p className="text-xs">
                             {t("No questions while it runs.")}
