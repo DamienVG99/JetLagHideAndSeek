@@ -1164,5 +1164,6 @@
     "Switched off for the next question: {category}": "Uitgezet tot de volgende vraag: {category}",
     "not allowed (curse)": "niet toegestaan (curse)",
     "Curse: {title} has no lasting effect": "Curse: {title} heeft geen blijvend effect",
-    "You travelled far enough: asking from here.": "Je bent ver genoeg gelopen: de vraag wordt hier gesteld."
+    "You travelled far enough: asking from here.": "Je bent ver genoeg gelopen: de vraag wordt hier gesteld.",
+    "You have travelled the distance of the thermometer. You can ask now.": "Je hebt de afstand van de thermometer gelopen. Je kunt nu vragen."
 }

@@ -19,7 +19,6 @@ import {
     mapGeoLocation,
     polyGeoJSON,
     questionFinishedMapData,
-    questionModified,
     questions,
 } from "@/lib/context";
 import { hiderifyQuestion } from "@/maps";
@@ -49,7 +48,6 @@ import type {
     Session,
     TeamPosition,
 } from "./game-types";
-import { curseActive } from "./game-types";
 import { testMode } from "./test-mode";
 
 // Alles wat andere bestanden uit "@/lib/game" halen, blijft hier beschikbaar.
@@ -209,67 +207,62 @@ const sharePosition = ({ latitude, longitude }: Position) => {
     });
 };
 
-/** Slechter dan dit (meters) en we stellen niet vanzelf: de zoeker kiest zelf. */
-const AUTO_ASK_ACCURACY_M = 50;
-let autoAsking = false;
+/** Thermometers waarvan de zoeker al gemeld is dat de afstand gelopen is. */
+const thermometerNotified = new Set<number>();
 
 /**
- * Thermometer: is de gekozen afstand sinds de start gelopen, dan leggen we
- * het eindpunt vast op je plek en stellen we de vraag, zonder knop. Draait
- * op elke GPS-fix, ook als de zijbalk dicht is.
+ * Thermometer: heeft de zoeker de gekozen afstand sinds de start gelopen, dan
+ * komt er één melding. Het eindpunt legt de zoeker zelf vast met de knop.
+ * Draait op elke GPS-fix, ook als de zijbalk dicht is.
  */
-const autoStopThermometer = async ({
-    latitude,
-    longitude,
-    accuracy,
-}: Position) => {
+const notifyThermometerDistance = ({ latitude, longitude }: Position) => {
     const game = gameState.get();
     const round = game?.round;
     if (
-        autoAsking ||
         !game ||
         !round ||
         game.status !== "playing" ||
         game.role !== "seeker" ||
         round.endedAt !== null ||
-        round.pendingKey !== null ||
-        round.foundClaim ||
-        serverNow.get() < round.hidingEndsAt ||
-        round.curses.some(
-            (c) => c.blocksQuestions && curseActive(c, serverNow.get()),
-        ) ||
-        (accuracy !== null && accuracy > AUTO_ASK_ACCURACY_M)
+        // De meldingen staan er pas een moment na het laden.
+        performance.now() < 3000
     ) {
         return;
     }
-    const question: any = questions
-        .get()
-        .find(
-            (q: any) =>
-                q.id === "thermometer" &&
-                q.data.startedAt &&
-                q.data.travelKm &&
-                !round.asked.some((a) => a.key === q.key),
-        );
-    if (!question) return;
-    const data = question.data;
-    const km = turf.distance([data.lngA, data.latA], [longitude, latitude], {
-        units: "kilometers",
-    });
-    if (km < data.travelKm) return;
-    autoAsking = true;
-    try {
-        data.latB = latitude;
-        data.lngB = longitude;
-        questionModified();
-        toast.info(t("You travelled far enough: asking from here."));
-        if (await pushQuestionsNow()) {
-            await sendAction({ type: "ask-question", key: question.key });
+    for (const question of questions.get() as any[]) {
+        const data = question.data;
+        if (
+            question.id !== "thermometer" ||
+            !data.startedAt ||
+            !data.travelKm ||
+            thermometerNotified.has(question.key) ||
+            round.asked.some((a) => a.key === question.key)
+        ) {
+            continue;
         }
-    } finally {
-        autoAsking = false;
+        const km = turf.distance(
+            [data.lngA, data.latA],
+            [longitude, latitude],
+            { units: "kilometers" },
+        );
+        if (km < data.travelKm) continue;
+        thermometerNotified.add(question.key);
+        toast.success(
+            t(
+                "You have travelled the distance of the thermometer. You can ask now.",
+            ),
+            { autoClose: false },
+        );
+        navigator.vibrate?.(200);
     }
 };
+
+// Ook zonder nieuwe GPS-fix controleren (de spelstand komt soms na de eerste fix).
+if (typeof window !== "undefined") {
+    setInterval(() => {
+        if (livePosition) notifyThermometerDistance(livePosition);
+    }, 5000);
+}
 
 const startLiveGps = () => {
     if (liveWatch !== null || typeof navigator === "undefined") return;
@@ -286,7 +279,7 @@ const startLiveGps = () => {
             };
             positionListeners.forEach((listener) => listener(livePosition!));
             sharePosition(livePosition);
-            autoStopThermometer(livePosition);
+            notifyThermometerDistance(livePosition);
         },
         () => {},
         { enableHighAccuracy: true, maximumAge: 10_000 },
