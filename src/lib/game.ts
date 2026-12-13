@@ -378,6 +378,144 @@ const activeLock = () => {
     return lock.stop;
 };
 
+// ---------- Dichtstbijzijnde halte vooraf bepalen ----------
+// Het zoeken naar haltes kan lang duren (grote speelgebieden, trage Overpass).
+// Staat de verstopper tijdens de verstoptijd meer dan 2 minuten stil, dan
+// zoeken we de haltes alvast, zodat vastzetten daarna meteen kan.
+
+const PREFETCH_STILL_MS = 2 * 60_000;
+const PREFETCH_MOVED_M = 25;
+/** Een voorraad haltes geldt voor posities tot zo ver van waar hij gezocht is. */
+const PREFETCH_REUSE_M = 50;
+const PREFETCH_MAX_AGE_MS = 20 * 60_000;
+
+type StopsCache = {
+    code: string;
+    filters: string;
+    lat: number;
+    lng: number;
+    at: number;
+    data: any;
+};
+let stopsCache: StopsCache | null = null;
+
+const hiderPosition = () =>
+    livePosition ??
+    (hiderMode.get() !== false
+        ? (hiderMode.get() as { latitude: number; longitude: number })
+        : null);
+
+const stopFiltersOf = (game: GameState) =>
+    game.options?.stopFilters?.length
+        ? game.options.stopFilters
+        : ["[railway=station]"];
+
+/** Haltes rond een plek (ruim zoeken; de dichtstbijzijnde telt), eventueel uit de voorraad. */
+const fetchStops = async (
+    game: GameState,
+    here: { latitude: number; longitude: number },
+    visible: boolean,
+) => {
+    const filters = stopFiltersOf(game);
+    const key = JSON.stringify(filters);
+    const cached = stopsCache;
+    if (
+        cached &&
+        cached.code === game.code &&
+        cached.filters === key &&
+        Date.now() - cached.at < PREFETCH_MAX_AGE_MS &&
+        turf.distance(
+            [cached.lng, cached.lat],
+            [here.longitude, here.latitude],
+            { units: "meters" },
+        ) <= PREFETCH_REUSE_M
+    ) {
+        return cached.data;
+    }
+    const zone = game.rules?.hidingZone;
+    const zoneMeters = zone
+        ? turf.convertLength(zone.radius, zone.unit, "meters")
+        : 1000;
+    const around = Math.max(1500, zoneMeters * 3);
+    const query = `[out:json][timeout:25];(${filters
+        .map(
+            (f) =>
+                `nwr${f}(around:${Math.round(around)},${here.latitude},${here.longitude});`,
+        )
+        .join("")});out center;`;
+    const data: any = await getOverpassData(
+        query,
+        visible ? t("Finding the nearest stop...") : undefined,
+    );
+    // Een lege uitkomst is vaak een haperende server: niet bewaren.
+    if (data?.elements?.length) {
+        stopsCache = {
+            code: game.code,
+            filters: key,
+            lat: here.latitude,
+            lng: here.longitude,
+            at: Date.now(),
+            data,
+        };
+    }
+    return data;
+};
+
+let still: {
+    lat: number;
+    lng: number;
+    since: number;
+    fetched: boolean;
+} | null = null;
+let prefetching = false;
+
+/** Elke paar seconden: staat de verstopper stil tijdens het verstoppen, zoek dan alvast haltes. */
+const maybePrefetchStops = () => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (
+        !game ||
+        !round ||
+        game.role !== "hider" ||
+        game.status !== "playing" ||
+        round.endedAt !== null ||
+        round.hiderStop ||
+        locking
+    ) {
+        still = null;
+        return;
+    }
+    const here = hiderPosition();
+    if (!here) return;
+    const moved = still
+        ? turf.distance(
+              [still.lng, still.lat],
+              [here.longitude, here.latitude],
+              { units: "meters" },
+          )
+        : Infinity;
+    if (!still || moved > PREFETCH_MOVED_M) {
+        still = {
+            lat: here.latitude,
+            lng: here.longitude,
+            since: Date.now(),
+            fetched: false,
+        };
+        return;
+    }
+    if (still.fetched || prefetching) return;
+    if (Date.now() - still.since < PREFETCH_STILL_MS) return;
+    // Eén keer per plek proberen; lukt het niet, dan zoekt het vastzetten zelf.
+    still.fetched = true;
+    prefetching = true;
+    fetchStops(game, here, false)
+        .catch(() => {})
+        .finally(() => {
+            prefetching = false;
+        });
+};
+if (typeof window !== "undefined") setInterval(maybePrefetchStops, 5000);
+
 let locking = false;
 let lockAttempts = 0;
 /** Wanneer vastzetten voor het laatst geweigerd werd (niet elke 3 s opnieuw). */
@@ -431,34 +569,16 @@ export const lockAtNearestStop = async () => {
     if (!game || !round || locking) return;
     locking = true;
     try {
-        const here =
-            livePosition ??
-            (hiderMode.get() !== false
-                ? (hiderMode.get() as { latitude: number; longitude: number })
-                : null);
+        const here = hiderPosition();
         if (!here) {
             toast.warn(t("No location: cannot lock you at a stop yet."));
             return;
         }
-        const filters = game.options?.stopFilters?.length
-            ? game.options.stopFilters
-            : ["[railway=station]"];
         const zone = game.rules?.hidingZone;
         const zoneMeters = zone
             ? turf.convertLength(zone.radius, zone.unit, "meters")
             : 1000;
-        // Ruim zoeken; de dichtstbijzijnde telt.
-        const around = Math.max(1500, zoneMeters * 3);
-        const query = `[out:json][timeout:25];(${filters
-            .map(
-                (f) =>
-                    `nwr${f}(around:${Math.round(around)},${here.latitude},${here.longitude});`,
-            )
-            .join("")});out center;`;
-        const data: any = await getOverpassData(
-            query,
-            t("Finding the nearest stop..."),
-        );
+        const data: any = await fetchStops(game, here, true);
         // Alleen haltes binnen het verstopgebied (straal rond de halte) die
         // nog kunnen: niet uitgesloten door de antwoorden tot nu toe.
         const possible = possibleArea(here);
