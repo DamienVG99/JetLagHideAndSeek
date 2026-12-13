@@ -862,7 +862,10 @@ const announcePlays = (previous: GameState | null, game: GameState) => {
         if (!shown || !entry.played || entry.by === me) continue;
         const who =
             game.players.find((p) => p.id === entry.by)?.name ?? "The hiders";
-        const text = `${who} played "${entry.played.title}"`;
+        const text =
+            entry.kind === "curse-no-effect"
+                ? `"${entry.played.title}" has no effect`
+                : `${who} played "${entry.played.title}"`;
         if (entry.played.type === "curse") toast.warn(text);
         else toast.info(text);
     }
