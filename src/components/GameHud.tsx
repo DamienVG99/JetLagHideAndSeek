@@ -307,7 +307,8 @@ export const GameHud = () => {
                         variant="outline"
                         onClick={() => setDialog("hand")}
                     >
-                        {t("Hand")} {round.handCount}/{round.handLimit ?? "?"}
+                        {t("Hand")} {round.handCount ?? 0}/
+                        {round.handLimit ?? "?"}
                     </Button>
                 )}
                 {hider && round.foundClaim && !ended && (
@@ -350,13 +351,6 @@ export const GameHud = () => {
                     >
                         {t("Found them!")}
                     </Button>
-                )}
-                {!hider && (
-                    <span className="self-center text-xs text-muted-foreground">
-                        {t("Hiders hold {cards}", {
-                            cards: cardCount(round.handCount),
-                        })}
-                    </span>
                 )}
                 {ended && host && (
                     <Button
@@ -803,7 +797,7 @@ const OfferDialog = ({
                   ? [instance]
                   : [...current, instance].slice(-offer.keep),
         );
-    const room = (round.handLimit ?? Infinity) - round.handCount;
+    const room = (round.handLimit ?? Infinity) - (round.handCount ?? 0);
     return (
         <>
             <DialogHeader>
@@ -924,12 +918,13 @@ const HandDialog = ({ round }: { round: GameRound }) => {
             <DialogHeader>
                 <DialogTitle>
                     {t("Your hand ({count}/{limit})", {
-                        count: round.handCount,
+                        count: round.handCount ?? 0,
                         limit: round.handLimit ?? "?",
                     })}
                 </DialogTitle>
                 <DialogDescription>
-                    {t("Only your team sees these cards.")} {round.deckCount}{" "}
+                    {t("Only your team sees these cards.")}{" "}
+                    {round.deckCount ?? 0}{" "}
                     {t(
                         "cards left in the deck. Time bonuses count when they are in your hand at the end of the round.",
                     )}

@@ -120,9 +120,10 @@ export type GameRound = {
     /** Vaste verstopplek: alleen voor het verstopteam, zoekers zien hem na de ronde. */
     hiderStop?: { lat: number; lng: number; name: string } | null;
     asked: AskedQuestion[];
-    deckCount: number;
-    discardCount: number;
-    handCount: number;
+    /** Null voor zoekers: de handgrootte van de verstoppers is geheim. */
+    deckCount: number | null;
+    discardCount: number | null;
+    handCount: number | null;
     handLimit: number | null;
     curses: GameCurse[];
     /** Gespeelde move-kaarten: de zoekers zien de oorspronkelijke halte. */

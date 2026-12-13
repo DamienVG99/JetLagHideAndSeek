@@ -101,6 +101,8 @@ export const payCurse = (
             at: now,
             by: me.id,
             kind: noEffect ? "curse-no-effect" : "curse-paid",
+            // Pas nu zien de zoekers de curse (het spelen zelf stond niet in hun log).
+            played: curse.card,
         }),
     });
 };
