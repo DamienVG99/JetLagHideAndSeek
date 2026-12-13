@@ -140,6 +140,7 @@ export const applyAction = (
         case "curse-done":
         case "confirm-curse":
         case "reject-curse":
+        case "curse-penalty":
             return curseAction(game, me, action, env);
     }
 };

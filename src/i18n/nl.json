@@ -1154,5 +1154,10 @@
     "We did it: send a photo": "Gedaan! Stuur een foto",
     "We did it: send a photo or video": "Gedaan! Stuur een foto of video",
     "Proof the seekers must send": "Bewijs dat de zoekers moeten sturen",
-    "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen"
+    "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen",
+    "reported a violation: bonus minutes": "meldde een overtreding: bonusminuten",
+    "rest of the round": "rest van de ronde",
+    "Seekers broke it: +{n} min": "Zoekers overtraden het: +{n} min",
+    "duration per size": "duur per grootte",
+    "hours": "uur"
 }

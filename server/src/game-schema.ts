@@ -127,6 +127,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("curse-done"), curseId: z.string() }),
     z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
     z.object({ type: z.literal("reject-curse"), curseId: z.string() }),
+    z.object({ type: z.literal("curse-penalty"), curseId: z.string() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 

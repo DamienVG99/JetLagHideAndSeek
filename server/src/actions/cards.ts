@@ -3,7 +3,12 @@
 import type { ActionEnv } from "../game-state.ts";
 import { type Game, type Player } from "../game-state.ts";
 import { type Action } from "../game-schema.ts";
-import { resolveCastingCost, valueForSize } from "../content.ts";
+import {
+    curseDurationMinutes,
+    cursePenaltyMinutes,
+    resolveCastingCost,
+    valueForSize,
+} from "../content.ts";
 import { touch, newId, requireRound, requireHiderOf } from "../game-helpers.ts";
 import {
     cardIdOf,
@@ -47,6 +52,10 @@ const playCard = (
         throw new GameError(
             "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit",
         );
+    }
+
+    if (card.noEndgame && round.endgameAt !== null) {
+        throw new GameError("Deze kaart kun je niet in de endgame spelen");
     }
 
     const discard = [...new Set(action.discard)];
@@ -458,7 +467,9 @@ const playCard = (
             break;
         }
 
-        case "curse":
+        case "curse": {
+            const curseMinutes = curseDurationMinutes(card, game.size);
+            const penaltyMinutes = cursePenaltyMinutes(card, game.size);
             round = {
                 ...round,
                 curses: [
@@ -470,9 +481,15 @@ const playCard = (
                         playedAt: now,
                         // Met een opdracht als casting cost gaat de tijd pas in na het bewijs.
                         endsAt:
-                            effect.durationMinutes && !curseCost?.pending
-                                ? now + effect.durationMinutes * 60_000
+                            curseMinutes && !curseCost?.pending
+                                ? now + curseMinutes * 60_000
                                 : null,
+                        ...(effect.untilEndOfRound
+                            ? { untilRoundEnd: true }
+                            : {}),
+                        ...(penaltyMinutes
+                            ? { penaltyMinutes, penaltyAt: null }
+                            : {}),
                         blocksQuestions: effect.blocksQuestions,
                         requiresCompletion: effect.requiresCompletion,
                         completionClaim: null,
@@ -481,11 +498,8 @@ const playCard = (
                         cost: curseCost
                             ? {
                                   ...curseCost,
-                                  ...(effect.durationMinutes
-                                      ? {
-                                            durationMinutes:
-                                                effect.durationMinutes,
-                                        }
+                                  ...(curseMinutes
+                                      ? { durationMinutes: curseMinutes }
                                       : {}),
                               }
                             : null,
@@ -493,6 +507,7 @@ const playCard = (
                 ],
             };
             break;
+        }
     }
     return { round, questions };
 };

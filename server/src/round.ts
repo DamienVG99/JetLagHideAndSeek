@@ -74,6 +74,11 @@ export type Curse = {
     endsAt: number | null;
     blocksQuestions: boolean;
     requiresCompletion: boolean;
+    /** Blijft actief tot het einde van de ronde. */
+    untilRoundEnd?: boolean;
+    /** Bonus voor de verstoppers bij een overtreding (minuten) en wanneer die gemeld is. */
+    penaltyMinutes?: number;
+    penaltyAt?: number | null;
     /** Zoekers melden dat de opdracht klaar is; verstoppers bevestigen. */
     completionClaim: {
         at: number;
@@ -111,6 +116,7 @@ export type LogEntry = {
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
+        | "curse-penalty"
         | "curse-paid"
         | "curse-no-effect";
     questionKey?: number;
@@ -138,6 +144,8 @@ export type Round = {
     offer: { cards: string[]; keep: number; questionKey: number } | null;
     /** Extra handruimte door gespeelde kaarten. */
     handLimitBonus: number;
+    /** Bonusminuten door overtredingen van curses (gemeld door de verstoppers). */
+    penaltyMinutes: number;
     curses: Curse[];
     /** Gespeelde move-kaarten, oudste eerst. */
     moves: MoveRecord[];
@@ -213,6 +221,7 @@ export const newRound = (
     hand: [],
     offer: null,
     handLimitBonus: 0,
+    penaltyMinutes: 0,
     curses: [],
     moves: [],
     endgameAt: null,
@@ -323,7 +332,9 @@ export const curseHasSteps = (curse: Curse | undefined) =>
 export const curseActive = (curse: Curse, now: number) =>
     !curse.cost?.pending &&
     curse.completedAt === null &&
-    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
+    (curse.endsAt !== null
+        ? now < curse.endsAt
+        : curse.requiresCompletion || !!curse.untilRoundEnd);
 
 /** Regels voor te late antwoorden; oudere spellen hebben ze nog niet. */
 export const lateRules = (rules: Rules) => ({

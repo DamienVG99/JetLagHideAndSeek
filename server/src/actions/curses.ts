@@ -17,7 +17,14 @@ import type { Proof } from "../content.ts";
 
 export type CurseAction = Extract<
     Action,
-    { type: "curse-pay" | "curse-done" | "confirm-curse" | "reject-curse" }
+    {
+        type:
+            | "curse-pay"
+            | "curse-done"
+            | "confirm-curse"
+            | "reject-curse"
+            | "curse-penalty";
+    }
 >;
 
 /** Bewijs voor de casting cost van een curse (foto of video, al opgeslagen). */
@@ -173,6 +180,37 @@ export const curseAction = (
 
         case "curse-done":
             return claimCurseDone(game, me.id, action.curseId, undefined, now);
+
+        case "curse-penalty": {
+            // De verstoppers melden dat de zoekers de curse overtraden: bonus.
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const curse = requireCurse(round, action.curseId);
+            if (!curse.penaltyMinutes) {
+                throw new GameError("Op deze curse staat geen bonus");
+            }
+            if (curse.cost?.pending) {
+                throw new GameError("Deze curse is nog niet ingegaan");
+            }
+            if (curse.penaltyAt != null) {
+                throw new GameError("Deze overtreding is al gemeld");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    updateCurse(
+                        {
+                            ...round,
+                            penaltyMinutes:
+                                round.penaltyMinutes + curse.penaltyMinutes,
+                        },
+                        curse.id,
+                        { penaltyAt: now },
+                    ),
+                    { at: now, by: me.id, kind: "curse-penalty" },
+                ),
+            });
+        }
 
         case "confirm-curse":
         case "reject-curse": {
