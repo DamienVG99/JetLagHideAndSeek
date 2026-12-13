@@ -911,6 +911,25 @@ const announcePlays = (previous: GameState | null, game: GameState) => {
         // Zoekers krijgen alleen curses die ingaan (bij een opdracht of
         // dobbelsteen pas na het bewijs); de rest van de kaarten is geheim.
         // Het verstopteam kent de speelregel al en negeert de betaalregel.
+        if (
+            entry.kind === "randomize" &&
+            game.role === "seeker" &&
+            (game.questions as any[]).some(
+                (q) => q?.key === entry.questionKey && q.id === "thermometer",
+            )
+        ) {
+            // Thermometer: de zoekers beginnen opnieuw met een andere afstand.
+            toast.warn(
+                game.options?.thermometerKeepStart
+                    ? t(
+                          "The hiders randomized your thermometer: keep your start point and travel the new distance.",
+                      )
+                    : t(
+                          "The hiders randomized your thermometer: start again from a new start point with the new distance.",
+                      ),
+                { autoClose: false },
+            );
+        }
         const hider = game.role === "hider";
         const shown = hider
             ? entry.kind === "play"

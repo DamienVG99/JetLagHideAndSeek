@@ -1169,5 +1169,8 @@
     "Restoring. The server restarts; this page continues in a few seconds. Backup of the previous state: {name}.": "Bezig met terugzetten. De server start opnieuw; deze pagina gaat over een paar seconden verder. Back-up van de vorige stand: {name}.",
     "Backup restored.": "Back-up teruggezet.",
     "Restore from a downloaded backup file": "Terugzetten vanuit een gedownload back-upbestand",
-    "You have travelled the distance of the thermometer. You can ask now.": "Je hebt de afstand van de thermometer gelopen. Je kunt nu vragen."
+    "You have travelled the distance of the thermometer. You can ask now.": "Je hebt de afstand van de thermometer gelopen. Je kunt nu vragen.",
+    "The hiders randomized your thermometer: start again from a new start point with the new distance.": "De verstoppers hebben je thermometer gerandomized: begin opnieuw vanaf een nieuw startpunt met de nieuwe afstand.",
+    "Randomized thermometer: seekers keep their start point (only the distance changes)": "Gerandomizede thermometer: zoekers houden hun startpunt (alleen de afstand verandert)",
+    "The hiders randomized your thermometer: keep your start point and travel the new distance.": "De verstoppers hebben je thermometer gerandomized: houd je startpunt en loop de nieuwe afstand."
 }

@@ -449,12 +449,15 @@ const Lobby = () => {
 const GameOptionsBlock = () => {
     const game = useStore(gameState)!;
     const options = game.options ?? { shareLocations: false, chat: true };
-    const toggle = (option: "shareLocations" | "chat", label: string) => (
+    const toggle = (
+        option: "shareLocations" | "chat" | "thermometerKeepStart",
+        label: string,
+    ) => (
         <label className="flex items-center gap-2 text-sm">
             <input
                 type="checkbox"
                 className="h-4 w-4"
-                checked={options[option]}
+                checked={!!options[option]}
                 onChange={(e) =>
                     sendAction({
                         type: "set-option",
@@ -473,6 +476,13 @@ const GameOptionsBlock = () => {
                 t("Teammates see each other's live location"),
             )}
             {toggle("chat", t("Messages between players"))}
+            {game.status === "lobby" &&
+                toggle(
+                    "thermometerKeepStart",
+                    t(
+                        "Randomized thermometer: seekers keep their start point (only the distance changes)",
+                    ),
+                )}
             {game.status === "lobby" && <StopFilters />}
             {game.status === "lobby" && <HidingZoneSetting />}
         </div>
