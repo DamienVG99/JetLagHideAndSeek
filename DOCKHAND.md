@@ -52,17 +52,18 @@ Bijna alle vragen (bioscopen, stations, hogesnelheidslijnen, tentacles, "dichtst
 1. Maak in Dockhand een tweede stack aan, bijvoorbeeld `jetlag-overpass`, met de inhoud van [`stack-overpass.yml`](stack-overpass.yml) (of koppel hem aan de repo met dat pad).
 2. Zet bij de omgevingsvariabelen van die stack:
 
-    | Variabele                    | Verplicht | Wat                                                                          |
-    | ---------------------------- | --------- | ---------------------------------------------------------------------------- |
-    | `JLHS_DOMAIN`                | ja        | Hetzelfde domein als de app-stack.                                           |
-    | `TRAEFIK_NETWORK`            | nee       | Hetzelfde netwerk als de app-stack. Standaard `traefik`.                     |
-    | `TRAEFIK_ENTRYPOINT`         | nee       | Idem. Standaard `websecure`.                                                 |
-    | `TRAEFIK_CERTRESOLVER`       | nee       | Idem. Standaard `le`.                                                        |
-    | `OVERPASS_PLANET_URL`        | nee       | Gebied voor de eigen Overpass-server. Standaard heel Europa (zie hieronder). |
-    | `OVERPASS_DIFF_URL`          | nee       | Bijbehorende updates. Moet bij hetzelfde gebied horen.                       |
-    | `OVERPASS_SPACE`             | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                        |
-    | `OVERPASS_IMAGE`             | nee       | Ander image. Standaard een vaste versie van `wiktorn/overpass-api`.          |
-    | `OVERPASS_PROGRESS_INTERVAL` | nee       | Seconden tussen de voortgangsregels tijdens de import. Standaard 60.         |
+    | Variabele                    | Verplicht | Wat                                                                            |
+    | ---------------------------- | --------- | ------------------------------------------------------------------------------ |
+    | `JLHS_DOMAIN`                | ja        | Hetzelfde domein als de app-stack.                                             |
+    | `TRAEFIK_NETWORK`            | nee       | Hetzelfde netwerk als de app-stack. Standaard `traefik`.                       |
+    | `TRAEFIK_ENTRYPOINT`         | nee       | Idem. Standaard `websecure`.                                                   |
+    | `TRAEFIK_CERTRESOLVER`       | nee       | Idem. Standaard `le`.                                                          |
+    | `OVERPASS_COUNTRIES`         | nee       | Landen voor de eigen Overpass-server. Standaard `netherlands` (zie hieronder). |
+    | `OVERPASS_FILTER`            | nee       | Welke tags bewaard worden (osmium-filter). Standaard zie `stack-overpass.yml`. |
+    | `OVERPASS_DIFF_URL`          | nee       | Updates van één land. Standaard leeg: geen updates.                            |
+    | `OVERPASS_SPACE`             | nee       | Maximaal geheugen per query in bytes. Standaard 4 GB.                          |
+    | `OVERPASS_IMAGE`             | nee       | Ander image. Standaard een vaste versie van `wiktorn/overpass-api`.            |
+    | `OVERPASS_PROGRESS_INTERVAL` | nee       | Seconden tussen de voortgangsregels tijdens de import. Standaard 60.           |
 
 3. Deploy hem één keer en laat hem daarna met rust. Een nieuwe versie van de app uitrollen doe je alleen in de app-stack.
 
@@ -72,15 +73,28 @@ De spelserver vindt hem via het Traefik-netwerk op `http://jetlag-overpass` (voo
 
 De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijvoorbeeld tijdens de import), dan gebruikt de app automatisch de publieke servers. Je hoeft in de app niets in te stellen.
 
-**Gebied kiezen.** Standaard importeert hij heel Europa. Dat is groot. De getallen hieronder zijn ruwe schattingen:
+**Landen kiezen.** De variabele `OVERPASS_COUNTRIES` is een lijst met landen (namen zoals op Geofabrik, gescheiden door een spatie). Standaard is dat alleen `netherlands`. Bij het importeren haalt de stack elk land op, houdt alleen de tags over die de app gebruikt (stations en haltes, spoor, wegen, grenzen, plaatsen, water en de plekken voor tentacles, matching en measuring; geen gebouwen, adressen, landgebruik of bomen) en voegt de landen samen. Dat houdt de database klein. Voorbeelden: `netherlands belgium`, `netherlands belgium germany`, of met een pad voor landen die niet direct onder `europe/` staan, zoals `europe/great-britain`. De namen staan op https://download.geofabrik.de/europe.html.
 
-| Gebied             | `OVERPASS_PLANET_URL`                                             | `OVERPASS_DIFF_URL`                                         | Schijf     | Eerste import |
-| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ------------- |
-| Europa (standaard) | `https://download.geofabrik.de/europe-latest.osm.pbf`             | `https://download.geofabrik.de/europe-updates/`             | 150–250 GB | 1–2 dagen     |
-| Benelux            | `https://download.geofabrik.de/europe/benelux-latest.osm.pbf`     | `https://download.geofabrik.de/europe/benelux-updates/`     | ~15 GB     | 1–3 uur       |
-| Nederland          | `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` | `https://download.geofabrik.de/europe/netherlands-updates/` | ~10 GB     | ~1 uur        |
+De getallen hieronder zijn ruwe schattingen van de eindgrootte van de database (geschat, niet gemeten; kijk na de eerste import met de commando's hieronder wat het echt is):
 
-Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de variabelen van de Overpass-stack om een kleiner gebied te kiezen.
+| Landen                  | Schijf (na import) | Eerste import |
+| ----------------------- | ------------------ | ------------- |
+| Nederland (standaard)   | ~3–5 GB            | ~30–60 min    |
+| Nederland + België      | ~6–10 GB           | ~1–2 uur      |
+| Nederland, België, DE   | ~20–35 GB          | ~3–6 uur      |
+| Heel Europa (gefilterd) | ~60–100 GB         | 1–2 dagen     |
+
+Tijdens de import is er tijdelijk extra ruimte nodig: de ruwe downloads worden direct na het filteren weggegooid, dus de piek is ongeveer de grootste download plus de database. Geheugen tijdens het importeren: minimaal 4 GB.
+
+**Een land toevoegen.** Overpass kan een gefilterde database niet netjes uitbreiden, dus voeg je een land toe door opnieuw te importeren. Dat is een paar stappen:
+
+1. Zet in de variabelen van de Overpass-stack `OVERPASS_COUNTRIES` op bijvoorbeeld `netherlands belgium`.
+2. Stop de Overpass-stack en verwijder het volume `jetlag-overpass-db` (zie "Ander gebied of opnieuw beginnen" hieronder).
+3. Deploy de stack opnieuw. De nieuwe import duurt kort (tabel hierboven). Tot die klaar is gebruikt de app de publieke servers.
+
+**Eigen filter.** Mis je iets in de kaart (bijvoorbeeld een soort plek die een vraag niet vindt), dan kun je `OVERPASS_FILTER` aanpassen. Dat zijn osmium-filters, `nwr/` (punten, wegen en relaties), `nw/` of `r/`, gevolgd door een tag, eventueel met waarden: `nwr/amenity=hospital,cinema`. Standaardwaarde: zie `stack-overpass.yml`. Een nieuwe filter werkt pas na opnieuw importeren.
+
+**Updates.** Standaard staat bijwerken uit (`OVERPASS_DIFF_URL` is leeg): de data is een momentopname van de dag van de import. De uurlijkse updates van Geofabrik zijn niet gefilterd en zouden de database juist weer vullen. De beheerpagina meldt daardoor "meer dan 3 uur geleden"; dat is dan normaal. Wil je toch updates met één land, zet dan `OVERPASS_DIFF_URL` op de updatemap van dat land, bijvoorbeeld `https://download.geofabrik.de/europe/netherlands-updates/`.
 
 **Volgen.** Bekijk de logs van de `overpass`-container in Dockhand. Tijdens de eerste import staat daar elke minuut een regel met de stap, hoe ver hij is en hoe lang het nog ongeveer duurt, bijvoorbeeld:
 
@@ -90,6 +104,27 @@ Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 G
 ```
 
 De stappen zijn: 1 downloaden, 2 omzetten naar het formaat van de importer, 3 importeren (verreweg de langste), 4 bijwerken met de wijzigingen sinds de download en gebieden berekenen. Bij stap 4 is er geen percentage. Om de hoeveel seconden er een regel komt, stel je in met `OVERPASS_PROGRESS_INTERVAL` (standaard 60). Staat er bij de start "Vorige import is niet afgemaakt", dan is de container tijdens de import herstart en begint hij opnieuw. Herstart of redeploy de Overpass-stack niet tijdens de import, anders begint hij opnieuw. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
+
+**Schijfgebruik controleren en ruimte vrijmaken.** Staat de schijf vol (bijvoorbeeld 700 GB voor Overpass), dan heeft de stack waarschijnlijk nog het oude standaardgebied Europa, of is er een import herhaaldelijk herstart en zijn de tussenbestanden blijven staan. Kijk eerst wat er staat (verwijdert niets):
+
+```bash
+docker system df -v | grep -E 'VOLUME|jetlag-overpass-db'
+docker exec <overpass-container> sh -c 'du -sh /db/* 2>/dev/null'
+```
+
+Staat er `planet.osm.*` of `jl-prep.sh` in `/db` en geen `init_done`, dan is de import niet klaar: die bestanden zijn tussenresultaten. Is de database (`/db/db`) groot omdat de stack met heel Europa ongefilterd is geïmporteerd, dan krijg je de ruimte alleen terug door opnieuw te beginnen met de nieuwe stack. Stappen (de data in het volume gaat dan weg, het wordt opnieuw geïmporteerd; de app gebruikt intussen de publieke servers):
+
+1. Merge de PR en haal de nieuwste `stack-overpass.yml` in Dockhand. Laat `OVERPASS_COUNTRIES` leeg (Nederland) of zet hem op je landen. Haal een oude `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` uit de variabelen, want die worden niet meer gebruikt of zetten updates aan.
+2. Stop de Overpass-stack (nog niet deployen).
+3. Verwijder het volume `jetlag-overpass-db`. In Dockhand bij Volumes, of: `docker volume rm jetlag-overpass-db`. Controleer eerst met `docker volume ls` dat het de goede is. Alleen dit volume, niet `data` van de spelserver.
+4. Deploy de Overpass-stack en volg de logs (zie "Volgen"). Daarna kun je de schijf controleren met `docker system df -v`.
+
+Ruim daarna ook ongebruikte Docker-restanten op (let op: dit verwijdert gestopte containers en ongebruikte images, nooit volumes die nog bij een stack horen):
+
+```bash
+docker image prune -a
+docker builder prune
+```
 
 **Ander gebied of opnieuw beginnen.** Stop de Overpass-stack, verwijder het volume `jetlag-overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
