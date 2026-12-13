@@ -325,6 +325,7 @@ De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overb
 ## Problemen oplossen
 
 - **"De spelserver is niet bereikbaar" (of fout 405/503 bij "Create new game").** Het verzoek naar `/api` komt bij de app aan in plaats van bij de spelserver. Controleer:
+
     1. of de container `server` draait. Lukt het ophalen niet (`denied`/`unauthorized`), zet dan het package `jetlaghideandseek-server` op GitHub op Public;
     2. of de stack de nieuwste `stack.yml` gebruikt (twee services: `app` en `server`; Overpass staat in een eigen stack);
     3. `https://` + je domein + `/api/content`: dit moet JSON geven. Zie je de app, dan mist Traefik de router `jetlag-api` (zelfde netwerk, entrypoint en certresolver als de app).
