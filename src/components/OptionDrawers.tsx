@@ -48,6 +48,7 @@ import {
     useCustomStations,
 } from "@/lib/context";
 import { currentPosition } from "@/lib/game";
+import { gameState } from "@/lib/game-core";
 import {
     cn,
     compress,
@@ -106,6 +107,16 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
 
     useEffect(() => {
         const currentDefault = $defaultUnit;
+
+        // In een spel bepaalt het spel de straal en de eenheid (bijv. 500 m);
+        // de standaardeenheid van deze telefoon mag die niet overschrijven,
+        // anders wordt 500 m ineens 500 mijl.
+        const game = gameState.get();
+        if (game?.status === "playing" && game.rules?.hidingZone) {
+            lastDefaultUnit.current = currentDefault;
+            hasSyncedInitialUnit.current = true;
+            return;
+        }
 
         if (!hasSyncedInitialUnit.current) {
             hasSyncedInitialUnit.current = true;

@@ -102,3 +102,19 @@ test("question labels in the game bar", () => {
         "Aquarium",
     );
 });
+
+test("vetoed questions are left out, with a stable key", async () => {
+    const { gameState, vetoedQuestionKeys, withoutVetoed } = await import(
+        "@/lib/game-core"
+    );
+    gameState.set({
+        round: { asked: [{ key: 2, vetoed: true }, { key: 3 }] },
+    } as any);
+    expect(vetoedQuestionKeys.get()).toBe("2");
+    expect(withoutVetoed([{ key: 1 }, { key: 2 }, { key: 3 }])).toEqual([
+        { key: 1 },
+        { key: 3 },
+    ]);
+    gameState.set(null);
+    expect(withoutVetoed([{ key: 2 }])).toEqual([{ key: 2 }]);
+});

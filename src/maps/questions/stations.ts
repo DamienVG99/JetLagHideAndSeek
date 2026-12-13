@@ -112,9 +112,18 @@ export const stationZones = (
 export const stationBoundary = async (question: StationQuestion) => {
     const stations = await findStations();
     if (!stations.length) return false;
+    // De treinlijn zoeken lukt alleen vanaf een punt (node), niet vanaf een
+    // gebouw of vlak.
+    const candidates =
+        question.type === "same-train-line"
+            ? stations.filter((x) =>
+                  String(x.properties?.id).startsWith("node/"),
+              )
+            : stations;
+    if (!candidates.length) return false;
     const seeker = turf.nearestPoint(
         turf.point([question.lng, question.lat]),
-        turf.featureCollection(stations),
+        turf.featureCollection(candidates),
     ) as Feature<Point>;
     const lineNodes =
         question.type === "same-train-line"

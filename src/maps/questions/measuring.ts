@@ -468,6 +468,7 @@ export const hiderifyMeasuring = async (
         const hiderDistance = await arcDistance(hider, hiderNearest);
 
         question.hiderCloser = hiderDistance < distance;
+        return question;
     }
 
     if (question.type === "mcdonalds" || question.type === "seven11") {
