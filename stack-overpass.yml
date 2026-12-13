@@ -18,12 +18,24 @@ services:
         environment:
             OVERPASS_MODE: init
             OVERPASS_META: "no"
-            # Standaard Nederland (~10 GB). Heel Europa kost 150-250 GB en meer
-            # tijdens de import; zet dat alleen bewust via de variabelen.
-            OVERPASS_PLANET_URL: ${OVERPASS_PLANET_URL:-https://download.geofabrik.de/europe/netherlands-latest.osm.pbf}
-            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-https://download.geofabrik.de/europe/netherlands-updates/}
-            # Geofabrik levert .pbf; de importer verwacht .osm.bz2.
-            OVERPASS_PLANET_PREPROCESS: mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf
+            # Landen (Geofabrik-namen, spatie-gescheiden), bijvoorbeeld
+            # "netherlands belgium germany" of "europe/great-britain". Zonder
+            # "/" wordt "europe/" ervoor gezet. Een land erbij = deze variabele
+            # aanpassen en de import opnieuw doen (zie DOCKHAND.md).
+            OVERPASS_COUNTRIES: ${OVERPASS_COUNTRIES:-netherlands}
+            # Alleen deze tags blijven over (osmium tags-filter). Dat scheelt
+            # veel schijf: gebouwen, adressen, landgebruik en bomen heeft de
+            # app niet nodig. Een eigen lijst mag, zie DOCKHAND.md.
+            OVERPASS_FILTER: ${OVERPASS_FILTER:-nwr/railway nwr/public_transport nw/highway nwr/amenity=hospital,cinema,library,ferry_terminal nwr/tourism=aquarium,museum,theme_park,zoo nwr/leisure=park,golf_course nwr/diplomatic nwr/aeroway nwr/natural=water,peak,coastline nwr/place r/boundary=administrative nwr/admin_level r/route=subway,light_rail nwr/highspeed nwr/brand:wikidata}
+            # Standaard zonder updates: de gefilterde data is een momentopname
+            # (ongefilterde uurlijkse wijzigingen vullen het filter weer op).
+            # Wil je toch updates (alleen verstandig bij één land), zet
+            # OVERPASS_DIFF_URL op de updatemap van Geofabrik voor dat land.
+            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-}
+            # Geofabrik levert .pbf; de importer verwacht .osm.bz2. Dit script
+            # (zie command) haalt de overige landen op, filtert, voegt samen
+            # en ruimt de tussenbestanden op.
+            OVERPASS_PLANET_PREPROCESS: bash /db/jl-prep.sh
             OVERPASS_COMPRESSION: gz
             OVERPASS_UPDATE_SLEEP: 3600
             # Nodig voor "in welk gebied ligt dit punt" (is_in).
@@ -123,6 +135,45 @@ services:
                     done
                     log "Import klaar na $$(duur $$(($$(date +%s) - start))). Overpass start nu."
                 }
+                # Het eerste land is de gewone download van het image; de rest en
+                # het filteren doet jl-prep.sh (staat in /db en wordt bij elke start
+                # opnieuw geschreven, dus een herstart gebruikt altijd de nieuwste).
+                set -- $${OVERPASS_COUNTRIES:-netherlands}
+                case "$$1" in */*) eerste=$$1 ;; *) eerste=europe/$$1 ;; esac
+                export OVERPASS_PLANET_URL="https://download.geofabrik.de/$${eerste}-latest.osm.pbf"
+                cat >/db/jl-prep.sh <<'EOS'
+                set -e
+                cd /db
+                # Land ophalen: "belgium" of "europe/great-britain".
+                halen() {
+                    case "$$1" in */*) p=$$1 ;; *) p=europe/$$1 ;; esac
+                    echo "[voorbereiden] $$p ophalen"
+                    curl -fL -o "$$2" "https://download.geofabrik.de/$$p-latest.osm.pbf"
+                }
+                # Alleen de tags uit OVERPASS_FILTER houden en het ruwe bestand meteen weggooien.
+                filteren() {
+                    echo "[voorbereiden] $$1 filteren"
+                    osmium tags-filter --overwrite -o "$$2" "$$1" $$OVERPASS_FILTER
+                    rm -f "$$1"
+                }
+                mv planet.osm.bz2 ruw0.pbf
+                filteren ruw0.pbf deel0.pbf
+                n=0
+                for c in $$(echo "$$OVERPASS_COUNTRIES" | cut -s -d' ' -f2-); do
+                    n=$$((n + 1))
+                    halen "$$c" "ruw$$n.pbf"
+                    filteren "ruw$$n.pbf" "deel$$n.pbf"
+                done
+                if [ "$$n" -gt 0 ]; then
+                    echo "[voorbereiden] landen samenvoegen"
+                    osmium merge --overwrite -o samen.pbf deel*.pbf
+                else
+                    mv deel0.pbf samen.pbf
+                fi
+                osmium cat --overwrite -o planet.osm.bz2 samen.pbf
+                rm -f samen.pbf deel*.pbf ruw*.pbf
+                echo "[voorbereiden] klaar"
+                EOS
                 # Geen voortgangsmeter van curl: die vult de logs met onleesbare regels.
                 echo no-progress-meter >"$$HOME/.curlrc"
                 voortgang &
