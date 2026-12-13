@@ -239,8 +239,19 @@ test("zelfde vraag met dezelfde waarde mag wel twee keer", () => {
     );
     g.act(s.anna.id, { type: "ask-question", key: 1 }, 31);
     g.act(s.bram.id, { type: "answer-question", key: 1, answer: true }, 32);
+    const first = g.game.round!.offer!;
+    g.act(
+        s.bram.id,
+        { type: "keep-cards", cards: first.cards.slice(0, first.keep) },
+        32,
+    );
     g.act(s.anna.id, { type: "ask-question", key: 2 }, 33);
     assert.equal(g.game.round!.asked.length, 2);
+    g.act(s.bram.id, { type: "answer-question", key: 2, answer: true }, 34);
+    // Tweede keer dezelfde vraag: dubbel zoveel kaarten trekken en houden
+    const second = g.game.round!.offer!;
+    assert.equal(second.cards.length, first.cards.length * 2);
+    assert.equal(second.keep, first.keep * 2);
 });
 
 test("hand en ontwerpvragen zijn alleen zichtbaar voor wie dat mag", () => {
