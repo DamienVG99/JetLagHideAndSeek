@@ -26,7 +26,7 @@ export { GameError };
 export * from "./game-state.ts";
 export { actionSchema, type Action } from "./game-schema.ts";
 export { answerPhoto } from "./actions/questions.ts";
-export { payCurse } from "./actions/curses.ts";
+export { payCurse, claimCurseDone, type CurseProof } from "./actions/curses.ts";
 export { viewFor } from "./game-view.ts";
 
 export const createGame = (hostName: string, now = Date.now()) => {

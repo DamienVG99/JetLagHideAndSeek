@@ -154,6 +154,11 @@ export const effectSchema = z.discriminatedUnion("kind", [
             blocksQuestions: z.boolean().default(false),
             /** Zoekers moeten een opdracht voltooien (verstopper bevestigt). */
             requiresCompletion: z.boolean().default(false),
+            /**
+             * Bewijs dat de zoekers sturen als ze de opdracht voltooid hebben
+             * (alleen met `requiresCompletion`); de verstoppers bekijken het.
+             */
+            completionProof: z.enum(PROOFS).default("none"),
         })
         .strict(),
 ]);
@@ -204,6 +209,17 @@ export const cardSchema = z
                 : kind === "curse"
                   ? "curse"
                   : "powerup";
+        if (
+            card.effect.kind === "curse" &&
+            card.effect.completionProof !== "none" &&
+            !card.effect.requiresCompletion
+        ) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["effect", "completionProof"],
+                message: "bewijs van de zoekers kan alleen bij een opdracht",
+            });
+        }
         if (card.castingCost && card.type !== "curse") {
             ctx.addIssue({
                 code: "custom",

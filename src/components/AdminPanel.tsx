@@ -671,9 +671,45 @@ const CardEditor = ({
                         )}
                         checked={!!card.effect.requiresCompletion}
                         onChange={(requiresCompletion) =>
-                            setEffect({ requiresCompletion })
+                            setEffect({
+                                requiresCompletion,
+                                ...(requiresCompletion
+                                    ? {}
+                                    : { completionProof: undefined }),
+                            })
                         }
                     />
+                    {card.effect.requiresCompletion && (
+                        <label className="flex flex-col gap-1 text-sm">
+                            {t("Proof the seekers must send")}
+                            <select
+                                className="h-10 rounded-md border border-input bg-background px-2 text-sm"
+                                value={
+                                    (card.effect.completionProof as string) ??
+                                    "none"
+                                }
+                                onChange={(e) =>
+                                    setEffect({
+                                        completionProof:
+                                            e.target.value === "none"
+                                                ? undefined
+                                                : e.target.value,
+                                    })
+                                }
+                            >
+                                <option value="none">
+                                    {t("No proof, seekers just confirm")}
+                                </option>
+                                {Object.entries(PROOFS)
+                                    .filter(([value]) => value !== "none")
+                                    .map(([value, label]) => (
+                                        <option key={value} value={value}>
+                                            {label}
+                                        </option>
+                                    ))}
+                            </select>
+                        </label>
+                    )}
                 </>
             )}
             {kind !== "time-bonus" && (

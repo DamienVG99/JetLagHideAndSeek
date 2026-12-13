@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import {
+    ClaimProofButton,
     CurseCostInfo,
     PendingCurses,
+    ProofMedia,
     useCastingCost,
 } from "@/components/CurseCost";
 import { GameGuideButton } from "@/components/GameGuide";
@@ -1183,21 +1185,36 @@ const CurseList = ({
                             {t("No questions while it runs.")}
                         </p>
                     )}
+                    {curse.completionClaim?.file && (
+                        <ProofMedia file={curse.completionClaim.file} />
+                    )}
                     {curse.requiresCompletion && (
                         <div className="flex flex-wrap items-center gap-1 pt-1">
-                            {!hider && !curse.completionClaim && (
-                                <Button
-                                    size="sm"
-                                    onClick={() =>
-                                        sendAction({
-                                            type: "curse-done",
-                                            curseId: curse.id,
-                                        })
-                                    }
-                                >
-                                    {t("We did it")}
-                                </Button>
-                            )}
+                            {!hider &&
+                                !curse.completionClaim &&
+                                curse.completionProof &&
+                                curse.completionProof !== "none" && (
+                                    <ClaimProofButton
+                                        curse={curse}
+                                        proof={curse.completionProof}
+                                    />
+                                )}
+                            {!hider &&
+                                !curse.completionClaim &&
+                                (!curse.completionProof ||
+                                    curse.completionProof === "none") && (
+                                    <Button
+                                        size="sm"
+                                        onClick={() =>
+                                            sendAction({
+                                                type: "curse-done",
+                                                curseId: curse.id,
+                                            })
+                                        }
+                                    >
+                                        {t("We did it")}
+                                    </Button>
+                                )}
                             {!hider && curse.completionClaim && (
                                 <span className="text-xs">
                                     {t("Waiting for the hiders to confirm…")}

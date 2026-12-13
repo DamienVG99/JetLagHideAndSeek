@@ -16,6 +16,8 @@
 //        (alleen het verstopteam; body = het plaatje, max 5 MB, jpeg/png/webp)
 //   POST /api/games/:code/photos?curse=ID[&roll=N]  bewijs bij de casting cost van een curse
 //        (alleen het verstopteam; body = foto (max 5 MB) of video mp4/mov/webm (max 40 MB))
+//   POST /api/games/:code/photos?curse=ID&claim=1  bewijs van de zoekers dat een curse-opdracht klaar is
+//        (alleen zoekers; als de curse bewijs vraagt)
 //   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag of bewijs
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
 import { isSeeking } from "./round.ts";
@@ -44,6 +46,8 @@ import {
     addPlayer,
     answerPhoto,
     payCurse,
+    claimCurseDone,
+    type CurseProof,
     applyAction,
     createGame,
     type Game,
@@ -469,6 +473,12 @@ export const createServer = async ({
                 ) {
                     // Bewijs bij de casting cost van een curse (foto of video)
                     const curseId = String(url.searchParams.get("curse"));
+                    // Zoekers: bewijs bij het voltooien van een curse-opdracht
+                    const claim = url.searchParams.get("claim") === "1";
+                    const apply = (g: Game, proof: CurseProof) =>
+                        claim
+                            ? claimCurseDone(g, playerId, curseId, proof.file)
+                            : payCurse(g, playerId, curseId, proof);
                     const rollParam = url.searchParams.get("roll");
                     const roll =
                         rollParam === null ? undefined : Number(rollParam);
@@ -486,7 +496,7 @@ export const createServer = async ({
                     const video = type.startsWith("video/");
                     const id = randomBytes(12).toString("hex");
                     const proof = { file: { id, type }, roll };
-                    payCurse(game, playerId, curseId, proof);
+                    apply(game, proof);
                     const bytes = await readBinary(
                         req,
                         video ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES,
@@ -496,7 +506,7 @@ export const createServer = async ({
                         throw new GameError("Dit is geen geldig bestand");
                     }
                     const fresh = loadGame(code);
-                    const next = payCurse(fresh, playerId, curseId, proof);
+                    const next = apply(fresh, proof);
                     const dir = join(store.photosDir, game.code);
                     await mkdir(dir, { recursive: true });
                     await writeFile(join(dir, id), bytes);
@@ -554,7 +564,10 @@ export const createServer = async ({
                         ].find((q) => q.photo?.id === photoId)?.photo ??
                         game.round?.curses.find(
                             (c) => c.cost?.file?.id === photoId,
-                        )?.cost?.file;
+                        )?.cost?.file ??
+                        game.round?.curses.find(
+                            (c) => c.completionClaim?.file?.id === photoId,
+                        )?.completionClaim?.file;
                     if (!photo) throw new GameError("Foto niet gevonden", 404);
                     let bytes: Buffer;
                     try {

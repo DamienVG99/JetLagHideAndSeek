@@ -1148,5 +1148,10 @@
     "Ask: I am at the end point (my location)": "Vragen: ik ben bij het eindpunt (mijn locatie)",
     "No stop found nearby: you cannot lock yet.": "Geen halte in de buurt gevonden: je kunt je nog niet vastzetten.",
     "No valid hiding zone here: the stops near you are ruled out by the answers. Move to a stop that is still possible.": "Hier is geen geldige verstopzone: de haltes bij jou zijn uitgesloten door de antwoorden. Ga naar een halte die nog mogelijk is.",
-    "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.": "Je zit {distance} m van de dichtstbijzijnde halte, buiten het verstopgebied van {radius} m. Ga binnen de straal van een halte staan om je vast te zetten."
+    "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.": "Je zit {distance} m van de dichtstbijzijnde halte, buiten het verstopgebied van {radius} m. Ga binnen de straal van een halte staan om je vast te zetten.",
+    "We did it: send a video": "Gedaan! Stuur een video",
+    "We did it: send a photo": "Gedaan! Stuur een foto",
+    "We did it: send a photo or video": "Gedaan! Stuur een foto of video",
+    "Proof the seekers must send": "Bewijs dat de zoekers moeten sturen",
+    "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen"
 }

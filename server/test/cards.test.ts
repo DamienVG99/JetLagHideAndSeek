@@ -887,3 +887,22 @@ test("move: het getal {move} van de kaart gaat voor rules.json", () => {
     const m = g.game.round!.moves[0];
     assert.equal(m.endsAt - m.at, 3 * MIN);
 });
+
+test("bewijs van de zoekers kan alleen bij een curse met opdracht", () => {
+    const card = (requiresCompletion: boolean) => ({
+        cards: [
+            {
+                id: "c",
+                type: "curse",
+                title: "C",
+                effect: {
+                    kind: "curse",
+                    requiresCompletion,
+                    completionProof: "video",
+                },
+            },
+        ],
+    });
+    assert.equal(cardsFileSchema.safeParse(card(false)).success, false);
+    assert.equal(cardsFileSchema.safeParse(card(true)).success, true);
+});

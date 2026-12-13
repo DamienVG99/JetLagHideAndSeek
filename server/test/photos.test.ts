@@ -282,3 +282,62 @@ test("bewijs bij een casting cost: video van de dobbelsteen en foto van de opdra
         200,
     );
 });
+
+test("bewijs van de zoekers bij het voltooien van een curse-opdracht", async () => {
+    const { code, host, seeker, act } = await startGame();
+    const stored = server.store.getGame(code)!;
+    stored.content!.cards.push({
+        id: "t-bewijs",
+        type: "curse" as const,
+        title: "t-bewijs",
+        text: "",
+        count: 1,
+        effect: {
+            kind: "curse" as const,
+            blocksQuestions: true,
+            requiresCompletion: true,
+            completionProof: "photo" as const,
+        },
+    } as any);
+    stored.round!.hand = ["t-bewijs#1"];
+    server.store.saveGame(stored);
+
+    const played = await act(host, { type: "play-card", card: "t-bewijs#1" });
+    assert.equal(played.status, 200, JSON.stringify(played.body));
+    const curse = played.body.game.round.curses[0];
+    assert.equal(curse.completionProof, "photo");
+
+    const claim = (token: string, bytes: Uint8Array, type: string) =>
+        fetch(`${base}/api/games/${code}/photos?curse=${curse.id}&claim=1`, {
+            method: "POST",
+            headers: { "Content-Type": type, Authorization: `Bearer ${token}` },
+            body: bytes as BodyInit,
+        });
+    // Zonder bewijs mag het niet, en verstoppers melden niets
+    assert.equal(
+        (await act(seeker, { type: "curse-done", curseId: curse.id })).status,
+        400,
+    );
+    assert.equal((await claim(host, JPEG, "image/jpeg")).status, 403);
+    // Geen echte foto
+    assert.equal((await claim(seeker, JPEG, "video/mp4")).status, 400);
+
+    const ok = await claim(seeker, JPEG, "image/jpeg");
+    assert.equal(ok.status, 200);
+    const claimed = ((await ok.json()) as any).game.round.curses[0];
+    assert.ok(claimed.completionClaim.file.id);
+    // Het verstopteam kan het bewijs bekijken
+    const res = await fetch(
+        `${base}/api/games/${code}/photos/${claimed.completionClaim.file.id}`,
+        { headers: { Authorization: `Bearer ${host}` } },
+    );
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("content-type"), "image/jpeg");
+    // Al gemeld
+    assert.equal((await claim(seeker, JPEG, "image/jpeg")).status, 400);
+    const confirmed = await act(host, {
+        type: "confirm-curse",
+        curseId: curse.id,
+    });
+    assert.equal(confirmed.status, 200);
+});
