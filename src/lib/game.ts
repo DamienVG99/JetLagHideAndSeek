@@ -13,6 +13,7 @@ import {
     hiderMode,
     hidingRadius,
     hidingRadiusUnits,
+    isLoading,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -363,12 +364,22 @@ let lockAttempts = 0;
 let lockRefusedAt = 0;
 const LOCK_RETRY_MS = 15_000;
 
-/** Het gebied dat nog mogelijk is (wat de antwoorden niet uitsluiten), of null. */
-const possibleArea = () => {
+/**
+ * Het uitgesloten gebied volgens de antwoorden, of null als dat niet
+ * betrouwbaar is: kaart nog aan het rekenen, nog niet berekend voor dit
+ * speelgebied (bijv. heel Nederland), of de verstopper zelf zit er middenin.
+ * Dan sluiten we geen haltes uit: liever een halte te veel dan niet kunnen
+ * vastzetten.
+ */
+const possibleArea = (here: { latitude: number; longitude: number }) => {
     const eliminated: any = questionFinishedMapData.get();
-    if (!eliminated?.features?.length) return null;
+    if (isLoading.get() || !eliminated?.features?.length) return null;
     try {
-        return safeUnion(turf.simplify(eliminated, { tolerance: 0.001 }));
+        const area = safeUnion(turf.simplify(eliminated, { tolerance: 0.001 }));
+        if (turf.booleanPointInPolygon([here.longitude, here.latitude], area)) {
+            return null;
+        }
+        return area;
     } catch {
         return null;
     }
@@ -430,7 +441,7 @@ export const lockAtNearestStop = async () => {
         );
         // Alleen haltes binnen het verstopgebied (straal rond de halte) die
         // nog kunnen: niet uitgesloten door de antwoorden tot nu toe.
-        const possible = possibleArea();
+        const possible = possibleArea(here);
         let nearest: HiderLock["stop"] = null;
         let best: HiderLock["stop"] = null;
         let ruledOut = 0;
