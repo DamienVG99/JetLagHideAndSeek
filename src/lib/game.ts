@@ -279,6 +279,26 @@ export const currentPosition = async (): Promise<{
     });
 };
 
+/**
+ * Waar een nieuwe vraag begint: je huidige locatie (in de testmodus de
+ * nagebootste), anders het midden van de kaart. Alleen de thermometer houdt
+ * zijn eigen start/eind-werkwijze.
+ */
+export const questionStart = async (): Promise<{
+    lat: number;
+    lng: number;
+} | null> => {
+    const position = await currentPosition();
+    if (position) return { lat: position.latitude, lng: position.longitude };
+    const center = leafletMapContext.get()?.getCenter();
+    if (!center) return null;
+    toast.info(
+        t("No location yet: the question starts in the middle of the map."),
+        { toastId: "question-start-fallback" },
+    );
+    return { lat: center.lat, lng: center.lng };
+};
+
 const pushMap = debounce(() => {
     if (!gameState.get() || !isHost.get()) return;
     const map = currentMap();
