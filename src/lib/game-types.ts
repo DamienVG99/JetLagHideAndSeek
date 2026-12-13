@@ -68,7 +68,13 @@ export type GameCurse = {
     endsAt: number | null;
     blocksQuestions: boolean;
     requiresCompletion: boolean;
-    completionClaim: { at: number; by: string } | null;
+    completionClaim: {
+        at: number;
+        by: string;
+        file?: { id: string; type: string };
+    } | null;
+    /** Bewijs dat de zoekers moeten sturen bij het voltooien. */
+    completionProof?: ProofKind;
     completedAt: number | null;
     cost: CurseCost | null;
 };

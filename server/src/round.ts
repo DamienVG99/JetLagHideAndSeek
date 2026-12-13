@@ -75,7 +75,14 @@ export type Curse = {
     blocksQuestions: boolean;
     requiresCompletion: boolean;
     /** Zoekers melden dat de opdracht klaar is; verstoppers bevestigen. */
-    completionClaim: { at: number; by: string } | null;
+    completionClaim: {
+        at: number;
+        by: string;
+        /** Bewijs van de zoekers (bestand staat in `photos/<code>/`). */
+        file?: { id: string; type: string };
+    } | null;
+    /** Welk bewijs de zoekers moeten sturen bij het voltooien. */
+    completionProof: Proof;
     completedAt: number | null;
     /** Casting cost; null = geen. */
     cost: CurseCost | null;

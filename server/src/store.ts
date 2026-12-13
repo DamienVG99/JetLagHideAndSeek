@@ -41,6 +41,7 @@ export const normalizeGame = (raw: any): Game => ({
               curses: (raw.round.curses ?? []).map((c: any) => ({
                   ...c,
                   cost: c.cost ?? null,
+                  completionProof: c.completionProof ?? "none",
               })),
               moves: raw.round.moves ?? [],
               endgameAt: raw.round.endgameAt ?? null,

@@ -249,6 +249,74 @@ export const CurseCostInfo = ({ curse }: { curse: GameCurse }) => {
     );
 };
 
+/** Zoekers: bewijs sturen dat de opdracht van een curse klaar is. */
+export const ClaimProofButton = ({
+    curse,
+    proof,
+}: {
+    curse: GameCurse;
+    proof: ProofKind;
+}) => {
+    const [busy, setBusy] = useState(false);
+    const pick = async (file: File | undefined) => {
+        if (!file) return;
+        setBusy(true);
+        try {
+            let blob: Blob = file;
+            if (file.type.startsWith("video/")) {
+                if (file.size > MAX_VIDEO_BYTES) {
+                    toast.error(
+                        t("This video is too large (max {mb} MB).", {
+                            mb: MAX_VIDEO_BYTES / 1024 / 1024,
+                        }),
+                    );
+                    return;
+                }
+            } else {
+                blob = await shrinkPhoto(file);
+            }
+            await uploadCurseProof(curse.id, blob, undefined, true);
+        } catch {
+            toast.error(t("This file could not be prepared. Try another."));
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <label
+            className={cn(
+                "flex cursor-pointer items-center justify-center rounded-md bg-primary px-3 py-1 text-sm text-primary-foreground",
+                busy && "pointer-events-none opacity-50",
+            )}
+        >
+            {busy
+                ? t("Sending…")
+                : proof === "video"
+                  ? t("We did it: send a video")
+                  : proof === "photo"
+                    ? t("We did it: send a photo")
+                    : t("We did it: send a photo or video")}
+            <input
+                type="file"
+                accept={
+                    proof === "video"
+                        ? "video/*"
+                        : proof === "photo"
+                          ? "image/*"
+                          : "image/*,video/*"
+                }
+                capture={proof === "photo-or-video" ? undefined : "environment"}
+                className="hidden"
+                disabled={busy}
+                onChange={(e) => {
+                    pick(e.target.files?.[0]);
+                    e.target.value = "";
+                }}
+            />
+        </label>
+    );
+};
+
 /** Verstoppers: bewijs (en de worp) sturen voor een curse die nog niet ingaat. */
 const ProofForm = ({ curse, cost }: { curse: GameCurse; cost: CurseCost }) => {
     const [busy, setBusy] = useState(false);

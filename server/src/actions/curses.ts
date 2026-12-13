@@ -38,6 +38,58 @@ export const proofAccepts = (proof: Proof, type: string) =>
             : false;
 
 /**
+ * Zoekers melden dat de opdracht van een curse klaar is, met bewijs als de
+ * curse dat vraagt. De verstoppers bevestigen of keuren af.
+ */
+export const claimCurseDone = (
+    game: Game,
+    playerId: string,
+    curseId: string,
+    file?: { id: string; type: string },
+    now = Date.now(),
+): Game => {
+    const me = game.players.find((p) => p.id === playerId);
+    if (!me) throw new GameError("Speler bestaat niet", 404);
+    const round = requireRound(game);
+    if (isHider(game, me)) {
+        throw new GameError("Alleen zoekers voltooien een curse", 403);
+    }
+    const curse = requireCurse(round, curseId);
+    if (!curse.requiresCompletion || !curseActive(curse, now)) {
+        throw new GameError("Deze curse hoeft niet voltooid te worden");
+    }
+    if (curse.completionClaim) {
+        throw new GameError("Al gemeld; wacht op de verstoppers");
+    }
+    const proof = curse.completionProof ?? "none";
+    if (proof !== "none") {
+        if (!file) throw new GameError("Voor deze opdracht is bewijs nodig");
+        if (!proofAccepts(proof, file.type)) {
+            throw new GameError(
+                proof === "video"
+                    ? "Voor deze opdracht is een video nodig"
+                    : "Voor deze opdracht is een foto nodig",
+            );
+        }
+    } else if (file) {
+        throw new GameError("Voor deze opdracht is geen bewijs nodig");
+    }
+    return touch({
+        ...game,
+        round: log(
+            updateCurse(round, curse.id, {
+                completionClaim: {
+                    at: now,
+                    by: me.id,
+                    ...(file ? { file } : {}),
+                },
+            }),
+            { at: now, by: me.id, kind: "curse-done-claim" },
+        ),
+    });
+};
+
+/**
  * De verstoppers betalen de casting cost van een curse (opdracht of
  * dobbelsteen) met hun bewijs. Pas daarna gaat de curse in.
  */
@@ -119,28 +171,8 @@ export const curseAction = (
         case "curse-pay":
             return payCurse(game, me.id, action.curseId, {}, now);
 
-        case "curse-done": {
-            const round = requireRound(game);
-            if (isHider(game, me)) {
-                throw new GameError("Alleen zoekers voltooien een curse", 403);
-            }
-            const curse = requireCurse(round, action.curseId);
-            if (!curse.requiresCompletion || !curseActive(curse, now)) {
-                throw new GameError("Deze curse hoeft niet voltooid te worden");
-            }
-            if (curse.completionClaim) {
-                throw new GameError("Al gemeld; wacht op de verstoppers");
-            }
-            return touch({
-                ...game,
-                round: log(
-                    updateCurse(round, curse.id, {
-                        completionClaim: { at: now, by: me.id },
-                    }),
-                    { at: now, by: me.id, kind: "curse-done-claim" },
-                ),
-            });
-        }
+        case "curse-done":
+            return claimCurseDone(game, me.id, action.curseId, undefined, now);
 
         case "confirm-curse":
         case "reject-curse": {

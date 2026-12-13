@@ -476,6 +476,7 @@ const playCard = (
                         blocksQuestions: effect.blocksQuestions,
                         requiresCompletion: effect.requiresCompletion,
                         completionClaim: null,
+                        completionProof: effect.completionProof ?? "none",
                         completedAt: null,
                         cost: curseCost
                             ? {

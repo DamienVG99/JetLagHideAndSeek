@@ -980,6 +980,8 @@ export const uploadCurseProof = async (
     curseId: string,
     proof: Blob,
     roll?: number,
+    /** Zoekers: bewijs dat de opdracht van de curse klaar is. */
+    claim = false,
 ): Promise<boolean> => {
     const session = gameSession.get();
     if (!session) return false;
@@ -987,7 +989,7 @@ export const uploadCurseProof = async (
         const res = await fetch(
             `${API}/games/${session.code}/photos?curse=${encodeURIComponent(curseId)}${
                 roll === undefined ? "" : `&roll=${roll}`
-            }`,
+            }${claim ? "&claim=1" : ""}`,
             {
                 method: "POST",
                 headers: {
