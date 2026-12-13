@@ -166,7 +166,7 @@ export const timerEvents = (
     // Alleen wat net gebeurd is (bijv. niet na een herstart van gisteren).
     const recent = (at: number) => now >= at && now - at < 2 * 60_000;
 
-    if (!round.awaitingLock && recent(round.hidingEndsAt)) {
+    if (recent(round.hidingEndsAt)) {
         events.push({
             key: `${id}:hiding`,
             to: "seekers",

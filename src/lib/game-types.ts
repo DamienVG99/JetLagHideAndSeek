@@ -120,8 +120,6 @@ export type GameRound = {
     hiderTeamId: string;
     startedAt: number;
     hidingEndsAt: number;
-    /** Verstoptijd om, maar het verstopteam is nog niet vastgezet: de zoektijd loopt nog niet. */
-    awaitingLock?: boolean;
     endedAt: number | null;
     foundClaim: { at: number; by: string } | null;
     pendingKey: number | null;

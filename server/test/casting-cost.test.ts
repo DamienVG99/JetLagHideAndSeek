@@ -129,10 +129,7 @@ const setup = (hand: string[], deck = ["bonus#9", "move#9", "veto#9"]) => {
     );
     game = applyAction(game, host.id, { type: "set-map", map: {} }, at(0));
     game = applyAction(game, host.id, { type: "start" }, at(0));
-    game = {
-        ...game,
-        round: { ...game.round!, hand, deck, awaitingLock: false },
-    };
+    game = { ...game, round: { ...game.round!, hand, deck } };
     let current: Game = game;
     return {
         anna: a.player.id,

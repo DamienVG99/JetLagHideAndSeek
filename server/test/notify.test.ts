@@ -42,7 +42,6 @@ const started = () => {
     act(host.id, { type: "set-size", size: "large" });
     const lobby = game;
     act(host.id, { type: "start" });
-    game = { ...game, round: { ...game.round!, awaitingLock: false } };
     return {
         lobby,
         host: host.id,

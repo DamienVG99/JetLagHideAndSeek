@@ -112,8 +112,6 @@ export const GameHud = () => {
     const hider = game.role === "hider";
     const ended = round.endedAt !== null;
     const hiding = !ended && now < round.hidingEndsAt;
-    // Verstoptijd om, maar het verstopteam zet zich nog vast: de zoektijd start dan pas.
-    const locking = !ended && !hiding && !!round.awaitingLock;
     const pending = round.asked.find((q) => q.key === round.pendingKey);
     const pendingDetail = pending
         ? (pending.text ??
@@ -140,21 +138,17 @@ export const GameHud = () => {
                 <span className="font-mono tabular-nums">
                     {ended
                         ? t("Found")
-                        : locking
-                          ? t("Locking at a stop…")
-                          : hiding
-                            ? t("Hiding {time}", {
-                                  time: formatDuration(
-                                      round.hidingEndsAt - now,
-                                  ),
-                              })
-                            : t("Seeking {time}", {
-                                  time: formatDuration(
-                                      now -
-                                          round.hidingEndsAt -
-                                          pausedTime(round, game.rules, now),
-                                  ),
-                              })}
+                        : hiding
+                          ? t("Hiding {time}", {
+                                time: formatDuration(round.hidingEndsAt - now),
+                            })
+                          : t("Seeking {time}", {
+                                time: formatDuration(
+                                    now -
+                                        round.hidingEndsAt -
+                                        pausedTime(round, game.rules, now),
+                                ),
+                            })}
                 </span>
             </div>
 
@@ -316,25 +310,6 @@ export const GameHud = () => {
                         }}
                     >
                         {t("Start seeking now")}
-                    </Button>
-                )}
-                {locking && host && (
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                            if (
-                                confirm(
-                                    t(
-                                        "Start seeking without waiting for the hiders to lock at a stop?",
-                                    ),
-                                )
-                            ) {
-                                sendAction({ type: "start-seeking" });
-                            }
-                        }}
-                    >
-                        {t("Start seeking anyway")}
                     </Button>
                 )}
                 {hider && (

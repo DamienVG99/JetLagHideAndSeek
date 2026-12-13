@@ -46,8 +46,6 @@ export const normalizeGame = (raw: any): Game => ({
               moves: raw.round.moves ?? [],
               endgameAt: raw.round.endgameAt ?? null,
               hiderStop: raw.round.hiderStop ?? null,
-              // Lopende rondes van een oudere versie: de zoektijd loopt al.
-              awaitingLock: raw.round.awaitingLock ?? false,
           }
         : null,
     results: (raw.results ?? []).map((r: any) => ({

@@ -114,7 +114,6 @@ export const applyAction = (
             return lobbyAction(game, me, action);
 
         case "start":
-        case "start-seeking":
         case "end-hiding":
         case "claim-found":
         case "confirm-found":

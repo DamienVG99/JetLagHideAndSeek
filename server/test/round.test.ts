@@ -25,7 +25,7 @@ const fails = (fn: () => unknown, message: RegExp) =>
     );
 
 /** Rood (host + Anna) zoekt, Blauw (Bram) verstopt zich. */
-const started = (locked = true) => {
+const started = () => {
     let { game, player: host } = createGame("Host");
     const a = addPlayer(game, "Anna");
     const b = addPlayer(a.game, "Bram");
@@ -40,10 +40,6 @@ const started = (locked = true) => {
     act(host.id, { type: "set-map", map: { location: 1 } });
     act(host.id, { type: "set-size", size: "large" });
     act(host.id, { type: "start" });
-    // De meeste tests beginnen na het vastzetten van het verstopteam.
-    if (locked) {
-        game = { ...game, round: { ...game.round!, awaitingLock: false } };
-    }
     return { game, host, anna: a.player, bram: b.player, rood, blauw };
 };
 
@@ -68,42 +64,6 @@ const run = (initial: Game) => {
         },
     };
 };
-
-test("zoektijd begint pas bij het vastzetten op een halte", () => {
-    const s = started(false);
-    const g = run(s.game);
-    assert.equal(g.game.round!.awaitingLock, true);
-    // Verstoptijd is om, maar nog niet vastgezet: zoeken kan niet.
-    fails(
-        () => g.act(s.anna.id, { type: "ask-question", key: 1 }, 31),
-        /verstoptijd/,
-    );
-    fails(() => g.act(s.anna.id, { type: "claim-found" }, 31), /verstoptijd/);
-    const stop = { lat: 51.1, lng: 5.2 };
-    g.act(
-        s.bram.id,
-        { type: "set-hider-stop", from: stop, ...stop, name: "Halte" },
-        34,
-    );
-    const round = g.game.round!;
-    assert.equal(round.awaitingLock, false);
-    assert.equal(round.hidingEndsAt, T0 + 34 * MIN);
-    // De zoektijd telt vanaf het vastzetten.
-    g.act(s.anna.id, { type: "claim-found" }, 40);
-    g.act(s.bram.id, { type: "confirm-found", location: stop }, 41);
-    assert.equal(g.game.results[0].seekingMs, 6 * MIN);
-});
-
-test("noodrem: alleen de spelleider start het zoeken zonder vastzetten", () => {
-    const s = started(false);
-    const g = run(s.game);
-    fails(() => g.act(s.host.id, { type: "start-seeking" }, 10), /al begonnen/);
-    fails(() => g.act(s.bram.id, { type: "start-seeking" }, 31), /spelleider/);
-    g.act(s.host.id, { type: "start-seeking" }, 33);
-    assert.equal(g.game.round!.awaitingLock, false);
-    assert.equal(g.game.round!.hidingEndsAt, T0 + 33 * MIN);
-    fails(() => g.act(s.host.id, { type: "start-seeking" }, 34), /al begonnen/);
-});
 
 test("ronde 1 start met verstoptijd en een geschud deck", () => {
     const { game, blauw } = started();

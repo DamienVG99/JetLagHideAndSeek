@@ -187,7 +187,6 @@ const sharePosition = ({ latitude, longitude }: Position) => {
         game.role === "seeker" &&
         !!game.round &&
         game.round.endedAt === null &&
-        !game.round.awaitingLock &&
         serverNow.get() >= game.round.hidingEndsAt;
     if (!game.options?.shareLocations && !seeking) return;
     const now = Date.now();
@@ -460,7 +459,6 @@ const maybePrefetchStops = () => {
         game.role !== "hider" ||
         game.status !== "playing" ||
         round.endedAt !== null ||
-        !round.awaitingLock ||
         round.hiderStop ||
         locking
     ) {

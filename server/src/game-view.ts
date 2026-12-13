@@ -81,7 +81,6 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             hiderTeamId: round.hiderTeamId,
             startedAt: round.startedAt,
             hidingEndsAt: round.hidingEndsAt,
-            awaitingLock: round.awaitingLock,
             endedAt: round.endedAt,
             foundClaim: round.foundClaim,
             pendingKey: round.pendingKey,

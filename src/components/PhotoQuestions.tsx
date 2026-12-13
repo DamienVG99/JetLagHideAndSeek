@@ -28,9 +28,6 @@ export const cannotAskReason = (game: GameState, now: number) => {
     if (now < round.hidingEndsAt) {
         return t("You can ask questions once the hiding time is over.");
     }
-    if (round.awaitingLock) {
-        return t("The hiders are locking at a stop; seeking starts then.");
-    }
     if (round.foundClaim) return t("First the 'found' claim must be handled.");
     if (round.pendingKey !== null) {
         return t("A question is still open; wait for the answer.");

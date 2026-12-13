@@ -46,7 +46,6 @@ export const actionSchema = z.discriminatedUnion("type", [
         enabled: z.boolean(),
     }),
     z.object({ type: z.literal("end-hiding") }),
-    z.object({ type: z.literal("start-seeking") }),
     z.object({ type: z.literal("back-to-lobby") }),
     z.object({ type: z.literal("set-map"), map: json }),
     z.object({
