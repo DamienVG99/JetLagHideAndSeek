@@ -118,9 +118,8 @@ export const GameHud = () => {
               $questions.find((q) => q.key === pending.key)?.data as any,
           ))
         : "";
-    const hasPhotos = [round.asked, ...game.results.map((r) => r.asked)].some(
-        (list) => list.some((q) => q.photo),
-    );
+    // Foto's horen bij één ronde: een nieuwe ronde begint zonder foto's.
+    const hasPhotos = round.asked.some((q) => q.photo);
 
     return (
         <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
@@ -317,7 +316,8 @@ export const GameHud = () => {
                         variant="outline"
                         onClick={() => setDialog("hand")}
                     >
-                        {t("Hand")} {round.handCount}/{round.handLimit ?? "?"}
+                        {t("Hand")} {round.handCount ?? 0}/
+                        {round.handLimit ?? "?"}
                     </Button>
                 )}
                 {hider && round.foundClaim && !ended && (
@@ -360,13 +360,6 @@ export const GameHud = () => {
                     >
                         {t("Found them!")}
                     </Button>
-                )}
-                {!hider && (
-                    <span className="self-center text-xs text-muted-foreground">
-                        {t("Hiders hold {cards}", {
-                            cards: cardCount(round.handCount),
-                        })}
-                    </span>
                 )}
                 {ended && host && (
                     <Button
@@ -693,19 +686,12 @@ const PhotoImage = ({ id, alt }: { id: string; alt: string }) => {
     return <img src={url} alt={alt} className="w-full rounded-md" />;
 };
 
-/** Alle foto's van dit spel, voor beide teams. */
+/** De foto's van de huidige ronde, voor beide teams. */
 const PhotosDialog = ({ game }: { game: GameState }) => {
-    const rounds = [
-        ...(game.round
-            ? [{ number: game.round.number, asked: game.round.asked }]
-            : []),
-        ...game.results
-            .filter((r) => r.number !== game.round?.number)
-            .map((r) => ({ number: r.number, asked: r.asked })),
-    ];
-    const photos = rounds.flatMap((r) =>
-        r.asked.filter((q) => q.photo).map((q) => ({ ...q, round: r.number })),
-    );
+    const round = game.round;
+    const photos = (round?.asked ?? [])
+        .filter((q) => q.photo)
+        .map((q) => ({ ...q, round: round!.number }));
     return (
         <>
             <DialogHeader>
@@ -820,7 +806,7 @@ const OfferDialog = ({
                   ? [instance]
                   : [...current, instance].slice(-offer.keep),
         );
-    const room = (round.handLimit ?? Infinity) - round.handCount;
+    const room = (round.handLimit ?? Infinity) - (round.handCount ?? 0);
     return (
         <>
             <DialogHeader>
@@ -941,12 +927,13 @@ const HandDialog = ({ round }: { round: GameRound }) => {
             <DialogHeader>
                 <DialogTitle>
                     {t("Your hand ({count}/{limit})", {
-                        count: round.handCount,
+                        count: round.handCount ?? 0,
                         limit: round.handLimit ?? "?",
                     })}
                 </DialogTitle>
                 <DialogDescription>
-                    {t("Only your team sees these cards.")} {round.deckCount}{" "}
+                    {t("Only your team sees these cards.")}{" "}
+                    {round.deckCount ?? 0}{" "}
                     {t(
                         "cards left in the deck. Time bonuses count when they are in your hand at the end of the round.",
                     )}

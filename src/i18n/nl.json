@@ -337,8 +337,6 @@
     "Hider mode?": "Hider mode?",
     "Hiders": "Verstoppers",
     "Hiders can end the hiding time early with “Start seeking now”.": "Verstoppers kunnen de verstoptijd eerder beëindigen met “Zoeken nu starten”.",
-    "Hiders hold": "Verstoppers hebben",
-    "Hiders hold {cards}": "Verstoppers hebben {cards}",
     "Hiders: confirm with “Yes, found”, or tap “Not found” if it is not true.": "Verstoppers: bevestig met “Ja, gevonden”, of tik op “Niet gevonden” als het niet klopt.",
     "Hiders: lock yourself on a stop with “Lock at nearest stop”. That is your hiding spot; the seekers never see it.": "Verstoppers: zet jezelf vast op een halte met “Vastzetten op dichtstbijzijnde halte”. Dat is jullie verstopplek; de zoekers zien die nooit.",
     "Hiders: tap “Answer”. The app works out the answer from your hiding spot. You can also answer manually.": "Verstoppers: tik op “Antwoorden”. De app berekent het antwoord vanaf jullie verstopplek. Je kunt ook handmatig antwoorden.",
@@ -1147,5 +1145,8 @@
     "GPS off? Set Start on the map (drag or type it), then use it as start point.": "GPS uit? Zet Start op de kaart (slepen of invullen) en gebruik die als startpunt.",
     "Ask with End on the map": "Vragen met Eind op de kaart",
     "GPS off? Set End on the map to where you are now, then ask with End on the map.": "GPS uit? Zet Eind op de kaart op waar je nu bent en vraag met Eind op de kaart.",
-    "Ask: I am at the end point (my location)": "Vragen: ik ben bij het eindpunt (mijn locatie)"
+    "Ask: I am at the end point (my location)": "Vragen: ik ben bij het eindpunt (mijn locatie)",
+    "No stop found nearby: you cannot lock yet.": "Geen halte in de buurt gevonden: je kunt je nog niet vastzetten.",
+    "No valid hiding zone here: the stops near you are ruled out by the answers. Move to a stop that is still possible.": "Hier is geen geldige verstopzone: de haltes bij jou zijn uitgesloten door de antwoorden. Ga naar een halte die nog mogelijk is.",
+    "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.": "Je zit {distance} m van de dichtstbijzijnde halte, buiten het verstopgebied van {radius} m. Ga binnen de straal van een halte staan om je vast te zetten."
 }

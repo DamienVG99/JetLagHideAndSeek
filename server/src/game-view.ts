@@ -1,7 +1,13 @@
 // Wat een speler van het spel te zien krijgt.
 import { cardText, resolveCastingCost } from "./content.ts";
 import { type Game } from "./game-state.ts";
-import { cardIdOf, handLimit, log, type LogEntry } from "./round.ts";
+import {
+    cardIdOf,
+    curseHasSteps,
+    handLimit,
+    type LogEntry,
+    type Round,
+} from "./round.ts";
 
 /** Een kaart zoals de verstoppers hem zien. */
 const cardView = (game: Game, instance: string) => {
@@ -27,12 +33,25 @@ const logView = (
     game: Game,
     { cards, played, ...entry }: LogEntry,
     showCards: boolean,
+    hideCount = false,
 ) => ({
     ...entry,
-    count: cards?.length ?? null,
+    count: cards && !hideCount ? cards.length : null,
     cards: showCards && cards ? cards.map((c) => cardView(game, c)) : null,
     played: played ? cardView(game, played) : null,
 });
+
+/**
+ * Wat de zoekers tijdens de ronde niet mogen weten over de hand van de
+ * verstoppers: trekken, houden en weggooien, en het spelen van een curse
+ * met een tussenstap (opdracht of dobbelsteen) tot de kosten betaald zijn.
+ */
+const secretFromSeekers = (round: Round, entry: LogEntry) =>
+    entry.kind === "draw" ||
+    entry.kind === "keep" ||
+    entry.kind === "discard" ||
+    (entry.kind === "play" &&
+        curseHasSteps(round.curses.find((c) => c.card === entry.played)));
 
 /**
  * Wat een speler van het spel te zien krijgt. Het deck ziet niemand; de hand
@@ -44,6 +63,8 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
     const player = game.players.find((p) => p.id === playerId);
     const hider = !!round && player?.teamId === round.hiderTeamId;
     const asked = new Set(round?.asked.map((q) => q.key) ?? []);
+    // Zoekers: geen handgrootte, geen kaarten die nog gespeeld gaan worden.
+    const hideHand = !hider && !!round && round.endedAt === null;
     return {
         ...rest,
         serverNow: now,
@@ -64,14 +85,22 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             foundClaim: round.foundClaim,
             pendingKey: round.pendingKey,
             asked: round.asked,
-            deckCount: round.deck.length,
-            discardCount: round.discard.length,
-            handCount: round.hand.length,
+            // Deck en aflegstapel verraden de handgrootte, dus ook die niet.
+            deckCount: hideHand ? null : round.deck.length,
+            discardCount: hideHand ? null : round.discard.length,
+            handCount: hideHand ? null : round.hand.length,
             handLimit: content ? handLimit(content, round) : null,
-            curses: round.curses.map((curse) => ({
-                ...curse,
-                card: cardView(game, curse.card),
-            })),
+            // Zoekers zien een curse pas als de casting cost betaald is.
+            curses: round.curses
+                .filter((curse) => !hideHand || !curse.cost?.pending)
+                .map((curse) => ({
+                    ...curse,
+                    cost:
+                        hideHand && curse.cost
+                            ? { ...curse.cost, discarded: undefined }
+                            : curse.cost,
+                    card: cardView(game, curse.card),
+                })),
             // Na een move zien de zoekers waar de verstoppers vandaan gingen.
             moves: round.moves,
             // De zoekers mogen niet weten dat de endgame loopt (pas na de ronde).
@@ -79,23 +108,27 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             // Verborgen voor zoekers tot de ronde voorbij is.
             hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
-            offer: round.offer && {
-                keep: round.offer.keep,
-                count: round.offer.cards.length,
-                questionKey: round.offer.questionKey,
-                cards: hider
-                    ? round.offer.cards.map((c) => cardView(game, c))
-                    : null,
-            },
+            offer:
+                !round.offer || hideHand
+                    ? null
+                    : {
+                          keep: round.offer.keep,
+                          count: round.offer.cards.length,
+                          questionKey: round.offer.questionKey,
+                          cards: hider
+                              ? round.offer.cards.map((c) => cardView(game, c))
+                              : null,
+                      },
             log: round.log
                 .filter(
                     (entry) =>
                         hider ||
                         round.endedAt !== null ||
                         (entry.kind !== "endgame" &&
-                            entry.kind !== "endgame-end"),
+                            entry.kind !== "endgame-end" &&
+                            !secretFromSeekers(round, entry)),
                 )
-                .map((entry) => logView(game, entry, hider)),
+                .map((entry) => logView(game, entry, hider, hideHand)),
         },
         // Na een ronde is alles openbaar: hand en hele tijdlijn.
         results: game.results.map((result) => ({

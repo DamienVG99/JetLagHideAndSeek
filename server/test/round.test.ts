@@ -259,8 +259,8 @@ test("hand en ontwerpvragen zijn alleen zichtbaar voor wie dat mag", () => {
     assert.equal(hider.role, "hider");
     assert.equal(seeker.role, "seeker");
     assert.equal(hider.round!.offer!.cards!.length, 2);
-    assert.equal(seeker.round!.offer!.cards, null);
-    assert.equal(seeker.round!.offer!.count, 2);
+    // Zoekers zien niet eens dat de verstoppers nog moeten kiezen.
+    assert.equal(seeker.round!.offer, null);
     assert.ok(seeker.round!.log.every((e) => e.cards === null));
     assert.ok(!("deck" in seeker.round!));
     assert.ok(!("content" in seeker));

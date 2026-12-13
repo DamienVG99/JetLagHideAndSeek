@@ -181,9 +181,9 @@ test("kaarten weggooien als casting cost: aantal, soort en eigenaar worden gecon
     const curse1 = g.game.round!.curses[0];
     assert.equal(curse1.cost?.kind, "discard");
     assert.ok(curseActiveAt(g, curse1.id, 32));
-    // De zoekers zien alleen hoeveel kaarten er weggingen
+    // De zoekers zien niet eens hoeveel kaarten er weggingen (handgrootte is geheim)
     const log = viewFor(g.game, g.anna).round!.log.at(-1)!;
-    assert.equal(log.count, 1);
+    assert.equal(log.count, null);
     assert.equal(log.cards, null);
 
     // Aantal hangt van de spelgrootte af (klein = 1, medium = 2)

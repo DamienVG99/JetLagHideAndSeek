@@ -78,6 +78,8 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         type: z.literal("set-hider-stop"),
+        /** Waar de verstopper nu is: de halte moet binnen het verstopgebied liggen. */
+        from: point,
         lat: z.number().min(-90).max(90),
         lng: z.number().min(-180).max(180),
         name: z.string().trim().min(1).max(120),

@@ -1,3 +1,4 @@
+import { zoneMeters } from "../src/endgame.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
@@ -425,6 +426,7 @@ test("vaste verstopplek: alleen verstoppers, na de verstoptijd, verborgen voor z
     const g = setup(["move#1"]);
     const stop = {
         type: "set-hider-stop",
+        from: { lat: 51.1, lng: 5.2 },
         lat: 51.1,
         lng: 5.2,
         name: "Halte X",
@@ -444,8 +446,29 @@ test("vaste verstopplek: alleen verstoppers, na de verstoptijd, verborgen voor z
     assert.equal(viewFor(g.game, g.anna, T0 + 32 * MIN).round!.hiderStop, null);
 });
 
+test("vastzetten buiten het verstopgebied wordt geweigerd", () => {
+    const g = setup([]);
+    const radiusM = zoneMeters(g.game)!;
+    assert.ok(radiusM > 0);
+    const far = {
+        type: "set-hider-stop",
+        // ruim buiten de straal (1 graad breedte is ~111 km)
+        from: { lat: 52.1, lng: 5.2 },
+        lat: 51.1,
+        lng: 5.2,
+        name: "Halte X",
+    };
+    fails(() => g.act(g.bram, far, 31), /buiten het verstopgebied/);
+    assert.equal(g.game.round!.hiderStop, null);
+    // Net binnen de straal (een straal, geen diameter) lukt wel.
+    const degrees = (radiusM * 0.9) / 111_000;
+    g.act(g.bram, { ...far, from: { lat: 51.1 + degrees, lng: 5.2 } }, 32);
+    assert.equal(g.game.round!.hiderStop!.name, "Halte X");
+});
+
 const stopX = {
     type: "set-hider-stop",
+    from: { lat: 51.1, lng: 5.2 },
     lat: 51.1,
     lng: 5.2,
     name: "Halte X",
@@ -543,7 +566,13 @@ test("confirm-found gebruikt de vaste plek voor de tijdlijn en toont hem aan zoe
     const g = setup([]);
     g.act(
         g.bram,
-        { type: "set-hider-stop", lat: 51.1, lng: 5.2, name: "Halte X" },
+        {
+            type: "set-hider-stop",
+            from: { lat: 51.1, lng: 5.2 },
+            lat: 51.1,
+            lng: 5.2,
+            name: "Halte X",
+        },
         31,
     );
     g.act(g.anna, { type: "claim-found" }, 40);

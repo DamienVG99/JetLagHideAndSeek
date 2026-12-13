@@ -305,6 +305,13 @@ export const mergeQuestions = (
 export const handLimit = (content: GameContent, round?: Round) =>
     content.rules.handLimit + (round?.handLimitBonus ?? 0);
 
+/**
+ * Heeft deze curse een casting cost met een tussenstap (opdracht of
+ * dobbelsteen)? Zoekers zien zo'n curse pas als de kosten betaald zijn.
+ */
+export const curseHasSteps = (curse: Curse | undefined) =>
+    curse?.cost?.kind === "task" || curse?.cost?.kind === "dice";
+
 /** Loopt deze curse nog? */
 export const curseActive = (curse: Curse, now: number) =>
     !curse.cost?.pending &&

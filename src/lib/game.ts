@@ -17,10 +17,12 @@ import {
     mapGeoJSON,
     mapGeoLocation,
     polyGeoJSON,
+    questionFinishedMapData,
     questions,
 } from "@/lib/context";
 import { hiderifyQuestion } from "@/maps";
 import { getOverpassData } from "@/maps/api";
+import { safeUnion } from "@/maps/geo-utils";
 import { questionSchema, questionsSchema } from "@/maps/schema";
 
 import {
@@ -357,6 +359,38 @@ const activeLock = () => {
 
 let locking = false;
 let lockAttempts = 0;
+/** Wanneer vastzetten voor het laatst geweigerd werd (niet elke 3 s opnieuw). */
+let lockRefusedAt = 0;
+const LOCK_RETRY_MS = 15_000;
+
+/** Het gebied dat nog mogelijk is (wat de antwoorden niet uitsluiten), of null. */
+const possibleArea = () => {
+    const eliminated: any = questionFinishedMapData.get();
+    if (!eliminated?.features?.length) return null;
+    try {
+        return safeUnion(turf.simplify(eliminated, { tolerance: 0.001 }));
+    } catch {
+        return null;
+    }
+};
+
+/** Een halte kan nog als zijn cirkel niet helemaal in het uitgesloten gebied valt. */
+const stopStillPossible = (
+    stop: { lat: number; lng: number },
+    eliminated: any,
+    radiusM: number,
+) => {
+    if (!eliminated) return true;
+    try {
+        const circle = turf.circle([stop.lng, stop.lat], radiusM, {
+            steps: 32,
+            units: "meters",
+        });
+        return !turf.booleanWithin(circle, eliminated);
+    } catch {
+        return true;
+    }
+};
 const MAX_LOCK_ATTEMPTS = 5;
 
 /** Zoekt de dichtstbijzijnde halte en zet de verstopper daar vast. */
@@ -394,7 +428,12 @@ export const lockAtNearestStop = async () => {
             query,
             t("Finding the nearest stop..."),
         );
+        // Alleen haltes binnen het verstopgebied (straal rond de halte) die
+        // nog kunnen: niet uitgesloten door de antwoorden tot nu toe.
+        const possible = possibleArea();
+        let nearest: HiderLock["stop"] = null;
         let best: HiderLock["stop"] = null;
+        let ruledOut = 0;
         for (const element of data?.elements ?? []) {
             const lat = element.lat ?? element.center?.lat;
             const lng = element.lon ?? element.center?.lon;
@@ -404,36 +443,45 @@ export const lockAtNearestStop = async () => {
                 [lng, lat],
                 { units: "meters" },
             );
-            if (!best || distanceM < best.distanceM) {
-                best = {
-                    lat,
-                    lng,
-                    name: element.tags?.name ?? t("Unnamed stop"),
-                    distanceM,
-                };
+            const stop = {
+                lat,
+                lng,
+                name: element.tags?.name ?? t("Unnamed stop"),
+                distanceM,
+            };
+            if (!nearest || distanceM < nearest.distanceM) nearest = stop;
+            if (zone && distanceM > zoneMeters) continue;
+            if (!stopStillPossible(stop, possible, zoneMeters)) {
+                ruledOut++;
+                continue;
             }
+            if (!best || distanceM < best.distanceM) best = stop;
         }
-        if (!best && ++lockAttempts < MAX_LOCK_ATTEMPTS) {
+        if (!nearest && ++lockAttempts < MAX_LOCK_ATTEMPTS) {
             // Lege uitkomst is vaak een haperende Overpass-server: straks
-            // opnieuw proberen (maybeLock), niet meteen op de GPS vastzetten.
+            // opnieuw proberen (maybeLock).
             return;
         }
         if (!best) {
-            // Ook na herhaald zoeken geen halte: dan de huidige plek.
-            best = {
-                lat: here.latitude,
-                lng: here.longitude,
-                name: t("Your location (no stop found)"),
-                distanceM: 0,
-            };
-            toast.warn(t("No stop found nearby: locked at your location."));
-        } else if (zone && best.distanceM > zoneMeters) {
+            // Niet vastzetten: eerst naar een geldige zone lopen.
+            lockRefusedAt = Date.now();
             toast.warn(
-                t(
-                    "You are {distance} m from {stop}, outside its hiding zone.",
-                    { distance: Math.round(best.distanceM), stop: best.name },
-                ),
+                !nearest
+                    ? t("No stop found nearby: you cannot lock yet.")
+                    : ruledOut
+                      ? t(
+                            "No valid hiding zone here: the stops near you are ruled out by the answers. Move to a stop that is still possible.",
+                        )
+                      : t(
+                            "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.",
+                            {
+                                distance: Math.round(nearest.distanceM),
+                                radius: Math.round(zoneMeters),
+                            },
+                        ),
+                { toastId: "lock-refused" },
             );
+            return;
         }
         lockAttempts = 0;
         // Een andere telefoon van het team kan al vastgezet hebben tijdens het zoeken.
@@ -444,8 +492,12 @@ export const lockAtNearestStop = async () => {
             lat: best.lat,
             lng: best.lng,
             name: best.name,
+            from: { lat: here.latitude, lng: here.longitude },
         });
-        if (sent !== true) return;
+        if (sent !== true) {
+            lockRefusedAt = Date.now();
+            return;
+        }
         hiderLock.set({ code: game.code, round: round.number, stop: best });
         hiderMode.set({ latitude: best.lat, longitude: best.lng });
         toast.info(t("Locked at {stop}.", { stop: best.name }));
@@ -471,6 +523,7 @@ const maybeLock = () => {
     const lock = hiderLock.get();
     const sameRound = lock?.code === game.code && lock.round === round.number;
     if (round.hiderStop) return;
+    if (Date.now() - lockRefusedAt < LOCK_RETRY_MS) return;
     // Losgemaakt door een move-kaart: de verstopper zet zelf opnieuw vast.
     if (sameRound) return;
     lockAtNearestStop();
