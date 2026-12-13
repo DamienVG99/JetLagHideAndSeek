@@ -44,7 +44,20 @@ const finishAnswer = (
         ]!;
     // Te laat: volgens de regels geen kaarten voor dit antwoord.
     const noCards = late && lateRules(game.content!.rules).noCards;
-    const drawn = noCards ? [] : round.deck.slice(0, categoryRules.draw);
+    // Een vraag die deze ronde al eerder gesteld is (zelfde soort en waarde)
+    // levert dubbel zoveel kaarten op om te trekken en te houden.
+    const repeated =
+        !!asked.subject &&
+        round.asked
+            .slice(
+                0,
+                round.asked.findIndex((q) => q.key === asked.key),
+            )
+            .some((q) => q.subject === asked.subject && !q.vetoed);
+    const factor = repeated ? 2 : 1;
+    const drawn = noCards
+        ? []
+        : round.deck.slice(0, categoryRules.draw * factor);
     let next: Round = {
         ...round,
         pendingKey: null,
@@ -57,7 +70,7 @@ const finishAnswer = (
         offer: drawn.length
             ? {
                   cards: drawn,
-                  keep: Math.min(categoryRules.keep, drawn.length),
+                  keep: Math.min(categoryRules.keep * factor, drawn.length),
                   questionKey: asked.key,
               }
             : null,

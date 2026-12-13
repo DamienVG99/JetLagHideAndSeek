@@ -199,7 +199,7 @@ Kaarten zonder `expansion` horen bij het basisspel. In de lobby zet de spelleide
 
 Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. Bij `categories` hoef je alleen in te vullen wat afwijkt, bijvoorbeeld `"large": { "categories": { "photo": { "answerMinutes": 30 } } }` voor een andere antwoordtijd (op de beheerpagina: "Antwoordtijd bij deze grootte"). De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
 
-Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. Dezelfde vraag mag meerdere keren per ronde; de verstopper krijgt dan telkens opnieuw kaarten (`uniqueQuestions` in oudere `rules.json` wordt genegeerd).
+Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. Dezelfde vraag mag meerdere keren per ronde; de verstopper trekt en houdt dan dubbel zoveel kaarten (`draw` en `keep` maal 2) (`uniqueQuestions` in oudere `rules.json` wordt genegeerd).
 
 Het gevolg van een te laat antwoord stel je in met `"lateAnswer": { "pauseHiderTime": true, "noCards": true }`: met `pauseHiderTime` staat de verstoptijd (de zoektijd die de score vormt) stil van de deadline tot het antwoord er is, en met `noCards` krijgen de verstoppers geen kaarten voor dat antwoord. Laat je het blok weg, dan gelden beide als aan; zet een waarde op `false` om dat gevolg uit te zetten. Ook op de beheerpagina in te stellen.
 
