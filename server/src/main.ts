@@ -1,3 +1,4 @@
+import { type BackupData, restoreFiles } from "./backup.ts";
 import { createServer } from "./server.ts";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -9,10 +10,20 @@ if (!adminPassword)
 // Dagelijkse back-up (servertijd); BACKUP_KEEP=0 zet ze uit.
 const backupKeep = Number(process.env.BACKUP_KEEP ?? 7);
 const backupHour = Number(process.env.BACKUP_HOUR ?? 4);
-const server = await createServer({
+let server: Awaited<ReturnType<typeof createServer>>;
+// Terugzetten vanaf de beheerpagina: server sluiten, bestanden vervangen en
+// stoppen; Docker (restart: unless-stopped) start hem met de nieuwe gegevens.
+const onRestore = async (data: BackupData) => {
+    await server.close();
+    await restoreFiles(data, dataDir);
+    console.log("Back-up teruggezet; de server start opnieuw");
+    process.exit(0);
+};
+server = await createServer({
     dataDir,
     adminPassword,
     pushSubject: process.env.PUSH_SUBJECT,
+    onRestore,
     trustedProxies: Number(process.env.TRUSTED_PROXIES ?? 1),
     backupKeep: Number.isFinite(backupKeep) ? backupKeep : 7,
     backupHour: Number.isFinite(backupHour) ? backupHour : 4,

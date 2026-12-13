@@ -5,11 +5,13 @@ import {
     mkdir,
     readdir,
     readFile,
+    rename,
     rm,
     stat,
     writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { GameError } from "./errors.ts";
 import type { Store } from "./store.ts";
@@ -63,7 +65,6 @@ export const createBackup = async (
     });
     // Eerst tijdelijk, dan in één keer op zijn plek.
     await writeFile(`${target}.tmp`, text);
-    const { rename } = await import("node:fs/promises");
     await rename(`${target}.tmp`, target);
     return { name, size: text.length, createdAt: now.getTime() };
 };
@@ -106,17 +107,64 @@ export const readBackup = async (dataDir: string, name: string) => {
     }
 };
 
-/** Zet een back-up terug in `targetDir` (de server moet dan uit staan). */
-export const restoreBackup = async (backupFile: string, targetDir: string) => {
-    const data = JSON.parse(await readFile(backupFile, "utf8"));
-    if (data?.format !== FORMAT || typeof data.files !== "object")
-        throw new Error("Geen geldig back-upbestand");
+export type BackupData = { format: number; files: Record<string, string> };
+
+/** Leest en controleert de opbouw van een back-upbestand. */
+export const parseBackup = (text: string): BackupData => {
+    let data: any;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        throw new GameError("Dit is geen geldig back-upbestand");
+    }
+    if (
+        data?.format !== FORMAT ||
+        typeof data.files !== "object" ||
+        data.files === null ||
+        typeof data.files[DB_FILE] !== "string"
+    ) {
+        throw new GameError("Dit is geen geldig back-upbestand");
+    }
+    return data;
+};
+
+/** Controleert of de database in de back-up heel is, vóór er iets verandert. */
+export const verifyBackup = async (data: BackupData, workDir: string) => {
+    await mkdir(workDir, { recursive: true });
+    const tmp = join(workDir, `verify-${Date.now()}.sqlite.tmp`);
+    try {
+        await writeFile(tmp, Buffer.from(data.files[DB_FILE], "base64"));
+        const db = new DatabaseSync(tmp, { readOnly: true });
+        try {
+            const check = db.prepare("PRAGMA integrity_check").get() as any;
+            const games = db
+                .prepare(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name='games'",
+                )
+                .get();
+            if (check?.integrity_check !== "ok" || !games)
+                throw new Error("kapot");
+        } finally {
+            db.close();
+        }
+    } catch {
+        throw new GameError("De database in deze back-up is beschadigd");
+    } finally {
+        await rm(tmp, { force: true });
+    }
+};
+
+/** Schrijft de bestanden uit een back-up naar `targetDir` (server uit of gesloten). */
+export const restoreFiles = async (data: BackupData, targetDir: string) => {
     await mkdir(targetDir, { recursive: true });
     const allowed = new Set<string>([DB_FILE, ...PLAIN_FILES]);
     const restored: string[] = [];
     for (const [name, b64] of Object.entries<string>(data.files)) {
         if (!allowed.has(name)) continue;
-        await writeFile(join(targetDir, name), Buffer.from(b64, "base64"));
+        // Eerst tijdelijk, dan in één keer op zijn plek.
+        const target = join(targetDir, name);
+        await writeFile(`${target}.tmp`, Buffer.from(b64, "base64"));
+        await rename(`${target}.tmp`, target);
         restored.push(name);
     }
     // Oude WAL-bestanden horen bij de vorige database.
@@ -124,6 +172,10 @@ export const restoreBackup = async (backupFile: string, targetDir: string) => {
     await rm(join(targetDir, `${DB_FILE}-shm`), { force: true });
     return restored;
 };
+
+/** Zet een back-upbestand terug in `targetDir` (de server moet dan uit staan). */
+export const restoreBackup = async (backupFile: string, targetDir: string) =>
+    restoreFiles(parseBackup(await readFile(backupFile, "utf8")), targetDir);
 
 /**
  * Dagelijkse back-up op `hour` (lokale tijd van de server). Controleert elke

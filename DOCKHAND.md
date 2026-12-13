@@ -211,14 +211,14 @@ Het gevolg van een te laat antwoord stel je in met `"lateAnswer": { "pauseHiderT
 
 _Automatisch:_ de server maakt elke nacht (standaard om 04:00 servertijd) een back-up in `/data/backups/data/`: één JSON-bestand met een consistente kopie van de database (`VACUUM INTO`, ook tijdens een spel) en de kaart-, regel- en sleutelbestanden. De laatste 7 blijven bewaard. Instellen met omgevingsvariabelen van de `server`-service: `BACKUP_KEEP` (aantal bewaren, `0` = uit) en `BACKUP_HOUR` (uur, 0-23); in de stack zijn dat `JLHS_BACKUP_KEEP` en `JLHS_BACKUP_HOUR`. Op de beheerpagina, tab **Back-ups**, zie je de lijst, kun je een back-up downloaden en er direct een maken. Download ze af en toe: een back-up op hetzelfde volume helpt niet als de schijf kapotgaat.
 
-_Terugzetten_ uit zo'n bestand: stop eerst de stack, zet het bestand in de huidige map en draai het terugzetscript met het image van de spelserver (het overschrijft de bestanden in het volume):
+_Terugzetten:_ op de beheerpagina, tab **Back-ups**, klik je bij een back-up op **Terugzetten**, of kies je onderaan een eerder gedownload bestand (bijvoorbeeld op een nieuwe server). Na een bevestiging controleert de server of de back-up heel is, maakt hij eerst zelf een back-up van de huidige stand (zodat je dit kunt terugdraaien), vervangt dan spellen, kaarten, regels en sleutels voor meldingen en start zichzelf opnieuw (Docker doet dat door `restart: unless-stopped`). Iedereen wordt even losgekoppeld; de pagina gaat daarna zelf weer verder. Werkt de beheerpagina niet meer, dan kan het ook met de opdrachtregel: stop de stack, zet het bestand in de huidige map en draai
 
 ```bash
 docker run --rm --user node -v jetlag_data:/data -v "$PWD":/backup <serverimage> \
   node src/restore-cli.ts /backup/backup-2030-01-01T04-00-00-000Z.json /data
 ```
 
-Start daarna de stack weer.
+en start de stack weer.
 
 _Volledige kopie van het volume_ (bijvoorbeeld voor een verhuizing; de volumenaam is `<stacknaam>_data`, bijvoorbeeld `jetlag_data`):
 
