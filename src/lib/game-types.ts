@@ -86,6 +86,14 @@ export type GameCurse = {
     endsAt: number | null;
     blocksQuestions: boolean;
     requiresCompletion: boolean;
+    /** Blijft actief tot het einde van de ronde. */
+    untilRoundEnd?: boolean;
+    /** Elke gestelde vraag loot opnieuw; dit is de categorie die nu uitstaat. */
+    randomCategory?: boolean;
+    disabledCategory?: string;
+    /** Bonus (minuten) voor de verstoppers bij een overtreding, en wanneer die gemeld is. */
+    penaltyMinutes?: number;
+    penaltyAt?: number | null;
     completionClaim: {
         at: number;
         by: string;
@@ -100,7 +108,9 @@ export type GameCurse = {
 export const curseActive = (curse: GameCurse, now: number) =>
     !curse.cost?.pending &&
     curse.completedAt === null &&
-    (curse.endsAt !== null ? now < curse.endsAt : curse.requiresCompletion);
+    (curse.endsAt !== null
+        ? now < curse.endsAt
+        : curse.requiresCompletion || !!curse.untilRoundEnd);
 export type LogEntry = {
     at: number;
     by: string | null;
@@ -124,6 +134,7 @@ export type LogEntry = {
         | "curse-done-claim"
         | "curse-done"
         | "curse-done-reject"
+        | "curse-penalty"
         | "curse-paid"
         | "curse-no-effect";
     questionKey?: number;
@@ -150,6 +161,10 @@ export type GameRound = {
     handCount: number | null;
     handLimit: number | null;
     curses: GameCurse[];
+    /** Vragen (onderwerpen) die de zoekers niet meer mogen stellen. */
+    excludedSubjects?: string[];
+    /** Aantal komende vragen waarvoor de verstopper geen kaarten trekt. */
+    freeQuestions?: number;
     /** Gespeelde move-kaarten: de zoekers zien de oorspronkelijke halte. */
     moves?: {
         at: number;

@@ -1155,5 +1155,13 @@
     "We did it: send a photo or video": "Gedaan! Stuur een foto of video",
     "Proof the seekers must send": "Bewijs dat de zoekers moeten sturen",
     "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen",
+    "reported a violation: bonus minutes": "meldde een overtreding: bonusminuten",
+    "rest of the round": "rest van de ronde",
+    "Seekers broke it: +{n} min": "Zoekers overtraden het: +{n} min",
+    "duration per size": "duur per grootte",
+    "hours": "uur",
+    "Choose {n} questions from different categories that the seekers can no longer ask ({chosen}/{n}):": "Kies {n} vragen uit verschillende categorieën die de zoekers niet meer mogen stellen ({chosen}/{n}):",
+    "Switched off for the next question: {category}": "Uitgezet tot de volgende vraag: {category}",
+    "not allowed (curse)": "niet toegestaan (curse)",
     "Curse: {title} has no lasting effect": "Curse: {title} heeft geen blijvend effect"
 }

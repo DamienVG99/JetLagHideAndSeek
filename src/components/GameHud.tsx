@@ -12,6 +12,7 @@ import {
     ProofMedia,
     useCastingCost,
 } from "@/components/CurseCost";
+import { ExcludeQuestions } from "@/components/ExcludeQuestions";
 import { GameGuideButton } from "@/components/GameGuide";
 import {
     PhotoQuestionPicker,
@@ -984,6 +985,8 @@ const PlayCard = ({
         (effect.kind === "discard-draw" ? Number(effect.discard) : 0);
     const [discard, setDiscard] = useState<string[]>([]);
     const [target, setTarget] = useState<string | null>(null);
+    const [excluded, setExcluded] = useState<string[]>([]);
+    const excludeCount = Number(effect.excludeQuestions ?? 0);
     const casting = useCastingCost(card, others, discard);
     const pending = round.asked.find((q) => q.key === round.pendingKey);
 
@@ -1012,6 +1015,7 @@ const PlayCard = ({
         !blocked &&
         discard.length === toDiscard &&
         casting.ready &&
+        excluded.length === excludeCount &&
         (effect.kind !== "duplicate" ||
             (target !== null && !discard.includes(target)));
 
@@ -1022,6 +1026,7 @@ const PlayCard = ({
             discard,
             castingDiscard: casting.castingDiscard,
             confirmed: casting.confirmed,
+            excluded,
         };
         if (effect.kind === "duplicate") action.target = target;
         if (
@@ -1081,6 +1086,13 @@ const PlayCard = ({
                         />
                     ))}
                 </>
+            )}
+            {!blocked && excludeCount > 0 && (
+                <ExcludeQuestions
+                    count={excludeCount}
+                    selected={excluded}
+                    onChange={setExcluded}
+                />
             )}
             {!blocked && effect.kind === "duplicate" && (
                 <>
@@ -1171,7 +1183,9 @@ const CurseList = ({
                         <span className="font-mono tabular-nums">
                             {curse.endsAt !== null
                                 ? formatDuration(curse.endsAt - now)
-                                : t("until done")}
+                                : curse.untilRoundEnd
+                                  ? t("rest of the round")
+                                  : t("until done")}
                         </span>
                     </div>
                     {curse.card.text && (
@@ -1180,10 +1194,39 @@ const CurseList = ({
                         </p>
                     )}
                     <CurseCostInfo curse={curse} />
+                    {curse.disabledCategory && (
+                        <p className="text-xs">
+                            {t(
+                                "Switched off for the next question: {category}",
+                                {
+                                    category:
+                                        CATEGORY_LABEL[
+                                            curse.disabledCategory
+                                        ] ?? curse.disabledCategory,
+                                },
+                            )}
+                        </p>
+                    )}
                     {curse.blocksQuestions && (
                         <p className="text-xs">
                             {t("No questions while it runs.")}
                         </p>
+                    )}
+                    {hider && !!curse.penaltyMinutes && !curse.penaltyAt && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                sendAction({
+                                    type: "curse-penalty",
+                                    curseId: curse.id,
+                                })
+                            }
+                        >
+                            {t("Seekers broke it: +{n} min", {
+                                n: curse.penaltyMinutes,
+                            })}
+                        </Button>
                     )}
                     {curse.completionClaim?.file && (
                         <ProofMedia file={curse.completionClaim.file} />
@@ -1282,6 +1325,7 @@ const LOG_TEXT: Record<string, string> = {
     "curse-done-claim": t("says the curse is done"),
     "curse-done": t("confirmed the curse is done"),
     "curse-done-reject": t("says the curse is not done yet"),
+    "curse-penalty": t("reported a violation: bonus minutes"),
     "curse-paid": t("paid the casting cost: the curse starts"),
     "curse-no-effect": t("paid the casting cost: the curse has no effect"),
 };

@@ -117,6 +117,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         castingDiscard: z.array(z.string()).max(20).default([]),
         /** Curse: de verstoppers bevestigen dat de voorwaarde voor de zoekers klopt. */
         confirmed: z.boolean().default(false),
+        /** Curse "vragen uitsluiten": de gekozen vragen (onderwerpen). */
+        excluded: z.array(z.string().min(1).max(100)).max(10).default([]),
         /** Doelkaart voor "dupliceren". */
         target: z.string().optional(),
         /** Nieuwe vraag bij "willekeurige vraag". */
@@ -127,6 +129,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("curse-done"), curseId: z.string() }),
     z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
     z.object({ type: z.literal("reject-curse"), curseId: z.string() }),
+    z.object({ type: z.literal("curse-penalty"), curseId: z.string() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 

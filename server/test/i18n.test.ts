@@ -25,7 +25,7 @@ test("elke GameError-tekst in de code heeft een Engelse vertaling", async () => 
     const { readdir, readFile } = await import("node:fs/promises");
     const dir = new URL("../src/", import.meta.url);
     const missing: string[] = [];
-    for (const file of await readdir(dir)) {
+    for (const file of await readdir(dir, { recursive: true })) {
         if (!file.endsWith(".ts")) continue;
         const source = await readFile(new URL(file, dir), "utf8");
         for (const m of source.matchAll(

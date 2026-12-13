@@ -22,6 +22,7 @@ export const APP_CATEGORIES = [
 export const CATEGORIES = [...APP_CATEGORIES, "photo"] as const;
 export type Category = (typeof CATEGORIES)[number];
 
+const variableName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/);
 const count = z.number().int().min(0);
 const positive = z.number().positive();
 
@@ -148,8 +149,44 @@ export const effectSchema = z.discriminatedUnion("kind", [
     z
         .object({
             kind: z.literal("curse"),
-            /** Hoe lang de curse loopt; leeg = tot hij voltooid is. */
-            durationMinutes: positive.optional(),
+            /** Hoe lang de curse loopt, in minuten (per spelgrootte of voor alle). */
+            durationMinutes: perSize(positive).optional(),
+            /**
+             * Of de looptijd uit een getal van de kaart komt (`variables`),
+             * bijv. "x1": dan staat die er maar op één plek, en de eenheid
+             * hieronder zegt of het minuten of uren zijn.
+             */
+            durationVariable: variableName.optional(),
+            durationUnit: z.enum(["minutes", "hours"]).default("minutes"),
+            /** De volgende zoveel vragen zijn gratis: de verstopper trekt dan geen kaarten. */
+            freeQuestions: z.number().int().min(1).optional(),
+            /** Bij de volgende zoveel vragen trekt de verstopper extra kaarten (houden blijft gelijk). */
+            extraDraw: z
+                .object({
+                    questions: z.number().int().min(1),
+                    draw: z.number().int().min(1),
+                })
+                .strict()
+                .optional(),
+            /**
+             * Er staat steeds één willekeurige vraagcategorie uit; de server
+             * loot bij het spelen en opnieuw bij elke gestelde vraag.
+             */
+            randomDisabledCategory: z.boolean().default(false),
+            /**
+             * De verstoppers kiezen bij het spelen zoveel vragen uit
+             * verschillende categorieën die de zoekers niet meer mogen stellen.
+             */
+            excludeQuestions: z.number().int().min(1).optional(),
+            /** De curse blijft actief tot het einde van de ronde ("rest van je run"). */
+            untilEndOfRound: z.boolean().default(false),
+            /**
+             * Bonus voor de verstoppers als de zoekers de curse overtreden
+             * (verloren water, kapot ei, ...): een vast aantal minuten, of een
+             * getal van de kaart. De verstoppers melden de overtreding in de app.
+             */
+            penaltyMinutes: perSize(positive).optional(),
+            penaltyVariable: variableName.optional(),
             /** Zoekers mogen geen vragen stellen zolang hij loopt. */
             blocksQuestions: z.boolean().default(false),
             /** Zoekers moeten een opdracht voltooien (verstopper bevestigt). */
@@ -182,6 +219,8 @@ export const cardSchema = z
         effect: effectSchema,
         /** Bij welke uitbreiding de kaart hoort; leeg = basisspel. */
         expansion: z.string().optional(),
+        /** De kaart mag niet gespeeld worden tijdens de endgame. */
+        noEndgame: z.boolean().default(false),
         /** Wat het kost om de kaart te spelen. */
         cost: z
             .object({ discard: count.default(0) })
@@ -219,6 +258,59 @@ export const cardSchema = z
                 path: ["effect", "completionProof"],
                 message: "bewijs van de zoekers kan alleen bij een opdracht",
             });
+        }
+        if (card.effect.kind === "curse") {
+            const e = card.effect;
+            const unknown = (name: string | undefined, field: string) => {
+                if (name && !card.variables?.[name]) {
+                    ctx.addIssue({
+                        code: "custom",
+                        path: ["effect", field],
+                        message: 'getal "{name}" staat niet in "variables"',
+                        params: { name },
+                    });
+                }
+            };
+            unknown(e.durationVariable, "durationVariable");
+            unknown(e.penaltyVariable, "penaltyVariable");
+            if (
+                [
+                    e.durationMinutes,
+                    e.durationVariable,
+                    e.untilEndOfRound || undefined,
+                ].filter((v) => v !== undefined).length > 1
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["effect", "durationMinutes"],
+                    message:
+                        "kies één van durationMinutes, durationVariable en untilEndOfRound",
+                });
+            }
+            const changesRound =
+                e.freeQuestions ||
+                e.extraDraw ||
+                e.randomDisabledCategory ||
+                e.excludeQuestions;
+            if (
+                changesRound &&
+                (card.castingCost?.kind === "task" ||
+                    card.castingCost?.kind === "dice")
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["castingCost"],
+                    message:
+                        "gratis vragen, extra trekken en vragen uitsluiten kunnen niet samen met een opdracht of dobbelsteen als casting cost",
+                });
+            }
+            if (e.penaltyMinutes !== undefined && e.penaltyVariable) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["effect", "penaltyMinutes"],
+                    message: "kies één van penaltyMinutes en penaltyVariable",
+                });
+            }
         }
         if (card.castingCost && card.type !== "curse") {
             ctx.addIssue({
@@ -785,6 +877,31 @@ export const cardText = (card: Card, size: GameSize | null) =>
         const value = card.variables?.[name];
         return value === undefined ? whole : String(valueForSize(value, size));
     });
+
+/** Looptijd van een curse in minuten (undefined = geen vaste looptijd). */
+export const curseDurationMinutes = (card: Card, size: GameSize | null) => {
+    const e = card.effect;
+    if (e.kind !== "curse") return undefined;
+    if (e.durationVariable) {
+        const value = card.variables?.[e.durationVariable];
+        return value === undefined
+            ? undefined
+            : valueForSize(value, size) * (e.durationUnit === "hours" ? 60 : 1);
+    }
+    return e.durationMinutes === undefined
+        ? undefined
+        : valueForSize(e.durationMinutes, size);
+};
+
+/** Bonusminuten voor de verstoppers bij een overtreding van een curse. */
+export const cursePenaltyMinutes = (card: Card, size: GameSize | null) => {
+    const e = card.effect;
+    if (e.kind !== "curse") return undefined;
+    const value = e.penaltyVariable
+        ? card.variables?.[e.penaltyVariable]
+        : e.penaltyMinutes;
+    return value === undefined ? undefined : valueForSize(value, size);
+};
 
 /** De casting cost met de getallen voor de spelgrootte (voor spelers en server). */
 export const resolveCastingCost = (cost: CastingCost, size: GameSize | null) =>

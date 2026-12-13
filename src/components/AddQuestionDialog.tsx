@@ -20,6 +20,7 @@ import {
 } from "@/lib/context";
 import { questionStart } from "@/lib/game";
 import { gameState } from "@/lib/game-core";
+import { curseActive } from "@/lib/game-types";
 import {
     addPresetQuestion,
     MAP_MENU_CATEGORIES,
@@ -47,6 +48,13 @@ export const AddQuestionDialog = ({
     const [open, setOpen] = React.useState(false);
     const menu = $game?.status === "playing" ? $game.rules?.questionMenu : null;
     const asked = new Set($game?.round?.asked.map((q) => q.subject) ?? []);
+    // Door curses uitgesloten vragen en uitgezette categorieën: niet te kiezen.
+    const excluded = new Set($game?.round?.excludedSubjects ?? []);
+    const switchedOff = new Set(
+        ($game?.round?.curses ?? [])
+            .filter((c) => c.disabledCategory && curseActive(c, Date.now()))
+            .map((c) => c.disabledCategory),
+    );
     const presetGroups = MAP_MENU_CATEGORIES.map(
         (category) => [category, menu?.[category] ?? []] as const,
     ).filter(([, presets]) => presets.length > 0);
@@ -182,11 +190,14 @@ export const AddQuestionDialog = ({
                             {presets.map((preset, i) => {
                                 const subject = presetSubject(category, preset);
                                 const done = !!subject && asked.has(subject);
+                                const blocked =
+                                    (!!subject && excluded.has(subject)) ||
+                                    switchedOff.has(category);
                                 return (
                                     <SidebarMenuButton
                                         key={i}
                                         className="h-auto min-h-8 whitespace-normal border"
-                                        disabled={$isLoading}
+                                        disabled={$isLoading || blocked}
                                         onClick={() => {
                                             addPresetQuestion(
                                                 category,
@@ -201,6 +212,8 @@ export const AddQuestionDialog = ({
                                         >
                                             {presetLabel(category, preset)}
                                             {done && ` · ${t("already asked")}`}
+                                            {blocked &&
+                                                ` · ${t("not allowed (curse)")}`}
                                         </span>
                                     </SidebarMenuButton>
                                 );

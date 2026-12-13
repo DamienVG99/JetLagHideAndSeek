@@ -156,7 +156,9 @@ export const roundAction = (
                 0,
                 claim.at - round.hidingEndsAt - paused,
             );
-            const bonus = bonusMinutes(game.content!, round.hand, game.size);
+            const bonus =
+                bonusMinutes(game.content!, round.hand, game.size) +
+                round.penaltyMinutes;
             const ended = log(
                 { ...round, endedAt: claim.at, pendingKey: null },
                 { at: now, by: me.id, kind: "round-end" },

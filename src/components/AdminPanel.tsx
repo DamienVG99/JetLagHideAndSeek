@@ -653,7 +653,11 @@ const CardEditor = ({
                         label={t("Duration in minutes (empty: until done)")}
                         optional
                         step={0.5}
-                        value={card.effect.durationMinutes as number}
+                        value={
+                            typeof card.effect.durationMinutes === "number"
+                                ? card.effect.durationMinutes
+                                : (undefined as unknown as number)
+                        }
                         onChange={(durationMinutes) =>
                             setEffect({ durationMinutes })
                         }
@@ -788,7 +792,15 @@ const effectSummary = (card: CardForm) => {
                 : t("+{n} hand", { n: String(e.extra) });
         case "curse":
             return [
-                e.durationMinutes ? `${e.durationMinutes} min` : null,
+                typeof e.durationMinutes === "number"
+                    ? `${e.durationMinutes} min`
+                    : e.durationMinutes
+                      ? t("duration per size")
+                      : e.durationVariable
+                        ? `{${e.durationVariable}} ${e.durationUnit === "hours" ? t("hours") : "min"}`
+                        : e.untilEndOfRound
+                          ? t("rest of the round")
+                          : null,
                 e.blocksQuestions ? t("blocks questions") : null,
                 e.requiresCompletion ? t("task") : null,
             ]
