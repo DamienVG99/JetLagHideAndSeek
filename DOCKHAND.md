@@ -72,13 +72,13 @@ De spelserver vindt hem via het Traefik-netwerk op `http://jetlag-overpass` (voo
 
 De app probeert altijd eerst de eigen server. Geeft die geen goed antwoord (bijvoorbeeld tijdens de import), dan gebruikt de app automatisch de publieke servers. Je hoeft in de app niets in te stellen.
 
-**Gebied kiezen.** Standaard importeert hij heel Europa. Dat is groot. De getallen hieronder zijn ruwe schattingen:
+**Gebied kiezen.** Standaard importeert hij Nederland. Een groter gebied kost veel schijf: heel Europa gebruikt 150–250 GB en tijdens de import (met de tussenbestanden) veel meer. De getallen hieronder zijn ruwe schattingen:
 
-| Gebied             | `OVERPASS_PLANET_URL`                                             | `OVERPASS_DIFF_URL`                                         | Schijf     | Eerste import |
-| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ------------- |
-| Europa (standaard) | `https://download.geofabrik.de/europe-latest.osm.pbf`             | `https://download.geofabrik.de/europe-updates/`             | 150–250 GB | 1–2 dagen     |
-| Benelux            | `https://download.geofabrik.de/europe/benelux-latest.osm.pbf`     | `https://download.geofabrik.de/europe/benelux-updates/`     | ~15 GB     | 1–3 uur       |
-| Nederland          | `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` | `https://download.geofabrik.de/europe/netherlands-updates/` | ~10 GB     | ~1 uur        |
+| Gebied                | `OVERPASS_PLANET_URL`                                             | `OVERPASS_DIFF_URL`                                         | Schijf     | Eerste import |
+| --------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | ------------- |
+| Europa                | `https://download.geofabrik.de/europe-latest.osm.pbf`             | `https://download.geofabrik.de/europe-updates/`             | 150–250 GB | 1–2 dagen     |
+| Benelux               | `https://download.geofabrik.de/europe/benelux-latest.osm.pbf`     | `https://download.geofabrik.de/europe/benelux-updates/`     | ~15 GB     | 1–3 uur       |
+| Nederland (standaard) | `https://download.geofabrik.de/europe/netherlands-latest.osm.pbf` | `https://download.geofabrik.de/europe/netherlands-updates/` | ~10 GB     | ~1 uur        |
 
 Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 GB. Het geheugen tijdens het importeren is minimaal 4 GB, en voor Europa liever 8 GB of meer. Zet `OVERPASS_PLANET_URL` en `OVERPASS_DIFF_URL` bij de variabelen van de Overpass-stack om een kleiner gebied te kiezen.
 
@@ -90,6 +90,20 @@ Tijdens de import is er tijdelijk extra ruimte nodig, voor Europa ongeveer 100 G
 ```
 
 De stappen zijn: 1 downloaden, 2 omzetten naar het formaat van de importer, 3 importeren (verreweg de langste), 4 bijwerken met de wijzigingen sinds de download en gebieden berekenen. Bij stap 4 is er geen percentage. Om de hoeveel seconden er een regel komt, stel je in met `OVERPASS_PROGRESS_INTERVAL` (standaard 60). Staat er bij de start "Vorige import is niet afgemaakt", dan is de container tijdens de import herstart en begint hij opnieuw. Herstart of redeploy de Overpass-stack niet tijdens de import, anders begint hij opnieuw. De import is klaar als `https://` + je domein + `/overpass/api/status` een statuspagina geeft. Daarna werkt hij de data elk uur bij met de wijzigingen van Geofabrik.
+
+**Schijfgebruik controleren en ruimte vrijmaken.** Staat de schijf vol (bijvoorbeeld 700 GB voor Overpass), dan heeft de stack waarschijnlijk nog het oude standaardgebied Europa, of is er een import herhaaldelijk herstart en zijn de tussenbestanden blijven staan. Kijk eerst wat er staat (verwijdert niets):
+
+```bash
+docker system df -v | grep -E 'VOLUME|jetlag-overpass-db'
+docker exec <overpass-container> sh -c 'du -sh /db/* 2>/dev/null'
+```
+
+Staat er `planet.osm.*` in `/db` en geen `init_done`, dan is de import niet klaar: die bestanden zijn tussenresultaten. Staat `OVERPASS_PLANET_URL` in Dockhand nog op Europa (of leeg), zet hem dan op Nederland en begin opnieuw met de stappen hieronder. Dat geeft de meeste ruimte terug. Ruim daarna ook ongebruikte Docker-restanten op (let op: dit verwijdert gestopte containers en ongebruikte images, nooit volumes die nog bij een stack horen):
+
+```bash
+docker image prune -a
+docker builder prune
+```
 
 **Ander gebied of opnieuw beginnen.** Stop de Overpass-stack, verwijder het volume `jetlag-overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
@@ -311,7 +325,6 @@ De app laadt geen tracking, lettertypen of code van andere sites meer. Wat overb
 ## Problemen oplossen
 
 - **"De spelserver is niet bereikbaar" (of fout 405/503 bij "Create new game").** Het verzoek naar `/api` komt bij de app aan in plaats van bij de spelserver. Controleer:
-
     1. of de container `server` draait. Lukt het ophalen niet (`denied`/`unauthorized`), zet dan het package `jetlaghideandseek-server` op GitHub op Public;
     2. of de stack de nieuwste `stack.yml` gebruikt (twee services: `app` en `server`; Overpass staat in een eigen stack);
     3. `https://` + je domein + `/api/content`: dit moet JSON geven. Zie je de app, dan mist Traefik de router `jetlag-api` (zelfde netwerk, entrypoint en certresolver als de app).

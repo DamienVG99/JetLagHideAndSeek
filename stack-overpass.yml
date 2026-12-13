@@ -18,8 +18,10 @@ services:
         environment:
             OVERPASS_MODE: init
             OVERPASS_META: "no"
-            OVERPASS_PLANET_URL: ${OVERPASS_PLANET_URL:-https://download.geofabrik.de/europe-latest.osm.pbf}
-            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-https://download.geofabrik.de/europe-updates/}
+            # Standaard Nederland (~10 GB). Heel Europa kost 150-250 GB en meer
+            # tijdens de import; zet dat alleen bewust via de variabelen.
+            OVERPASS_PLANET_URL: ${OVERPASS_PLANET_URL:-https://download.geofabrik.de/europe/netherlands-latest.osm.pbf}
+            OVERPASS_DIFF_URL: ${OVERPASS_DIFF_URL:-https://download.geofabrik.de/europe/netherlands-updates/}
             # Geofabrik levert .pbf; de importer verwacht .osm.bz2.
             OVERPASS_PLANET_PREPROCESS: mv /db/planet.osm.bz2 /db/planet.osm.pbf && osmium cat -o /db/planet.osm.bz2 /db/planet.osm.pbf && rm /db/planet.osm.pbf
             OVERPASS_COMPRESSION: gz
