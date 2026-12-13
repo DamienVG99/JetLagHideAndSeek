@@ -86,11 +86,13 @@ De getallen hieronder zijn ruwe schattingen van de eindgrootte van de database (
 
 Tijdens de import is er tijdelijk extra ruimte nodig: de ruwe downloads worden direct na het filteren weggegooid, dus de piek is ongeveer de grootste download plus de database. Geheugen tijdens het importeren: minimaal 4 GB.
 
-**Een land toevoegen.** Overpass kan een gefilterde database niet netjes uitbreiden, dus voeg je een land toe door opnieuw te importeren. Dat is een paar stappen:
+**Een land toevoegen, zonder redeploy.** Terwijl Overpass draait (na de eerste import) voeg je een land toe met één commando op de server. Overpass blijft ondertussen antwoorden en de container herstart niet:
 
-1. Zet in de variabelen van de Overpass-stack `OVERPASS_COUNTRIES` op bijvoorbeeld `netherlands belgium`.
-2. Stop de Overpass-stack en verwijder het volume `jetlag-overpass-db` (zie "Ander gebied of opnieuw beginnen" hieronder).
-3. Deploy de stack opnieuw. De nieuwe import duurt kort (tabel hierboven). Tot die klaar is gebruikt de app de publieke servers.
+```bash
+docker exec -u overpass <overpass-container> bash /db/jl-add-country.sh belgium
+```
+
+Het script haalt het land op, filtert het met hetzelfde filter, voegt het bij de bestaande data en berekent de gebieden vanzelf opnieuw (dat kan daarna nog even duren). Meerdere landen tegelijk kan ook: `... jl-add-country.sh belgium germany`. Zet het land daarna ook in `OVERPASS_COUNTRIES` in Dockhand, zodat een latere herimport hetzelfde geeft; dat hoeft niet meteen en geeft zelf geen herstart zolang je niet redeployt. Dit pad is niet getest met een echte import; lukt het niet of ziet het resultaat er raar uit, dan is opnieuw importeren (`OVERPASS_COUNTRIES` aanpassen, volume `jetlag-overpass-db` verwijderen, deployen) de zekere weg.
 
 **Eigen filter.** Mis je iets in de kaart (bijvoorbeeld een soort plek die een vraag niet vindt), dan kun je `OVERPASS_FILTER` aanpassen. Dat zijn osmium-filters, `nwr/` (punten, wegen en relaties), `nw/` of `r/`, gevolgd door een tag, eventueel met waarden: `nwr/amenity=hospital,cinema`. Standaardwaarde: zie `stack-overpass.yml`. Een nieuwe filter werkt pas na opnieuw importeren.
 

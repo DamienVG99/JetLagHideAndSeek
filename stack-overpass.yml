@@ -174,6 +174,35 @@ services:
                 rm -f samen.pbf deel*.pbf ruw*.pbf
                 echo "[voorbereiden] klaar"
                 EOS
+                # Een land erbij terwijl Overpass draait, zonder redeploy:
+                #   docker exec -u overpass <container> bash /db/jl-add-country.sh belgium
+                cat >/db/jl-add-country.sh <<'EOS'
+                set -e
+                if [ ! -f /db/init_done ]; then
+                    echo "De eerste import is nog niet klaar; wacht daarop."
+                    exit 1
+                fi
+                [ $$# -ge 1 ] || { echo "Gebruik: jl-add-country.sh <land> [<land> ...]"; exit 1; }
+                mkdir -p /db/add
+                cd /db/add
+                for c in "$$@"; do
+                    case "$$c" in */*) p=$$c ;; *) p=europe/$$c ;; esac
+                    echo "[land erbij] $$p ophalen"
+                    curl -fL -o ruw.pbf "https://download.geofabrik.de/$$p-latest.osm.pbf"
+                    echo "[land erbij] filteren"
+                    osmium tags-filter --overwrite -o deel.pbf ruw.pbf $$OVERPASS_FILTER
+                    rm -f ruw.pbf
+                    # Als wijzigingsbestand, zodat Overpass het bij de bestaande data voegt.
+                    osmium cat --overwrite -o land.osc deel.pbf
+                    VERSION=$$(osmium fileinfo -e -g data.timestamp.last deel.pbf)
+                    rm -f deel.pbf
+                    echo "[land erbij] importeren (kan een tijd duren; Overpass blijft antwoorden)"
+                    /app/bin/update_from_dir --osc-dir=/db/add --version="$$VERSION" --flush-size="$${OVERPASS_FLUSH_SIZE:-16}"
+                    rm -f land.osc
+                    echo "[land erbij] $$p is toegevoegd. De gebieden worden daarna vanzelf bijgewerkt."
+                done
+                echo "Zet het land ook in OVERPASS_COUNTRIES, zodat een nieuwe import hetzelfde geeft."
+                EOS
                 # Geen voortgangsmeter van curl: die vult de logs met onleesbare regels.
                 echo no-progress-meter >"$$HOME/.curlrc"
                 voortgang &
