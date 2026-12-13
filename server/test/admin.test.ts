@@ -11,13 +11,20 @@ const PASSWORD = "geheim-voor-de-test";
 let server: Awaited<ReturnType<typeof createServer>>;
 let base: string;
 let dir: string;
+const restored: any[] = [];
 
 before(async () => {
     dir = await mkdtemp(join(tmpdir(), "jlhs-admin-"));
     await cp(new URL("../examples/", import.meta.url).pathname, dir, {
         recursive: true,
     });
-    server = await createServer({ dataDir: dir, adminPassword: PASSWORD });
+    server = await createServer({
+        dataDir: dir,
+        adminPassword: PASSWORD,
+        onRestore: (data) => {
+            restored.push(data);
+        },
+    });
     await new Promise<void>((r) => server.http.listen(0, r));
     base = `http://127.0.0.1:${(server.http.address() as AddressInfo).port}`;
 });
@@ -206,4 +213,45 @@ test("back-ups maken, tonen en downloaden", async () => {
         ).status,
         404,
     );
+});
+
+test("terugzetten: bevestiging, controle, extra back-up en herstart", async () => {
+    const ip = "203.0.113.51";
+    const made = await admin("/api/admin/backups", {
+        method: "POST",
+        body: {},
+        ip,
+    });
+    const name = made.body.backup.name;
+    const restore = (body: unknown) =>
+        admin("/api/admin/backups/restore", { body, ip });
+
+    assert.equal((await restore({ name })).status, 400); // geen bevestiging
+    assert.equal(
+        (await restore({ text: "geen json", confirm: true })).status,
+        400,
+    );
+    assert.equal(
+        (await restore({ name: "../cards.json", confirm: true })).status,
+        404,
+    );
+    // Database die geen SQLite is
+    const bad = JSON.stringify({
+        format: 1,
+        files: { "games.sqlite": Buffer.from("rommel").toString("base64") },
+    });
+    assert.equal((await restore({ text: bad, confirm: true })).status, 400);
+    assert.equal(restored.length, 0);
+
+    const before = (await admin("/api/admin/backups", { ip })).body.backups
+        .length;
+    const ok = await restore({ name, confirm: true });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.restarting, true);
+    const after = (await admin("/api/admin/backups", { ip })).body.backups;
+    assert.ok(after.some((b: any) => b.name === ok.body.safetyBackup));
+    assert.ok(after.length >= before);
+    await new Promise((r) => setTimeout(r, 700));
+    assert.equal(restored.length, 1);
+    assert.ok(restored[0].files["games.sqlite"]);
 });

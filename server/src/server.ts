@@ -36,7 +36,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
-import { scheduleBackups } from "./backup.ts";
+import { type BackupData, scheduleBackups } from "./backup.ts";
 import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
 import { both, pickLang, translate } from "./i18n.ts";
@@ -103,6 +103,8 @@ export type ServerOptions = {
     overpassUrl?: string;
     /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
     alertWebhookUrl?: string;
+    /** Zet een back-up terug (sluit de server en start opnieuw); zonder dit is terugzetten uit. */
+    onRestore?: (data: BackupData) => void | Promise<void>;
 };
 
 export const createServer = async ({
@@ -115,6 +117,7 @@ export const createServer = async ({
     backupHour,
     overpassUrl,
     alertWebhookUrl,
+    onRestore,
 }: ServerOptions) => {
     const alerter = createAlerter(alertWebhookUrl);
     const store = new Store(dataDir);
@@ -244,6 +247,7 @@ export const createServer = async ({
         store,
         password: adminPassword,
         backupKeep,
+        onRestore,
         getContent: () => content,
         reloadContent,
         onGameDeleted: (code) => {
@@ -273,13 +277,13 @@ export const createServer = async ({
         }
     };
 
-    const readBody = (req: IncomingMessage) =>
+    const readBody = (req: IncomingMessage, limit = MAX_BODY_BYTES) =>
         new Promise<any>((resolve, reject) => {
             let size = 0;
             const chunks: Buffer[] = [];
             req.on("data", (chunk: Buffer) => {
                 size += chunk.length;
-                if (size > MAX_BODY_BYTES) {
+                if (size > limit) {
                     reject(new GameError("Verzoek te groot", 413));
                     req.destroy();
                 } else chunks.push(chunk);
@@ -398,8 +402,8 @@ export const createServer = async ({
         ) {
             return serveTiles(dataDir, req, res);
         }
-        const adminAnswer = await admin.handle(req, path, method, () =>
-            readBody(req),
+        const adminAnswer = await admin.handle(req, path, method, (limit) =>
+            readBody(req, limit),
         );
         if (adminAnswer) return send(res, adminAnswer.status, adminAnswer.body);
         if (path === "/api/client-errors" && method === "POST") {

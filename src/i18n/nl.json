@@ -1163,5 +1163,10 @@
     "Choose {n} questions from different categories that the seekers can no longer ask ({chosen}/{n}):": "Kies {n} vragen uit verschillende categorieën die de zoekers niet meer mogen stellen ({chosen}/{n}):",
     "Switched off for the next question: {category}": "Uitgezet tot de volgende vraag: {category}",
     "not allowed (curse)": "niet toegestaan (curse)",
-    "Curse: {title} has no lasting effect": "Curse: {title} heeft geen blijvend effect"
+    "Curse: {title} has no lasting effect": "Curse: {title} heeft geen blijvend effect",
+    "Restore": "Terugzetten",
+    "Restore {label}? All games, cards and rules are replaced by this backup. The server first makes a backup of the current state and then restarts; everyone is disconnected for a moment.": "{label} terugzetten? Alle spellen, kaarten en regels worden vervangen door deze back-up. De server maakt eerst zelf een back-up van de huidige stand en start daarna opnieuw; iedereen wordt even losgekoppeld.",
+    "Restoring. The server restarts; this page continues in a few seconds. Backup of the previous state: {name}.": "Bezig met terugzetten. De server start opnieuw; deze pagina gaat over een paar seconden verder. Back-up van de vorige stand: {name}.",
+    "Backup restored.": "Back-up teruggezet.",
+    "Restore from a downloaded backup file": "Terugzetten vanuit een gedownload back-upbestand"
 }
