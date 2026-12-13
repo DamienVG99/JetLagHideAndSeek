@@ -45,13 +45,22 @@ const logView = (
  * Wat de zoekers tijdens de ronde niet mogen weten over de hand van de
  * verstoppers: trekken, houden en weggooien, en het spelen van een curse
  * met een tussenstap (opdracht of dobbelsteen) tot de kosten betaald zijn.
+ * Gespeelde kaarten zijn ook geheim, behalve een curse die ingaat.
  */
-const secretFromSeekers = (round: Round, entry: LogEntry) =>
-    entry.kind === "draw" ||
-    entry.kind === "keep" ||
-    entry.kind === "discard" ||
-    (entry.kind === "play" &&
-        curseHasSteps(round.curses.find((c) => c.card === entry.played)));
+const secretFromSeekers = (round: Round, entry: LogEntry) => {
+    if (entry.kind === "play") {
+        // Welke kaart de verstoppers inzetten is geheim (veto, randomize en
+        // move hebben een eigen logregel). Alleen een curse die echt ingaat
+        // zien de zoekers.
+        const curse = round.curses.find((c) => c.card === entry.played);
+        return !curse || curseHasSteps(curse);
+    }
+    return (
+        entry.kind === "draw" ||
+        entry.kind === "keep" ||
+        entry.kind === "discard"
+    );
+};
 
 /**
  * Wat een speler van het spel te zien krijgt. Het deck ziet niemand; de hand
@@ -89,7 +98,8 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             deckCount: hideHand ? null : round.deck.length,
             discardCount: hideHand ? null : round.discard.length,
             handCount: hideHand ? null : round.hand.length,
-            handLimit: content ? handLimit(content, round) : null,
+            // Extra handruimte (een kaart) verraadt een gespeelde kaart.
+            handLimit: content && !hideHand ? handLimit(content, round) : null,
             // Zoekers zien een curse pas als de casting cost betaald is.
             curses: round.curses
                 .filter((curse) => !hideHand || !curse.cost?.pending)

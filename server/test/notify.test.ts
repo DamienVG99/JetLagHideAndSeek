@@ -200,8 +200,8 @@ test("meldingen in het Nederlands voor Nederlandse telefoons", async () => {
     const { localize } = await import("../src/notify.ts");
     assert.equal(localize("New Radius question", "nl"), "Nieuwe Radius-vraag");
     assert.equal(
-        localize('The hiders played "Kaart X"', "nl"),
-        'De verstoppers speelden "Kaart X"',
+        localize("The hiders are moving", "nl"),
+        "De verstoppers verhuizen",
     );
     assert.equal(localize("Round 3", "nl"), "Ronde 3");
     assert.equal(localize("New Radius question", "en"), "New Radius question");
