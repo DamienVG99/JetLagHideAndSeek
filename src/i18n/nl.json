@@ -794,7 +794,7 @@
     "Waiting for answer: {time}": "Wachten op antwoord: {time}",
     "Waiting for the hiders to confirm…": "Wachten tot de verstoppers bevestigen…",
     "Warmer": "Warmer",
-    "Warning: The train line data is based on OpenStreetMap and may have fewer train stations than expected. If you are using this tool, ensure that the other players are also using this tool.": "Let op: de gegevens van treinlijnen komen uit OpenStreetMap en kunnen minder stations bevatten dan je verwacht. Gebruik je deze tool, zorg dan dat de andere spelers dat ook doen.",
+    "Note: the train line data comes from OpenStreetMap and may contain fewer stations than expected. The map shows the hiding zones around the stations on the same line.": "Let op: de gegevens van treinlijnen komen uit OpenStreetMap en kunnen minder stations bevatten dan je verwacht. De kaart toont de verstopgebieden rond de stations op dezelfde lijn.",
     "Warning: The zone data has been simplified by &plusmn;360 feet (100 meters) in order for the browser to not crash.": "Let op: de gebiedsgegevens zijn met ongeveer 100 meter vereenvoudigd, zodat de browser niet vastloopt.",
     "Warning: This feature can drastically slow down your device.": "Let op: dit kan je toestel flink vertragen.",
     "We did it": "Gedaan!",

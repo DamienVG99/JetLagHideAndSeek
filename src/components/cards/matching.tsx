@@ -121,7 +121,7 @@ export const MatchingQuestionComponent = ({
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
                     {t(
-                        "Warning: The train line data is based on OpenStreetMap and may have fewer train stations than expected. If you are using this tool, ensure that the other players are also using this tool.",
+                        "Note: the train line data comes from OpenStreetMap and may contain fewer stations than expected. The map shows the hiding zones around the stations on the same line.",
                     )}
                 </span>
             );
