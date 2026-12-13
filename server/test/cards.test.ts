@@ -226,10 +226,13 @@ test("veto: open vraag vervalt zonder antwoord en zonder kaarten", () => {
     assert.equal(round.pendingKey, null);
     assert.equal(round.asked[0].vetoed, true);
     assert.equal(round.offer, null);
-    // Zoekers zien welke kaart gespeeld is, maar niet de rest van de hand
+    // Zoekers zien dat de vraag geweigerd is, maar niet met welke kaart
     const seeker = viewFor(g.game, g.anna);
-    const play = seeker.round!.log.find((e) => e.kind === "play")!;
-    assert.equal(play.played?.title, "V");
+    assert.ok(seeker.round!.log.some((e) => e.kind === "veto"));
+    assert.equal(
+        seeker.round!.log.find((e) => e.kind === "play"),
+        undefined,
+    );
 });
 
 test("randomize: client-vraag wordt gecontroleerd, oorspronkelijke vraag telt niet", () => {
@@ -488,8 +491,11 @@ test("move: hand weg, klok loopt, zoekers geblokkeerd, oude halte zichtbaar", ()
     const seeker = viewFor(g.game, g.anna, T0 + 33 * MIN);
     assert.equal(seeker.round!.moves[0].from!.name, "Halte X");
     assert.equal(seeker.round!.moves[0].endsAt, T0 + 39 * MIN);
-    const play = seeker.round!.log.find((e) => e.kind === "play")!;
-    assert.equal(play.cards, null);
+    assert.equal(
+        seeker.round!.log.find((e) => e.kind === "play"),
+        undefined,
+    );
+    assert.ok(seeker.round!.log.some((e) => e.kind === "move"));
     // Tijdens de klok: geen vragen
     g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 33);
     fails(
