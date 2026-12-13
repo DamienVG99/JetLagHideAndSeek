@@ -1162,5 +1162,6 @@
     "hours": "uur",
     "Choose {n} questions from different categories that the seekers can no longer ask ({chosen}/{n}):": "Kies {n} vragen uit verschillende categorieën die de zoekers niet meer mogen stellen ({chosen}/{n}):",
     "Switched off for the next question: {category}": "Uitgezet tot de volgende vraag: {category}",
-    "not allowed (curse)": "niet toegestaan (curse)"
+    "not allowed (curse)": "niet toegestaan (curse)",
+    "Curse: {title} has no lasting effect": "Curse: {title} heeft geen blijvend effect"
 }

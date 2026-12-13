@@ -8,11 +8,14 @@ import { cardCount, t } from "@/i18n";
 import {
     type CastingCost,
     type CurseCost,
+    curseShownAt,
+    curseWithoutEffect,
     fetchPhoto,
     type GameCard,
     type GameCurse,
     type GameRound,
     type GameState,
+    NO_EFFECT_SHOWN_MS,
     type ProofKind,
     sendAction,
     uploadCurseProof,
@@ -437,19 +440,18 @@ const ProofForm = ({ curse, cost }: { curse: GameCurse; cost: CurseCost }) => {
 export const PendingCurses = ({
     game,
     round,
+    now,
 }: {
     game: GameState;
     round: GameRound;
+    now: number;
 }) => {
     const pending = round.curses.filter((c) => c.cost?.pending);
-    // Dobbelsteen met "geen effect": de zoekers kunnen de video controleren.
+    // Curses zonder effect (ook als de dobbelsteen hem redde): 5 minuten
+    // zichtbaar, de zoekers kunnen dan ook de video controleren.
     const noEffect = round.curses.filter(
         (c) =>
-            c.cost?.kind === "dice" &&
-            !c.cost.pending &&
-            c.completedAt !== null &&
-            c.cost.roll !== undefined &&
-            (c.cost.roll % 2 === 0) === (c.cost.noEffectOn === "even"),
+            curseWithoutEffect(c) && now - curseShownAt(c) < NO_EFFECT_SHOWN_MS,
     );
     if (round.endedAt !== null || (!pending.length && !noEffect.length)) {
         return null;
@@ -459,16 +461,26 @@ export const PendingCurses = ({
         <div className="flex flex-col gap-1">
             {noEffect.map((curse) => (
                 <details
+                    open
                     key={curse.id}
                     className="rounded border border-purple-500/50 px-2 py-1"
                 >
                     <summary className="text-xs">
-                        {t("Curse: {title} has no effect (rolled {n})", {
-                            title: curse.card.title,
-                            n: curse.cost!.roll,
-                        })}
+                        {curse.cost?.roll !== undefined
+                            ? t("Curse: {title} has no effect (rolled {n})", {
+                                  title: curse.card.title,
+                                  n: curse.cost.roll,
+                              })
+                            : t("Curse: {title} has no lasting effect", {
+                                  title: curse.card.title,
+                              })}
                     </summary>
-                    {curse.cost!.file && <ProofMedia file={curse.cost!.file} />}
+                    {curse.card.text && (
+                        <p className="whitespace-pre-line text-xs">
+                            {curse.card.text}
+                        </p>
+                    )}
+                    {curse.cost?.file && <ProofMedia file={curse.cost.file} />}
                 </details>
             ))}
             {pending.map((curse) => (

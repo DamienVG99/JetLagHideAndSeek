@@ -356,3 +356,38 @@ test("casting cost hoort alleen bij curses", () => {
         }),
     );
 });
+
+test("meerdere curses tegelijk: de zoekers zien ze allemaal", () => {
+    const g = setup(["c-klus#1", "c-afstand#1", "c-opdracht#1"]);
+    play(g, "c-klus#1", {}, 31);
+    play(g, "c-afstand#1", { confirmed: true }, 32);
+    play(g, "c-opdracht#1", {}, 33);
+    // Zoekers zien een curse pas als de casting cost betaald is
+    assert.equal(viewFor(g.game, g.anna).round!.curses.length, 1);
+    const [klus, , opdracht] = g.game.round!.curses;
+    g.act(g.bram, { type: "curse-pay", curseId: klus.id }, 34);
+    const paid = payCurse(
+        g.game,
+        g.bram,
+        opdracht.id,
+        { file: { id: "x", type: "image/jpeg" } },
+        T0 + 35 * MIN,
+    );
+    const view = viewFor(paid, g.anna).round!;
+    assert.equal(view.curses.length, 3);
+    assert.equal(view.curses.filter((c) => c.cost?.pending).length, 0);
+});
+
+test("curse zonder blijvend effect krijgt een betaaltijd bij dobbelsteen", () => {
+    const g = setup(["c-dobbel#1"]);
+    play(g, "c-dobbel#1");
+    const curseId = g.game.round!.curses[0].id;
+    const paid = payCurse(
+        g.game,
+        g.bram,
+        curseId,
+        { file: { id: "v", type: "video/mp4" }, roll: 2 },
+        T0 + 40 * MIN,
+    );
+    assert.equal(paid.round!.curses[0].cost?.paidAt, T0 + 40 * MIN);
+});
