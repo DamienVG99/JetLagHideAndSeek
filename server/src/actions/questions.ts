@@ -160,16 +160,9 @@ export const questionAction = (
                     category,
                 });
             }
+            // Dezelfde vraag mag vaker: de verstopper krijgt dan gewoon opnieuw
+            // kaarten. `subject` blijft bewaard voor het logboek en randomize.
             const subject = questionSubject(question);
-            if (
-                content.rules.uniqueQuestions &&
-                subject &&
-                round.asked.some((q) => q.subject === subject)
-            ) {
-                throw new GameError(
-                    "Deze vraag (zelfde soort en waarde) is deze ronde al gesteld",
-                );
-            }
             const asked = {
                 key: action.key,
                 category,
@@ -228,11 +221,6 @@ export const questionAction = (
                     throw new GameError("Onbekende foto-vraag", 404);
                 }
                 subject = `photo:${preset.id}`;
-                if (round.asked.some((q) => q.subject === subject)) {
-                    throw new GameError(
-                        "Deze foto-vraag is deze ronde al gesteld",
-                    );
-                }
                 text = preset.text;
                 if (preset.answerMinutes !== undefined) {
                     answerMinutes = valueForSize(

@@ -199,7 +199,7 @@ Kaarten zonder `expansion` horen bij het basisspel. In de lobby zet de spelleide
 
 Per grootte kun je `hidingMinutes`, `handLimit`, `uniqueQuestions` en `categories` invullen; wat je weglaat komt van de algemene regels. Bij `categories` hoef je alleen in te vullen wat afwijkt, bijvoorbeeld `"large": { "categories": { "photo": { "answerMinutes": 30 } } }` voor een andere antwoordtijd (op de beheerpagina: "Antwoordtijd bij deze grootte"). De getallen hierboven zijn placeholders: vul die uit je regelboek in. Staan er groottes in, dan kiest de spelleider de grootte in de lobby voordat het spel start.
 
-Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. In `rules.json` zorgt `"uniqueQuestions": true` ervoor dat dezelfde soort vraag met dezelfde waarde maar één keer per ronde gesteld kan worden.
+Met `"cost": { "discard": 1 }` moet de verstopper eerst zoveel andere kaarten weggooien om de kaart te spelen. Dezelfde vraag mag meerdere keren per ronde; de verstopper krijgt dan telkens opnieuw kaarten (`uniqueQuestions` in oudere `rules.json` wordt genegeerd).
 
 Het gevolg van een te laat antwoord stel je in met `"lateAnswer": { "pauseHiderTime": true, "noCards": true }`: met `pauseHiderTime` staat de verstoptijd (de zoektijd die de score vormt) stil van de deadline tot het antwoord er is, en met `noCards` krijgen de verstoppers geen kaarten voor dat antwoord. Laat je het blok weg, dan gelden beide als aan; zet een waarde op `false` om dat gevolg uit te zetten. Ook op de beheerpagina in te stellen.
 
@@ -238,7 +238,7 @@ Zoekers kunnen een foto-vraag stellen (uit het vragenmenu of vrije tekst); de ve
 
 ## Vragenmenu
 
-In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per categorie vaste vragen. De zoekers zien ze in het vragenmenu ("Vraag toevoegen") als knoppen; een tik zet de vraag met die waarden op het midden van de kaart. Vragen die deze ronde al gesteld zijn, staan erbij als "al gesteld".
+In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per categorie vaste vragen. De zoekers zien ze in het vragenmenu ("Vraag toevoegen") als knoppen; een tik zet de vraag met die waarden op het midden van de kaart. Vragen die deze ronde al gesteld zijn, staan erbij als "al gesteld" (ze mogen opnieuw).
 
 ```json
 "questionMenu": {
@@ -258,7 +258,7 @@ In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per catego
 - Zone- en grensvragen (`zone`, `letter-zone`, `admin-measure`) krijgen met `adminLevel` (2 t/m 10, het OSM `admin_level`) een vast bestuurlijk niveau; elk niveau telt als een eigen vraag. Zonder `adminLevel` geldt het standaardniveau van de kaart-app.
 - Nieuwe soorten die de app zelf uitrekent: matching `same-street` (zelfde straat of pad: de dichtstbijzijnde straat met een naam, alle stukken met die naam in het speelgebied, met een strook van 30 m), matching `same-landmass` (zelfde eiland, `place=island`/`islet`, of het vasteland), measuring `water` (dichter bij of verder van een waterlichaam met een naam, `natural=water`) en measuring `sea-level` (hoger of lager dan de zoekers; hoogte uit de open Terrain Tiles op `s3.amazonaws.com`, dus de telefoons moeten die kunnen bereiken).
 - Tentacles met `"locationType": "metro_line"`: welke metrolijn (OSM `route=subway`) het dichtst bij de verstoppers ligt, van de lijnen binnen de straal. Straal en spelgrootte vul je zelf in.
-- Foto-vragen hebben een vaste `id` (de beheerpagina maakt die zelf) zodat de server weet welke al gesteld is: elke foto-vraag kan één keer per ronde. Een eigen antwoordtijd kan met `answerMinutes` (ook per spelgrootte); anders geldt die van de categorie `photo`.
+- Foto-vragen hebben een vaste `id` (de beheerpagina maakt die zelf) zodat de server weet welke al gesteld is: een foto-vraag mag ook meerdere keren per ronde. Een eigen antwoordtijd kan met `answerMinutes` (ook per spelgrootte); anders geldt die van de categorie `photo`.
 - `customPhoto: false`: zoekers kunnen alleen foto-vragen uit de lijst stellen, niet zelf typen.
 
 Kaarten en regels worden vastgelegd bij de start van een spel: wijzigingen gelden pas in een nieuw spel.

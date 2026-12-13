@@ -32,7 +32,7 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
 } from "@/lib/context";
-import { gameState } from "@/lib/game-core";
+import { gameState, vetoedQuestionKeys, withoutVetoed } from "@/lib/game-core";
 import { whenIdle } from "@/lib/loading";
 import {
     activeSimulation,
@@ -142,6 +142,7 @@ export const Map = ({ className }: { className?: string }) => {
     const $mapGeoLocation = useStore(mapGeoLocation);
     const $polyGeoJSON = useStore(polyGeoJSON);
     const $questions = useStore(questions);
+    const $vetoed = useStore(vetoedQuestionKeys);
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
@@ -237,11 +238,11 @@ export const Map = ({ className }: { className?: string }) => {
 
             // Zoekers met een gesimuleerd punt: de kaart alsof de verstopper
             // daar zit. Op een kopie, de echte vragen blijven ongewijzigd.
-            let shownQuestions = $questions;
+            let shownQuestions = withoutVetoed($questions);
             const simulated = activeSimulation.get();
             if (simulated && $hiderMode === false) {
                 const result = await simulateQuestions(
-                    $questions,
+                    shownQuestions,
                     simulated,
                     gameState.get(),
                 );
@@ -477,6 +478,7 @@ export const Map = ({ className }: { className?: string }) => {
         return () => clearTimeout(timer);
     }, [
         $questions,
+        $vetoed,
         map,
         $hiderMode,
         $mapGeoLocation,

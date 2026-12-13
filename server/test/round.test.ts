@@ -229,7 +229,7 @@ test("kaarten kiezen: precies 'keep', rest weg; handlimiet", () => {
     assert.equal(h.game.round!.hand.length, 5);
 });
 
-test("zelfde vraag met dezelfde waarde mag niet twee keer", () => {
+test("zelfde vraag met dezelfde waarde mag wel twee keer", () => {
     const s = started();
     const g = run(s.game);
     g.act(
@@ -239,10 +239,8 @@ test("zelfde vraag met dezelfde waarde mag niet twee keer", () => {
     );
     g.act(s.anna.id, { type: "ask-question", key: 1 }, 31);
     g.act(s.bram.id, { type: "answer-question", key: 1, answer: true }, 32);
-    fails(
-        () => g.act(s.anna.id, { type: "ask-question", key: 2 }, 33),
-        /al gesteld/,
-    );
+    g.act(s.anna.id, { type: "ask-question", key: 2 }, 33);
+    assert.equal(g.game.round!.asked.length, 2);
 });
 
 test("hand en ontwerpvragen zijn alleen zichtbaar voor wie dat mag", () => {

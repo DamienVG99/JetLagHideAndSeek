@@ -937,13 +937,6 @@ const RulesEditor = ({
             </p>
             <CheckField
                 label={t(
-                    "The same question (kind and value) only once per round",
-                )}
-                checked={!!rules.uniqueQuestions}
-                onChange={(uniqueQuestions) => set({ uniqueQuestions })}
-            />
-            <CheckField
-                label={t(
                     "Late answer: the hiding time is paused until the question is answered",
                 )}
                 checked={rules.lateAnswer?.pauseHiderTime ?? true}

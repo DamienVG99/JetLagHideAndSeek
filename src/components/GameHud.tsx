@@ -49,6 +49,7 @@ import {
     uploadPhoto,
 } from "@/lib/game";
 import { shrinkPhoto } from "@/lib/photo";
+import { questionLabel } from "@/lib/question-label";
 import { canRandomize, randomizeQuestion, serverPicks } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
@@ -80,6 +81,7 @@ const playerName = (game: GameState, playerId: string | null | undefined) =>
 export const GameHud = () => {
     const game = useStore(gameState);
     const now = useStore(serverNow);
+    const $questions = useStore(questions);
     const host = useStore(isHost);
     const connection = useStore(gameConnection);
     const unread = useStore(unreadMessages);
@@ -109,6 +111,13 @@ export const GameHud = () => {
     const ended = round.endedAt !== null;
     const hiding = !ended && now < round.hidingEndsAt;
     const pending = round.asked.find((q) => q.key === round.pendingKey);
+    const pendingDetail = pending
+        ? (pending.text ??
+          questionLabel(
+              pending.category,
+              $questions.find((q) => q.key === pending.key)?.data as any,
+          ))
+        : "";
     // Foto's horen bij één ronde: een nieuwe ronde begint zonder foto's.
     const hasPhotos = round.asked.some((q) => q.photo);
 
@@ -164,7 +173,7 @@ export const GameHud = () => {
                                 CATEGORY_LABEL[pending.category] ??
                                 pending.category,
                         })}
-                        {pending.text ? `: ${pending.text}` : ""}
+                        {pendingDetail ? `: ${pendingDetail}` : ""}
                     </span>
                     <span className="font-mono tabular-nums">
                         {now > pending.deadline
