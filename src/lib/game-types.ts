@@ -260,6 +260,8 @@ export type GameState = {
     options?: {
         shareLocations: boolean;
         chat: boolean;
+        /** Randomize op een thermometer: startpunt blijft staan. */
+        thermometerKeepStart?: boolean;
         stopFilters?: string[];
         /** Straal van het verstopgebied voor dit spel; null = standaard. */
         hidingZone?: HidingZone | null;

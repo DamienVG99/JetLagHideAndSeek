@@ -22,6 +22,7 @@ import {
 } from "../round.ts";
 import {
     pickPhotoQuestion,
+    pickThermometerDistanceKm,
     pickRandomQuestion,
     serverPicks,
 } from "../randomize.ts";
@@ -243,6 +244,29 @@ const playCard = (
         }
     }
 
+    // Thermometer: de zoekers beginnen opnieuw met een andere afstand.
+    const thermoKm =
+        effect.kind === "randomize" && pending!.category === "thermometer"
+            ? pickThermometerDistanceKm(
+                  content.rules,
+                  game.size ?? "medium",
+                  (
+                      (game.questions as any[]).find(
+                          (q) => q?.key === pending!.key,
+                      )?.data as any
+                  )?.travelKm,
+              )
+            : null;
+    if (
+        effect.kind === "randomize" &&
+        pending!.category === "thermometer" &&
+        thermoKm === null
+    ) {
+        throw new GameError(
+            "Er is geen andere thermometerafstand in het vragenmenu",
+        );
+    }
+
     // Kaart en kosten uit de hand
     round = {
         ...round,
@@ -282,6 +306,47 @@ const playCard = (
             break;
 
         case "randomize": {
+            if (thermoKm !== null) {
+                // De vraag staat weer open voor de zoekers: nieuwe afstand,
+                // startpunt en eindpunt leggen ze opnieuw vast.
+                questions = questions.map((q) => {
+                    if (q?.key !== pending!.key) return q;
+                    const { startedAt, ...data } = q.data ?? {};
+                    // Lobby-keuze: startpunt behouden, of opnieuw beginnen.
+                    if (game.options.thermometerKeepStart) {
+                        return {
+                            ...q,
+                            data: { ...data, startedAt, travelKm: thermoKm },
+                        };
+                    }
+                    return {
+                        ...q,
+                        data: {
+                            ...data,
+                            travelKm: thermoKm,
+                            latB: data.latA,
+                            lngB: data.lngA,
+                            drag: true,
+                        },
+                    };
+                });
+                round = log(
+                    {
+                        ...round,
+                        pendingKey: null,
+                        asked: round.asked.filter(
+                            (q) => q.key !== pending!.key,
+                        ),
+                    },
+                    {
+                        at: now,
+                        by: me.id,
+                        kind: "randomize",
+                        questionKey: pending!.key,
+                    },
+                );
+                break;
+            }
             if (photoPick) {
                 const answerMinutes =
                     photoPick.answerMinutes !== undefined

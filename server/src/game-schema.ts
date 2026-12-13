@@ -91,7 +91,7 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         type: z.literal("set-option"),
-        option: z.enum(["shareLocations", "chat"]),
+        option: z.enum(["shareLocations", "chat", "thermometerKeepStart"]),
         value: z.boolean(),
     }),
     z.object({

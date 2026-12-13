@@ -207,6 +207,63 @@ const sharePosition = ({ latitude, longitude }: Position) => {
     });
 };
 
+/** Thermometers waarvan de zoeker al gemeld is dat de afstand gelopen is. */
+const thermometerNotified = new Set<number>();
+
+/**
+ * Thermometer: heeft de zoeker de gekozen afstand sinds de start gelopen, dan
+ * komt er één melding. Het eindpunt legt de zoeker zelf vast met de knop.
+ * Draait op elke GPS-fix, ook als de zijbalk dicht is.
+ */
+const notifyThermometerDistance = ({ latitude, longitude }: Position) => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (
+        !game ||
+        !round ||
+        game.status !== "playing" ||
+        game.role !== "seeker" ||
+        round.endedAt !== null ||
+        // De meldingen staan er pas een moment na het laden.
+        performance.now() < 3000
+    ) {
+        return;
+    }
+    for (const question of questions.get() as any[]) {
+        const data = question.data;
+        if (
+            question.id !== "thermometer" ||
+            !data.startedAt ||
+            !data.travelKm ||
+            thermometerNotified.has(question.key) ||
+            round.asked.some((a) => a.key === question.key)
+        ) {
+            continue;
+        }
+        const km = turf.distance(
+            [data.lngA, data.latA],
+            [longitude, latitude],
+            { units: "kilometers" },
+        );
+        if (km < data.travelKm) continue;
+        thermometerNotified.add(question.key);
+        toast.success(
+            t(
+                "You have travelled the distance of the thermometer. You can ask now.",
+            ),
+            { autoClose: false },
+        );
+        navigator.vibrate?.(200);
+    }
+};
+
+// Ook zonder nieuwe GPS-fix controleren (de spelstand komt soms na de eerste fix).
+if (typeof window !== "undefined") {
+    setInterval(() => {
+        if (livePosition) notifyThermometerDistance(livePosition);
+    }, 5000);
+}
+
 const startLiveGps = () => {
     if (liveWatch !== null || typeof navigator === "undefined") return;
     if (!navigator.geolocation) return;
@@ -222,6 +279,7 @@ const startLiveGps = () => {
             };
             positionListeners.forEach((listener) => listener(livePosition!));
             sharePosition(livePosition);
+            notifyThermometerDistance(livePosition);
         },
         () => {},
         { enableHighAccuracy: true, maximumAge: 10_000 },
@@ -853,6 +911,25 @@ const announcePlays = (previous: GameState | null, game: GameState) => {
         // Zoekers krijgen alleen curses die ingaan (bij een opdracht of
         // dobbelsteen pas na het bewijs); de rest van de kaarten is geheim.
         // Het verstopteam kent de speelregel al en negeert de betaalregel.
+        if (
+            entry.kind === "randomize" &&
+            game.role === "seeker" &&
+            (game.questions as any[]).some(
+                (q) => q?.key === entry.questionKey && q.id === "thermometer",
+            )
+        ) {
+            // Thermometer: de zoekers beginnen opnieuw met een andere afstand.
+            toast.warn(
+                game.options?.thermometerKeepStart
+                    ? t(
+                          "The hiders randomized your thermometer: keep your start point and travel the new distance.",
+                      )
+                    : t(
+                          "The hiders randomized your thermometer: start again from a new start point with the new distance.",
+                      ),
+                { autoClose: false },
+            );
+        }
         const hider = game.role === "hider";
         const shown = hider
             ? entry.kind === "play"

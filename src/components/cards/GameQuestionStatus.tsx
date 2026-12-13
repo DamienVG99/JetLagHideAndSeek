@@ -1,7 +1,7 @@
 // Status van een vraag in een spel: stellen, wachten op antwoord, beantwoord.
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
@@ -44,7 +44,32 @@ export const GameQuestionStatus = ({
         /** Startpunt van een thermometer vastleggen, of de vraag stellen. */
         purpose: "start" | "ask";
     } | null>(null);
+    /** Thermometer: waar je nu bent, voor de afstand sinds de start. */
+    const [here, setHere] = useState<{
+        latitude: number;
+        longitude: number;
+    } | null>(null);
     const round = game?.status === "playing" ? game.round : null;
+    const startedThermo = $questions.some(
+        (q) =>
+            q.key === questionKey &&
+            q.id === "thermometer" &&
+            !!(q.data as any).startedAt,
+    );
+    useEffect(() => {
+        if (!startedThermo) return;
+        let alive = true;
+        const update = async () => {
+            const position = await currentPosition();
+            if (alive && position) setHere(position);
+        };
+        update();
+        const timer = setInterval(update, 5000);
+        return () => {
+            alive = false;
+            clearInterval(timer);
+        };
+    }, [startedThermo]);
     if (!game || !round) return null;
 
     const asked = round.asked.find((q) => q.key === questionKey);
@@ -95,10 +120,13 @@ export const GameQuestionStatus = ({
     const thermo: any = thermometer ? question!.data : null;
     /** Thermometer: startpunt (A) is vastgelegd; pas dan reizen en vragen. */
     const started = !!thermo?.startedAt;
+    // Afstand sinds de start: vanaf je huidige plek, anders het eindpunt (B).
     const travelled = thermo
         ? turf.distance(
               [thermo.lngA, thermo.latA],
-              [thermo.lngB, thermo.latB],
+              here
+                  ? [here.longitude, here.latitude]
+                  : [thermo.lngB, thermo.latB],
               { units: "kilometers" },
           )
         : 0;

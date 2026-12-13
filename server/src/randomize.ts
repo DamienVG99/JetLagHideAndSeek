@@ -6,8 +6,27 @@ import type { Rules } from "./content.ts";
 import { questionSubject, type Round } from "./round.ts";
 
 /** Categorieën waarvoor de server de vervangende vraag kiest. */
-export const serverPicks = (category: string) =>
-    category === "radius" || category === "thermometer";
+export const serverPicks = (category: string) => category === "radius";
+
+const KM_PER_UNIT = { kilometers: 1, meters: 0.001, miles: 1.609344 };
+
+/**
+ * Thermometer: een andere afstand (km) uit het vragenmenu voor deze
+ * spelgrootte, of null als er geen is. De zoekers beginnen dan opnieuw.
+ */
+export const pickThermometerDistanceKm = (
+    rules: Rules,
+    size: string,
+    currentKm: number | undefined,
+) => {
+    const options = (rules.questionMenu?.thermometer ?? [])
+        .filter((q) => !q.sizes || (q.sizes as string[]).includes(size))
+        .map((q) => q.distance * KM_PER_UNIT[q.unit])
+        .filter(
+            (km) => currentKm === undefined || Math.abs(km - currentKm) > 1e-6,
+        );
+    return options.length ? options[randomInt(options.length)] : null;
+};
 
 /**
  * Een andere vaste foto-vraag die deze ronde nog niet gesteld is, of null.
@@ -61,17 +80,6 @@ export const pickRandomQuestion = (
                 const s = questionSubject(question);
                 return s !== own && !askedSubjects.has(s);
             });
-    } else if (original.id === "thermometer") {
-        // Een andere nog niet gestelde thermometervraag uit de lijst van de zoekers.
-        const asked = new Set(round.asked.map((q) => q.key));
-        candidates = questions
-            .filter(
-                (q) =>
-                    q?.id === "thermometer" &&
-                    q.key !== key &&
-                    !asked.has(q.key),
-            )
-            .map((q) => ({ question: { ...q, key }, consumed: q.key }));
     }
     return candidates.length ? candidates[randomInt(candidates.length)] : null;
 };

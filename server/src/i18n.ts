@@ -77,6 +77,8 @@ export const EN: Record<string, string> = {
         "Typing your own photo question is off: pick one from the list",
     "Er is geen andere, nog niet gestelde foto-vraag":
         "There is no other photo question that has not been asked yet",
+    "Er is geen andere thermometerafstand in het vragenmenu":
+        "There is no other thermometer distance in the question menu",
     "Een foto-vraag beantwoord je met een foto":
         "A photo question is answered with a photo",
     "Dit is geen foto-vraag": "This is not a photo question",

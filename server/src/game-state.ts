@@ -64,6 +64,11 @@ export type GameOptions = {
     shareLocations: boolean;
     /** Berichten tussen spelers. */
     chat: boolean;
+    /**
+     * Randomize op een thermometer: de zoekers houden hun startpunt en
+     * lopen een andere afstand (anders beginnen ze opnieuw met "Start hier").
+     */
+    thermometerKeepStart: boolean;
     /** Welke haltes verstopgebieden zijn (en waar de verstopper vaststaat). */
     stopFilters: string[];
     /**
@@ -77,6 +82,7 @@ export type HidingZone = z.infer<typeof hidingZoneSchema>;
 export const DEFAULT_OPTIONS: GameOptions = {
     shareLocations: false,
     chat: true,
+    thermometerKeepStart: false,
     stopFilters: [
         "[railway=station]",
         "[railway=halt]",

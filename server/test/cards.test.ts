@@ -125,6 +125,7 @@ const setup = (
     hand: string[],
     deck = ["bonus#9", "move#9", "veto#9"],
     gameContent: Content = content,
+    keepStart = false,
 ) => {
     let { game, player: host } = createGame("Host");
     const a = addPlayer(game, "Anna");
@@ -160,6 +161,14 @@ const setup = (
         at(0),
     );
     game = applyAction(game, host.id, { type: "set-map", map: {} }, at(0));
+    if (keepStart) {
+        game = applyAction(
+            game,
+            host.id,
+            { type: "set-option", option: "thermometerKeepStart", value: true },
+            at(0),
+        );
+    }
     game = applyAction(game, host.id, { type: "start" }, at(0));
     game = { ...game, round: { ...game.round!, hand, deck } };
     let current: Game = game;
@@ -331,23 +340,123 @@ test("randomize zonder andere ongestelde vraag in de categorie: geweigerd", () =
     );
 });
 
-test("randomize bij thermometer: neemt een andere ongestelde thermometervraag", () => {
-    const g = setup(["random#1"]);
-    const thermo = (key: number, lat: number) => ({
-        id: "thermometer",
-        key,
-        data: { latA: lat, lngA: 5, latB: lat + 1, lngB: 5 },
+test("randomize bij thermometer: begint opnieuw met een andere afstand", () => {
+    const rulesMenu = rulesSchema.parse({
+        ...rules,
+        questionMenu: {
+            thermometer: [
+                { distance: 2, unit: "kilometers" },
+                { distance: 5, unit: "kilometers" },
+            ],
+        },
+    });
+    const g = setup(["random#1"], undefined, {
+        ...content,
+        rules: rulesMenu,
     });
     g.act(
         g.anna,
-        { type: "set-questions", questions: [thermo(1, 51), thermo(2, 52)] },
+        {
+            type: "set-questions",
+            questions: [
+                {
+                    id: "thermometer",
+                    key: 1,
+                    data: {
+                        latA: 51,
+                        lngA: 5,
+                        latB: 51.05,
+                        lngB: 5,
+                        startedAt: 1,
+                        travelKm: 2,
+                    },
+                },
+            ],
+        },
         1,
     );
     g.act(g.anna, { type: "ask-question", key: 1 }, 31);
     g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
-    const keys = g.game.questions.map((q: any) => q.key);
-    assert.deepEqual(keys, [1]);
-    assert.equal((g.game.questions[0] as any).data.latA, 52);
+    // De vraag staat weer open (niet gesteld), zonder start, met andere afstand.
+    assert.equal(g.game.round!.pendingKey, null);
+    assert.equal(g.game.round!.asked.length, 0);
+    const data = (g.game.questions[0] as any).data;
+    assert.equal(data.startedAt, undefined);
+    assert.equal(data.travelKm, 5);
+    assert.equal(data.latB, data.latA);
+    // De zoekers kunnen hem opnieuw stellen.
+    g.act(g.anna, { type: "ask-question", key: 1 }, 40);
+    assert.equal(g.game.round!.pendingKey, 1);
+});
+
+test("randomize bij thermometer met 'startpunt behouden': start blijft staan", () => {
+    const rulesMenu = rulesSchema.parse({
+        ...rules,
+        questionMenu: {
+            thermometer: [
+                { distance: 2, unit: "kilometers" },
+                { distance: 5, unit: "kilometers" },
+            ],
+        },
+    });
+    const g = setup(
+        ["random#1"],
+        undefined,
+        { ...content, rules: rulesMenu },
+        true,
+    );
+    g.act(
+        g.anna,
+        {
+            type: "set-questions",
+            questions: [
+                {
+                    id: "thermometer",
+                    key: 1,
+                    data: {
+                        latA: 51,
+                        lngA: 5,
+                        latB: 51.05,
+                        lngB: 5,
+                        startedAt: 1,
+                        travelKm: 2,
+                    },
+                },
+            ],
+        },
+        1,
+    );
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
+    const data = (g.game.questions[0] as any).data;
+    assert.equal(data.startedAt, 1);
+    assert.equal(data.travelKm, 5);
+    assert.equal(data.latB, 51.05);
+    assert.equal(g.game.round!.asked.length, 0);
+});
+
+test("randomize bij thermometer: zonder andere afstand geweigerd, kaart blijft", () => {
+    const g = setup(["random#1"]);
+    g.act(
+        g.anna,
+        {
+            type: "set-questions",
+            questions: [
+                {
+                    id: "thermometer",
+                    key: 1,
+                    data: { latA: 51, lngA: 5, latB: 52, lngB: 5 },
+                },
+            ],
+        },
+        1,
+    );
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "random#1" }, 32),
+        /thermometerafstand/,
+    );
+    assert.equal(g.game.round!.hand.length, 1);
 });
 
 test("dupliceren maakt een kopie die als tijdbonus meetelt", () => {
