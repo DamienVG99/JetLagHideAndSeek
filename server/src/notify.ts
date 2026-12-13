@@ -88,23 +88,35 @@ export const gameEvents = (prev: Game, next: Game): Note[] => {
                     tag: "question",
                 });
                 break;
-            case "play":
-                if (entry.played) {
-                    const title = cardTitle(next, entry.played);
-                    const played = round.curses.find(
-                        (c) => c.card === entry.played,
-                    );
-                    const curse = !!played;
-                    // Opdracht of dobbelsteen: de zoekers horen pas na het bewijs van de curse.
-                    if (curseHasSteps(played)) break;
-                    notes.push({
-                        to: "seekers",
-                        title: curse
-                            ? `Curse: ${title}`
-                            : `The hiders played "${title}"`,
-                        tag: curse ? "curse" : "card",
-                    });
-                }
+            case "play": {
+                // Alleen een curse die direct ingaat; wat voor kaart het verder
+                // was (veto, move, weggooien, ...) blijft geheim voor de zoekers.
+                const played = round.curses.find(
+                    (c) => c.card === entry.played,
+                );
+                // Opdracht of dobbelsteen: pas na het bewijs.
+                if (!played || curseHasSteps(played)) break;
+                notes.push({
+                    to: "seekers",
+                    title: `Curse: ${cardTitle(next, played.card)}`,
+                    tag: "curse",
+                });
+                break;
+            }
+            case "randomize":
+                notes.push({
+                    to: "seekers",
+                    title: `The hiders randomized your ${category} question`,
+                    tag: "question",
+                });
+                break;
+            case "move":
+                notes.push({
+                    to: "seekers",
+                    title: "The hiders are moving",
+                    body: "Stand still until the move timer ends.",
+                    tag: "card",
+                });
                 break;
             case "curse-paid":
             case "curse-no-effect":
@@ -242,7 +254,15 @@ const DUTCH: [RegExp, string][] = [
         "De verstoppers weigerden jullie $1-vraag",
     ],
     [/^Curse: (.+)$/, "Curse: $1"],
-    [/^The hiders played "(.+)"$/, 'De verstoppers speelden "$1"'],
+    [
+        /^The hiders randomized your (.+) question$/,
+        "De verstoppers hebben jullie $1-vraag vervangen",
+    ],
+    [/^The hiders are moving$/, "De verstoppers verhuizen"],
+    [
+        /^Stand still until the move timer ends\.$/,
+        "Blijf staan tot de verhuistimer afloopt.",
+    ],
     [/^Seeking starts now$/, "Het zoeken begint nu"],
     [
         /^The hiders ended the hiding time\.$/,

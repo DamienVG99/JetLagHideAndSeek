@@ -710,9 +710,16 @@ const announcePlays = (previous: GameState | null, game: GameState) => {
     if (!before || !after || before.number !== after.number) return;
     const me = gameSession.get()?.playerId;
     for (const entry of after.log.slice(before.log.length)) {
-        if (entry.kind !== "play" || !entry.played || entry.by === me) {
-            continue;
-        }
+        // Zoekers krijgen alleen curses die ingaan (bij een opdracht of
+        // dobbelsteen pas na het bewijs); de rest van de kaarten is geheim.
+        // Het verstopteam kent de speelregel al en negeert de betaalregel.
+        const hider = game.role === "hider";
+        const shown = hider
+            ? entry.kind === "play"
+            : entry.kind === "play" ||
+              entry.kind === "curse-paid" ||
+              entry.kind === "curse-no-effect";
+        if (!shown || !entry.played || entry.by === me) continue;
         const who =
             game.players.find((p) => p.id === entry.by)?.name ?? "The hiders";
         const text = `${who} played "${entry.played.title}"`;

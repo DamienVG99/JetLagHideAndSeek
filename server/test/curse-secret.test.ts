@@ -233,3 +233,42 @@ test("trekken, houden en weggooien staan niet in het log van de zoekers", () => 
     }
     assert.ok(kinds(g.anna).includes("answer"));
 });
+
+test("welke kaart de verstoppers inzetten blijft geheim; alleen een curse die ingaat is te zien", () => {
+    const g = setup(["veto#1", "c-klus#1", "c-hand#1"]);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 1);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 31);
+    const before = g.game;
+    play(g, "veto#1", {}, 32);
+    const seeker = seekerView(g);
+    // De veto zelf (de vraag is geweigerd) is zichtbaar, de kaart niet.
+    assert.ok(seeker.log.some((e) => e.kind === "veto"));
+    assert.ok(seeker.log.every((e) => e.kind !== "play" && e.played === null));
+    assert.doesNotMatch(JSON.stringify(seeker), /veto#1|"V"/);
+    assert.equal(seeker.handLimit, null);
+    assert.deepEqual(
+        gameEvents(before, g.game)
+            .filter((n) => n.to === "seekers")
+            .map((n) => n.title),
+        ["The hiders vetoed your Radius question"],
+    );
+    // De hider ziet zijn eigen kaart wel.
+    const own = viewFor(g.game, g.bram, T0 + 35 * MIN).round!;
+    assert.ok(
+        own.log.some((e) => e.kind === "play" && e.played?.title === "V"),
+    );
+
+    // Een curse die meteen ingaat zien ze wel.
+    const before2 = g.game;
+    play(g, "c-hand#1", {}, 33);
+    assert.equal(seekerView(g).curses.length, 1);
+    assert.ok(
+        seekerView(g).log.some(
+            (e) => e.kind === "play" && e.played?.title === "c-hand",
+        ),
+    );
+    assert.deepEqual(
+        gameEvents(before2, g.game).map((n) => n.title),
+        ["Curse: c-hand"],
+    );
+});
