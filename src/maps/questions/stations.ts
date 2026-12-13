@@ -1,7 +1,9 @@
 import * as turf from "@turf/turf";
 import type { Feature, MultiPolygon, Point, Polygon } from "geojson";
 import osmtogeojson from "osmtogeojson";
+import { toast } from "react-toastify";
 
+import { t } from "@/i18n";
 import {
     displayHidingZonesOptions,
     hidingRadius,
@@ -129,7 +131,15 @@ export const stationBoundary = async (question: StationQuestion) => {
         question.type === "same-train-line"
             ? await trainLineNodeFinder(String(seeker.properties?.id ?? ""))
             : [];
-    if (question.type === "same-train-line" && !lineNodes.length) return false;
+    // Alleen de eigen halte gevonden: de lijn is dan niet te bepalen.
+    if (question.type === "same-train-line" && lineNodes.length < 2) {
+        toast.warning(
+            t("No train line found for {0}", {
+                0: extractStationName(seeker) ?? "",
+            }),
+        );
+        return false;
+    }
     return stationZones(
         matchingStations(stations, seeker, question, lineNodes),
         hidingRadius.get(),
