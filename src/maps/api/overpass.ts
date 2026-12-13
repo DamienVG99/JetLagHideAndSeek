@@ -416,55 +416,39 @@ export const fetchCoastline = async () => {
     return data;
 };
 
+/**
+ * Overpass-vraag naar alle haltes op dezelfde lijn(en) als een halte: de
+ * routes (trein/light rail) die via de stopplaats van de halte rijden, en van
+ * al die routes alle haltes. Niet op naam of netwerk zoeken: "network=NS"
+ * levert dan alle NS-stations op en dus geen lijn.
+ */
+export const trainLineQuery = (nodeId: string) => `
+[out:json][timeout:60];
+node(${nodeId})->.s;
+rel(bn.s)[public_transport=stop_area]->.sa;
+(node.s; node(r.sa);)->.sn;
+rel(bn.sn)[route~"^(train|light_rail)$"]->.routes;
+node(r.routes)->.stops;
+rel(bn.stops)[public_transport=stop_area]->.areas;
+(
+  node.s;
+  node(r.areas)[railway~"^(station|halt|stop)$"];
+);
+out ids;
+`;
+
+/** OSM-nummers van de haltes op dezelfde lijn(en) als deze halte. */
 export const trainLineNodeFinder = async (node: string): Promise<number[]> => {
     const nodeId = node.split("/")[1];
-    const tagQuery = `
-[out:json];
-node(${nodeId});
-wr(bn);
-out tags;
-`;
-    const tagData = await getOverpassData(tagQuery, "Finding train line...");
-    const query = `
-[out:json];
-(
-${tagData.elements
-    .map((element: any) => {
-        if (
-            !element.tags.name &&
-            !element.tags["name:en"] &&
-            !element.tags.network
-        )
-            return "";
-        let query = "";
-        if (element.tags.name) query += `wr["name"="${element.tags.name}"];`;
-        if (element.tags["name:en"])
-            query += `wr["name:en"="${element.tags["name:en"]}"];`;
-        if (element.tags["network"])
-            query += `wr["network"="${element.tags["network"]}"];`;
-        return query;
-    })
-    .join("\n")}
-);
-out geom;
-`;
-    const data = await getOverpassData(query, "Finding train lines...");
-    const geoJSON = osmtogeojson(data);
-    const nodes: number[] = [];
-    geoJSON.features.forEach((feature: any) => {
-        if (feature && feature.id && feature.id.startsWith("node")) {
-            nodes.push(parseInt(feature.id.split("/")[1]));
-        }
-    });
-    data.elements.forEach((element: any) => {
-        if (element && element.type === "node") {
-            nodes.push(element.id);
-        } else if (element && element.type === "way") {
-            nodes.push(...element.nodes);
-        }
-    });
-    const uniqNodes = _.uniq(nodes);
-    return uniqNodes;
+    const data = await getOverpassData(
+        trainLineQuery(nodeId),
+        "Finding train line...",
+    );
+    return _.uniq(
+        (data.elements ?? [])
+            .filter((element: any) => element.type === "node")
+            .map((element: any) => element.id as number),
+    );
 };
 
 export const findPlacesInZone = async (

@@ -118,3 +118,12 @@ test("vetoed questions are left out, with a stable key", async () => {
     gameState.set(null);
     expect(withoutVetoed([{ key: 2 }])).toEqual([{ key: 2 }]);
 });
+
+test("train line query follows routes, not the network name", async () => {
+    const { trainLineQuery } = await import("@/maps/api/overpass");
+    const query = trainLineQuery("123");
+    expect(query).toContain("node(123)");
+    expect(query).toContain("route~");
+    expect(query).toContain("stop_area");
+    expect(query).not.toContain("network");
+});
