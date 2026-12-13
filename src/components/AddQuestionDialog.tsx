@@ -18,6 +18,7 @@ import {
     isLoading,
     leafletMapContext,
 } from "@/lib/context";
+import { questionStart } from "@/lib/game";
 import { gameState } from "@/lib/game-core";
 import {
     addPresetQuestion,
@@ -54,10 +55,10 @@ export const AddQuestionDialog = ({
         $game.role === "seeker" &&
         photoQuestionsEnabled($game);
 
-    const runAddRadius = () => {
+    const runAddRadius = async () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = (await questionStart()) ?? map.getCenter();
         addQuestion({
             id: "radius",
             data: { lat: center.lat, lng: center.lng },
@@ -86,10 +87,10 @@ export const AddQuestionDialog = ({
         return true;
     };
 
-    const runAddTentacles = () => {
+    const runAddTentacles = async () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = (await questionStart()) ?? map.getCenter();
         addQuestion({
             id: "tentacles",
             data: defaultCustomQuestions.get()
@@ -104,10 +105,10 @@ export const AddQuestionDialog = ({
         return true;
     };
 
-    const runAddMatching = () => {
+    const runAddMatching = async () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = (await questionStart()) ?? map.getCenter();
         addQuestion({
             id: "matching",
             data: defaultCustomQuestions.get()
@@ -117,10 +118,10 @@ export const AddQuestionDialog = ({
         return true;
     };
 
-    const runAddMeasuring = () => {
+    const runAddMeasuring = async () => {
         const map = leafletMapContext.get();
         if (!map) return false;
-        const center = map.getCenter();
+        const center = (await questionStart()) ?? map.getCenter();
         addQuestion({
             id: "measuring",
             data: defaultCustomQuestions.get()
@@ -187,14 +188,12 @@ export const AddQuestionDialog = ({
                                         className="h-auto min-h-8 whitespace-normal border"
                                         disabled={$isLoading}
                                         onClick={() => {
-                                            if (
-                                                addPresetQuestion(
-                                                    category,
-                                                    preset,
-                                                )
-                                            ) {
-                                                setOpen(false);
-                                            }
+                                            addPresetQuestion(
+                                                category,
+                                                preset,
+                                            ).then(
+                                                (ok) => ok && setOpen(false),
+                                            );
                                         }}
                                     >
                                         <span
@@ -227,7 +226,7 @@ export const AddQuestionDialog = ({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <SidebarMenuButton
                         onClick={() => {
-                            if (runAddRadius()) setOpen(false);
+                            runAddRadius().then((ok) => ok && setOpen(false));
                         }}
                         disabled={$isLoading}
                     >
@@ -243,7 +242,9 @@ export const AddQuestionDialog = ({
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
-                            if (runAddTentacles()) setOpen(false);
+                            runAddTentacles().then(
+                                (ok) => ok && setOpen(false),
+                            );
                         }}
                         disabled={$isLoading}
                     >
@@ -251,7 +252,7 @@ export const AddQuestionDialog = ({
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
-                            if (runAddMatching()) setOpen(false);
+                            runAddMatching().then((ok) => ok && setOpen(false));
                         }}
                         disabled={$isLoading}
                     >
@@ -259,7 +260,9 @@ export const AddQuestionDialog = ({
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={() => {
-                            if (runAddMeasuring()) setOpen(false);
+                            runAddMeasuring().then(
+                                (ok) => ok && setOpen(false),
+                            );
                         }}
                         disabled={$isLoading}
                     >

@@ -4,6 +4,7 @@ import * as turf from "@turf/turf";
 
 import { t } from "@/i18n";
 import { addQuestion, leafletMapContext } from "@/lib/context";
+import { questionStart } from "@/lib/game";
 import {
     determineUnionizedStrings,
     matchingQuestionSchema,
@@ -124,11 +125,20 @@ export const presetSubject = (category: MapMenuCategory, preset: any) => {
     }
 };
 
-/** Voeg een vaste vraag toe op het midden van de kaart; false zonder kaart. */
-export const addPresetQuestion = (category: MapMenuCategory, preset: any) => {
+/** Voeg een vaste vraag toe op je huidige locatie; false zonder kaart. */
+export const addPresetQuestion = async (
+    category: MapMenuCategory,
+    preset: any,
+) => {
     const map = leafletMapContext.get();
     if (!map) return false;
-    const { lat, lng } = map.getCenter();
+    // Thermometer: eigen start/eind-werkwijze, vanaf het midden van de kaart.
+    // De rest begint op je huidige locatie.
+    const start =
+        category === "thermometer"
+            ? map.getCenter()
+            : await questionStart().then((x) => x ?? map.getCenter());
+    const { lat, lng } = start;
     switch (category) {
         case "radius":
             addQuestion({
