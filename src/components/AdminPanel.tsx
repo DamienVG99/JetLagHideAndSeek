@@ -1831,6 +1831,55 @@ const BackupsTab = ({ password }: { password: string }) => {
         load();
     }, []);
 
+    /** Terugzetten: bevestigen, server maakt eerst zelf een back-up en start opnieuw. */
+    const restore = async (
+        source: { name?: string; text?: string },
+        label: string,
+    ) => {
+        if (
+            !confirm(
+                t(
+                    "Restore {label}? All games, cards and rules are replaced by this backup. The server first makes a backup of the current state and then restarts; everyone is disconnected for a moment.",
+                    { label },
+                ),
+            )
+        )
+            return;
+        setBusy(true);
+        setMessage(null);
+        const { status, body } = await request(
+            "/admin/backups/restore",
+            password,
+            { body: { ...source, confirm: true } },
+        );
+        if (status !== 200) {
+            setBusy(false);
+            setMessage(body.error ?? "Error");
+            return;
+        }
+        setMessage(
+            t(
+                "Restoring. The server restarts; this page continues in a few seconds. Backup of the previous state: {name}.",
+                { name: body.safetyBackup },
+            ),
+        );
+        // Wachten tot de server weer antwoordt.
+        for (let i = 0; i < 40; i++) {
+            await new Promise((r) => setTimeout(r, 2000));
+            try {
+                const again = await request("/admin/backups", password);
+                if (again.status === 200 && i > 1) {
+                    setBackups(again.body.backups);
+                    setMessage(t("Backup restored."));
+                    break;
+                }
+            } catch {
+                // server is nog bezig met herstarten
+            }
+        }
+        setBusy(false);
+    };
+
     const size = (bytes: number) =>
         bytes > 1e6
             ? `${(bytes / 1e6).toFixed(1)} MB`
@@ -1882,6 +1931,19 @@ const BackupsTab = ({ password }: { password: string }) => {
                     <Button
                         size="sm"
                         variant="outline"
+                        disabled={busy}
+                        onClick={() =>
+                            restore(
+                                { name: backup.name },
+                                new Date(backup.createdAt).toLocaleString(),
+                            )
+                        }
+                    >
+                        {t("Restore")}
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="outline"
                         onClick={async () => {
                             const { status, body } = await request(
                                 `/admin/backups/${backup.name}`,
@@ -1896,6 +1958,20 @@ const BackupsTab = ({ password }: { password: string }) => {
                     </Button>
                 </div>
             ))}
+            <label className="flex flex-col gap-1 border-t pt-2 text-sm">
+                {t("Restore from a downloaded backup file")}
+                <input
+                    type="file"
+                    accept="application/json,.json"
+                    disabled={busy}
+                    onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file)
+                            restore({ text: await file.text() }, file.name);
+                    }}
+                />
+            </label>
         </div>
     );
 };

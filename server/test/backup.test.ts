@@ -8,8 +8,10 @@ import { test } from "node:test";
 import {
     createBackup,
     listBackups,
+    parseBackup,
     pruneBackups,
     restoreBackup,
+    verifyBackup,
 } from "../src/backup.ts";
 import { Store } from "../src/store.ts";
 
@@ -69,4 +71,22 @@ test("terugzetten weigert een bestand dat geen back-up is", async () => {
     const file = join(dir, "x.json");
     await writeFile(file, '{"hallo":1}');
     await assert.rejects(restoreBackup(file, dir));
+});
+
+test("verifyBackup weigt een kapotte database af", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "jlhs-verify-"));
+    const data = {
+        format: 1,
+        files: {
+            "games.sqlite": Buffer.from("geen sqlite").toString("base64"),
+        },
+    };
+    await assert.rejects(verifyBackup(data, dir));
+    const { dir: dir2, store } = await setup();
+    const made = await createBackup(dir2, store);
+    const good = parseBackup(
+        await readFile(join(dir2, "backups", "data", made.name), "utf8"),
+    );
+    await verifyBackup(good, dir);
+    store.close();
 });

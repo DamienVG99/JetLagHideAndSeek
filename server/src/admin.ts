@@ -22,9 +22,12 @@ import {
 } from "./content.ts";
 import {
     createBackup,
+    type BackupData,
     listBackups,
+    parseBackup,
     pruneBackups,
     readBackup,
+    verifyBackup,
 } from "./backup.ts";
 import { GameError } from "./errors.ts";
 import { pickLang } from "./i18n.ts";
@@ -35,6 +38,8 @@ const FILES = [CARDS_FILE, RULES_FILE] as const;
 type ContentFile = (typeof FILES)[number];
 const EXAMPLES_DIR = join(import.meta.dirname, "../examples");
 const BACKUPS_KEPT = 10;
+/** Een geüploade back-up mag groter zijn dan gewone verzoeken. */
+const RESTORE_MAX_BYTES = 200_000_000;
 
 /** Na zoveel foute wachtwoorden per adres een tijd niet meer proberen. */
 const MAX_FAILURES = 10;
@@ -52,6 +57,8 @@ export type AdminOptions = {
     getClientErrors?: () => unknown[];
     /** Aantal automatische back-ups dat bewaard blijft. */
     backupKeep?: number;
+    /** Zet een gecontroleerde back-up terug; de server start daarna opnieuw. */
+    onRestore?: (data: BackupData) => void | Promise<void>;
     getOverpassStatus?: () => Promise<unknown>;
 };
 
@@ -64,6 +71,7 @@ export const createAdmin = ({
     onGameDeleted,
     getClientErrors = () => [],
     backupKeep = 7,
+    onRestore,
     getOverpassStatus = async () => null,
 }: AdminOptions) => {
     const failures = new Map<string, { count: number; until: number }>();
@@ -163,7 +171,7 @@ export const createAdmin = ({
         req: IncomingMessage,
         path: string,
         method: string,
-        body: () => Promise<any>,
+        body: (limit?: number) => Promise<any>,
     ): Promise<{ status: number; body: unknown } | undefined> => {
         if (path === "/api/content/reload" && method === "POST") {
             if (!isLocal(req)) requireAdmin(req);
@@ -251,6 +259,28 @@ export const createAdmin = ({
             const made = await createBackup(dataDir, store);
             await pruneBackups(dataDir, backupKeep);
             return { status: 200, body: { ok: true, backup: made } };
+        }
+        if (path === "/api/admin/backups/restore" && method === "POST") {
+            const { name, text, confirm } = await body(RESTORE_MAX_BYTES);
+            if (confirm !== true)
+                throw new GameError("Bevestiging ontbreekt", 400);
+            if (!onRestore)
+                throw new GameError("Terugzetten kan hier niet", 501);
+            const source =
+                typeof text === "string"
+                    ? text
+                    : await readBackup(dataDir, String(name ?? ""));
+            const data = parseBackup(source);
+            await verifyBackup(data, join(dataDir, "backups", "data"));
+            // Eerst een back-up van de huidige staat, zodat dit terug te draaien is.
+            const safety = await createBackup(dataDir, store);
+            await pruneBackups(dataDir, Math.max(backupKeep, 2));
+            // Antwoord eerst laten gaan; daarna sluit de server en start opnieuw.
+            setTimeout(() => void onRestore(data), 500).unref();
+            return {
+                status: 200,
+                body: { ok: true, restarting: true, safetyBackup: safety.name },
+            };
         }
         const backupFile = path.match(/^\/api\/admin\/backups\/([^/]+)$/);
         if (backupFile && method === "GET") {

@@ -95,6 +95,11 @@ export const EN: Record<string, string> = {
     "Speelgroep niet gevonden": "Play group not found",
     "Te veel speelgroepen": "Too many play groups",
     "Onbekende back-up": "Unknown backup",
+    "Bevestiging ontbreekt": "Confirmation is missing",
+    "Terugzetten kan hier niet": "Restoring is not possible here",
+    "Dit is geen geldig back-upbestand": "This is not a valid backup file",
+    "De database in deze back-up is beschadigd":
+        "The database in this backup is damaged",
     "De verstopplek staat al vast": "The hiding spot is already locked",
     "'Gevonden' is al gemeld": "'Found' has already been reported",
     "Al gemeld; wacht op de verstoppers":
