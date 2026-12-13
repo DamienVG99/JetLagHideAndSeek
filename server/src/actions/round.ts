@@ -20,6 +20,10 @@ import {
     type RoundResult,
 } from "../round.ts";
 import { GameError } from "../errors.ts";
+import { distanceMeters, zoneMeters } from "../endgame.ts";
+
+/** Marge voor GPS-onnauwkeurigheid bij het vastzetten (m). */
+const LOCK_GPS_SLACK_M = 25;
 
 export type RoundAction = Extract<
     Action,
@@ -195,6 +199,22 @@ export const roundAction = (
             // Eerste telefoon wint; na een move-kaart is de plek weer vrij.
             if (round.hiderStop) {
                 throw new GameError("De verstopplek staat al vast");
+            }
+            // Vastzetten kan alleen binnen het verstopgebied (de straal) van de halte.
+            const radius = zoneMeters(game);
+            if (radius !== null) {
+                const away = distanceMeters(action.from, action);
+                if (away > radius + LOCK_GPS_SLACK_M) {
+                    throw new GameError(
+                        "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Ga eerst binnen de straal van een halte staan.",
+                        409,
+                        {
+                            away: Math.round(away),
+                            stop: action.name,
+                            radius: Math.round(radius),
+                        },
+                    );
+                }
             }
             return touch({
                 ...game,
