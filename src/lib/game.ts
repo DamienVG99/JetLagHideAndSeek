@@ -19,6 +19,7 @@ import {
     mapGeoLocation,
     polyGeoJSON,
     questionFinishedMapData,
+    questionModified,
     questions,
 } from "@/lib/context";
 import { hiderifyQuestion } from "@/maps";
@@ -48,6 +49,7 @@ import type {
     Session,
     TeamPosition,
 } from "./game-types";
+import { curseActive } from "./game-types";
 import { testMode } from "./test-mode";
 
 // Alles wat andere bestanden uit "@/lib/game" halen, blijft hier beschikbaar.
@@ -207,6 +209,68 @@ const sharePosition = ({ latitude, longitude }: Position) => {
     });
 };
 
+/** Slechter dan dit (meters) en we stellen niet vanzelf: de zoeker kiest zelf. */
+const AUTO_ASK_ACCURACY_M = 50;
+let autoAsking = false;
+
+/**
+ * Thermometer: is de gekozen afstand sinds de start gelopen, dan leggen we
+ * het eindpunt vast op je plek en stellen we de vraag, zonder knop. Draait
+ * op elke GPS-fix, ook als de zijbalk dicht is.
+ */
+const autoStopThermometer = async ({
+    latitude,
+    longitude,
+    accuracy,
+}: Position) => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (
+        autoAsking ||
+        !game ||
+        !round ||
+        game.status !== "playing" ||
+        game.role !== "seeker" ||
+        round.endedAt !== null ||
+        round.pendingKey !== null ||
+        round.foundClaim ||
+        serverNow.get() < round.hidingEndsAt ||
+        round.curses.some(
+            (c) => c.blocksQuestions && curseActive(c, serverNow.get()),
+        ) ||
+        (accuracy !== null && accuracy > AUTO_ASK_ACCURACY_M)
+    ) {
+        return;
+    }
+    const question: any = questions
+        .get()
+        .find(
+            (q: any) =>
+                q.id === "thermometer" &&
+                q.data.startedAt &&
+                q.data.travelKm &&
+                !round.asked.some((a) => a.key === q.key),
+        );
+    if (!question) return;
+    const data = question.data;
+    const km = turf.distance([data.lngA, data.latA], [longitude, latitude], {
+        units: "kilometers",
+    });
+    if (km < data.travelKm) return;
+    autoAsking = true;
+    try {
+        data.latB = latitude;
+        data.lngB = longitude;
+        questionModified();
+        toast.info(t("You travelled far enough: asking from here."));
+        if (await pushQuestionsNow()) {
+            await sendAction({ type: "ask-question", key: question.key });
+        }
+    } finally {
+        autoAsking = false;
+    }
+};
+
 const startLiveGps = () => {
     if (liveWatch !== null || typeof navigator === "undefined") return;
     if (!navigator.geolocation) return;
@@ -222,6 +286,7 @@ const startLiveGps = () => {
             };
             positionListeners.forEach((listener) => listener(livePosition!));
             sharePosition(livePosition);
+            autoStopThermometer(livePosition);
         },
         () => {},
         { enableHighAccuracy: true, maximumAge: 10_000 },
