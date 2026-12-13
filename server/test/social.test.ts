@@ -141,7 +141,14 @@ test("na de ronde: gestelde vragen en verstopplek bewaard voor de tijdlijn", () 
         },
         T0,
     );
-    s.act(s.anna, { type: "ask-question", key: 1 }, T0 + 31 * 60_000);
+    // De zoektijd begint pas als het verstopteam is vastgezet.
+    const stop = { lat: 52.1, lng: 5.1 };
+    s.act(
+        s.bram,
+        { type: "set-hider-stop", from: stop, ...stop, name: "Halte" },
+        T0 + 31 * 60_000,
+    );
+    s.act(s.anna, { type: "ask-question", key: 1 }, T0 + 32 * 60_000);
     s.act(s.anna, { type: "claim-found" }, T0 + 40 * 60_000);
     s.act(
         s.bram,

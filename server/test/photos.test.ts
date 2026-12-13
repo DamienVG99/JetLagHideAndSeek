@@ -82,6 +82,7 @@ const startGame = async () => {
     // Verstoptijd voorbij
     const stored = server.store.getGame(code)!;
     stored.round!.hidingEndsAt = Date.now() - 1000;
+    stored.round!.awaitingLock = false;
     server.store.saveGame(stored);
     return { code, host, seeker: bram.token, act };
 };

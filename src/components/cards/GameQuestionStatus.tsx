@@ -76,7 +76,7 @@ export const GameQuestionStatus = ({
     }
 
     if (game.role !== "seeker" || round.endedAt !== null) return null;
-    const hiding = now < round.hidingEndsAt;
+    const hiding = now < round.hidingEndsAt || !!round.awaitingLock;
     const busy = round.pendingKey !== null;
     const cursed = round.curses.some(
         (c) => c.blocksQuestions && curseActive(c, now),

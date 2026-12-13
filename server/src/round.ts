@@ -145,6 +145,11 @@ export type Round = {
     endgameAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
     hiderStop: HiderStop | null;
+    /**
+     * Verstoptijd is om, maar het verstopteam heeft zich nog niet vastgezet op
+     * een halte. De zoektijd begint pas bij het vastzetten.
+     */
+    awaitingLock: boolean;
     log: LogEntry[];
 };
 
@@ -217,11 +222,12 @@ export const newRound = (
     moves: [],
     endgameAt: null,
     hiderStop: null,
+    awaitingLock: true,
     log: [{ at: now, by: null, kind: "round-start" }],
 });
 
 export const isSeeking = (round: Round, now: number) =>
-    round.endedAt === null && now >= round.hidingEndsAt;
+    round.endedAt === null && !round.awaitingLock && now >= round.hidingEndsAt;
 
 /** Soort + waarde van een vraag uit de kaart-app, of null als die niet telt. */
 export const questionSubject = (question: any): string | null => {

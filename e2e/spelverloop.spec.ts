@@ -82,6 +82,18 @@ test("een spel van lobby tot eindstand", async ({ request }) => {
     );
     expect((await act(anna, { type: "end-hiding" })).status).toBe(403);
     expect((await act(bram, { type: "end-hiding" })).status).toBe(200);
+    // De zoektijd begint pas als het verstopteam zich heeft vastgezet.
+    const stop = { lat: 52.37, lng: 4.9 };
+    expect(
+        (
+            await act(bram, {
+                type: "set-hider-stop",
+                from: stop,
+                ...stop,
+                name: "Teststation",
+            })
+        ).status,
+    ).toBe(200);
 
     // Vraag stellen (zoeker), beantwoorden (verstopper), kaart kiezen.
     expect((await act(bram, { type: "ask-question", key: 1 })).status).toBe(

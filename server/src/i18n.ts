@@ -132,6 +132,7 @@ export const EN: Record<string, string> = {
         "That card was not among the drawn cards",
     "Die kaart zit niet in je hand": "That card is not in your hand",
     "Die straal is te groot": "That radius is too large",
+    "Het zoeken is al begonnen": "Seeking has already started",
     "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Ga eerst binnen de straal van een halte staan.":
         "You are {away} m from {stop}, outside the hiding zone of {radius} m. First move within the radius of a stop.",
     "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit":

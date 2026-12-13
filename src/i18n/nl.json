@@ -1153,5 +1153,9 @@
     "We did it: send a photo": "Gedaan! Stuur een foto",
     "We did it: send a photo or video": "Gedaan! Stuur een foto of video",
     "Proof the seekers must send": "Bewijs dat de zoekers moeten sturen",
-    "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen"
+    "No proof, seekers just confirm": "Geen bewijs, zoekers melden alleen",
+    "The hiders are locking at a stop; seeking starts then.": "De verstoppers zetten zich vast op een halte; daarna begint het zoeken.",
+    "Locking at a stop…": "Vastzetten op halte…",
+    "Start seeking without waiting for the hiders to lock at a stop?": "Het zoeken starten zonder te wachten tot de verstoppers zich op een halte hebben vastgezet?",
+    "Start seeking anyway": "Toch beginnen met zoeken"
 }

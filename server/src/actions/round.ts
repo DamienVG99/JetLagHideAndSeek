@@ -31,6 +31,7 @@ export type RoundAction = Extract<
         type:
             | "start"
             | "end-hiding"
+            | "start-seeking"
             | "claim-found"
             | "confirm-found"
             | "set-hider-stop"
@@ -120,6 +121,22 @@ export const roundAction = (
                 ...game,
                 round: log(
                     { ...round, hidingEndsAt: now },
+                    { at: now, by: me.id, kind: "hiding-ended" },
+                ),
+            });
+        }
+
+        case "start-seeking": {
+            // Noodrem: het vastzetten lukt niet, de spelleider start het zoeken.
+            const round = requireRound(game);
+            requireHost(game, me.id);
+            if (!round.awaitingLock || now < round.hidingEndsAt) {
+                throw new GameError("Het zoeken is al begonnen");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    { ...round, hidingEndsAt: now, awaitingLock: false },
                     { at: now, by: me.id, kind: "hiding-ended" },
                 ),
             });
@@ -216,10 +233,15 @@ export const roundAction = (
                     );
                 }
             }
+            // De eerste keer vastzetten start de zoektijd.
+            const start = round.awaitingLock
+                ? { hidingEndsAt: now, awaitingLock: false }
+                : {};
             return touch({
                 ...game,
                 round: {
                     ...round,
+                    ...start,
                     hiderStop: {
                         lat: action.lat,
                         lng: action.lng,
