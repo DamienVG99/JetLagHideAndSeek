@@ -486,6 +486,28 @@ export const trapMinutes = (
     return max ? Math.min(total, max) : total;
 };
 
+/**
+ * Percentage-tijdbonus: alleen het hoogste percentage in de hand telt (ze
+ * stapelen niet), als deel van de totale verstopttijd (`seekingMs`, zonder
+ * andere bonussen). Geeft minuten, op honderdsten afgerond.
+ */
+export const percentBonusMinutes = (
+    content: GameContent,
+    hand: string[],
+    size: GameSize | null,
+    seekingMs: number,
+) => {
+    const percents = hand.flatMap((instance) => {
+        const card = content.cards.find((c) => c.id === cardIdOf(instance));
+        return card?.effect.kind === "time-bonus-percent"
+            ? [valueForSize(card.effect.percent, size)]
+            : [];
+    });
+    if (!percents.length) return 0;
+    const minutes = (seekingMs / MINUTE) * (Math.max(...percents) / 100);
+    return Math.round(minutes * 100) / 100;
+};
+
 /** Laat een time trap afgaan: de opbrengst wordt nu vastgelegd. */
 export const triggerTrap = (
     game: { content: GameContent | null; size: GameSize | null },

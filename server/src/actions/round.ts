@@ -13,6 +13,7 @@ import {
 import { rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
+    percentBonusMinutes,
     trapBonusMinutes,
     pausedMs,
     isSeeking,
@@ -159,6 +160,12 @@ export const roundAction = (
             );
             const bonus =
                 bonusMinutes(game.content!, round.hand, game.size) +
+                percentBonusMinutes(
+                    game.content!,
+                    round.hand,
+                    game.size,
+                    seekingMs,
+                ) +
                 round.penaltyMinutes +
                 trapBonusMinutes(round);
             const ended = log(

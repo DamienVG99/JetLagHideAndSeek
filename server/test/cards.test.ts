@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { bonusMinutes } from "../src/round.ts";
-import { updateEndgame, updateTimeTraps } from "../src/endgame.ts";
+import { updateEndgame, updateTimeTraps, withSpeed } from "../src/endgame.ts";
 import { type Content, cardsFileSchema, rulesSchema } from "../src/content.ts";
 import {
     addPlayer,
@@ -37,6 +37,18 @@ const cards = cardsFileSchema.parse({
             effect: { kind: "duplicate" },
         },
         { id: "move", type: "powerup", title: "M", effect: { kind: "move" } },
+        {
+            id: "pct10",
+            type: "time-bonus",
+            title: "P",
+            effect: { kind: "time-bonus-percent", percent: 10 },
+        },
+        {
+            id: "pct25",
+            type: "time-bonus",
+            title: "P2",
+            effect: { kind: "time-bonus-percent", percent: 25 },
+        },
         {
             id: "trap",
             type: "powerup",
@@ -1045,8 +1057,12 @@ const trapAt = (extra: object = {}) => ({
         ...extra,
     },
 });
-const seekerAt = (g: ReturnType<typeof setup>, lat: number, minute: number) =>
-    new Map([[g.anna, { lat, lng: 5.2, at: T0 + minute * MIN }]]);
+const seekerAt = (
+    g: ReturnType<typeof setup>,
+    lat: number,
+    minute: number,
+    speedKmh = 40,
+) => new Map([[g.anna, { lat, lng: 5.2, at: T0 + minute * MIN, speedKmh }]]);
 
 test("time trap: alleen op een halte in het verstopgebied, één per halte, geheim voor zoekers", () => {
     const g = setup(["trap#1", "trap#2"]);
@@ -1125,5 +1141,44 @@ test("time trap: maximum en handmatig melden door de verstoppers", () => {
     fails(
         () => g.act(g.bram, { type: "time-trap-trigger", trapId: id }, 121),
         /al afgegaan/,
+    );
+});
+
+test("percentage-tijdbonus: hoogste telt, stapelt niet, zonder andere bonussen", () => {
+    const g = setup(["pct10#1", "pct25#1", "bonus#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "pct25#1" }, 31),
+        /speel je niet/,
+    );
+    g.act(g.anna, { type: "claim-found" }, 70);
+    g.act(g.bram, { type: "confirm-found" }, 71);
+    // 40 minuten zoeken: 25% = 10 min, plus 10 min vaste bonus; niet 10+25%.
+    assert.equal(g.game.results[0].bonusMinutes, 20);
+    assert.equal(g.game.results[0].scoreMs, 60 * MIN);
+});
+
+test("time trap: lopen langs de halte laat hem niet afgaan, vervoer wel", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    // Wandelsnelheid (5 km/u) of onbekende snelheid: niets.
+    assert.equal(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 40, 5), T0 + 40 * MIN),
+        null,
+    );
+    const unknown = new Map([
+        [g.anna, { lat: 51.1, lng: 5.2, at: T0 + 40 * MIN }],
+    ]);
+    assert.equal(updateTimeTraps(g.game, unknown, T0 + 40 * MIN), null);
+    assert.ok(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 40, 30), T0 + 40 * MIN),
+    );
+    // Snelheid uit twee posities: 1 km in 60 s = 60 km/u.
+    const prev = { lat: 51.1, lng: 5.2, at: 0 };
+    const fast = withSpeed(prev, { lat: 51.109, lng: 5.2, at: 60_000 });
+    assert.ok(fast.speedKmh! > 55 && fast.speedKmh! < 65);
+    // Te lange pauze tussen posities: geen snelheid.
+    assert.equal(
+        withSpeed(prev, { lat: 51.109, lng: 5.2, at: 600_000 }).speedKmh,
+        undefined,
     );
 });

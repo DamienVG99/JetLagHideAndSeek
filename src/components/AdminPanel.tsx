@@ -34,6 +34,7 @@ const request = async (
 
 const EFFECTS = {
     "time-bonus": t("Time bonus"),
+    "time-bonus-percent": t("Time bonus (percentage)"),
     veto: t("Veto question"),
     randomize: t("Randomize question"),
     duplicate: t("Duplicate a card"),
@@ -76,7 +77,7 @@ const bonusPerSize = (minutes: unknown): PerSize =>
         : ((minutes as PerSize | undefined) ?? {});
 
 const typeOf = (kind: EffectKind) =>
-    kind === "time-bonus"
+    kind === "time-bonus" || kind === "time-bonus-percent"
         ? "time-bonus"
         : kind === "curse"
           ? "curse"
@@ -111,6 +112,8 @@ const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
     switch (kind) {
         case "time-bonus":
             return { kind, minutes: { small: 1, medium: 1, large: 1 } };
+        case "time-bonus-percent":
+            return { kind, percent: 10 };
         case "time-trap":
             return {
                 kind,
@@ -634,6 +637,14 @@ const CardEditor = ({
                     </div>
                 </fieldset>
             )}
+            {kind === "time-bonus-percent" && (
+                <NumberField
+                    label={t("Percent of the total hiding time")}
+                    step={0.5}
+                    value={plainNumber(card.effect.percent)}
+                    onChange={(percent) => setEffect({ percent })}
+                />
+            )}
             {kind === "time-trap" && (
                 <div className="grid grid-cols-2 gap-2">
                     <NumberField
@@ -765,7 +776,7 @@ const CardEditor = ({
                     )}
                 </>
             )}
-            {kind !== "time-bonus" && (
+            {kind !== "time-bonus" && kind !== "time-bonus-percent" && (
                 <NumberField
                     label={t("Cost: cards to discard first")}
                     value={card.cost?.discard ?? 0}
@@ -827,6 +838,8 @@ const effectSummary = (card: CardForm) => {
                 ? `+${m.small} min`
                 : `+${m.small} / ${m.medium} / ${m.large} min`;
         }
+        case "time-bonus-percent":
+            return `+${plainNumber(e.percent)}%`;
         case "time-trap":
             return e.growMinutes
                 ? t("+{min} min, +{grow} per {every} min", {

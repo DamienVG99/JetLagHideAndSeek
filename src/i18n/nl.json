@@ -1184,5 +1184,7 @@
     "Extra minutes per step": "Extra minuten per stap",
     "Step length in minutes": "Lengte van een stap in minuten",
     "Maximum minutes (empty: none)": "Maximum aantal minuten (leeg: geen)",
-    "+{min} min, +{grow} per {every} min": "+{min} min, +{grow} per {every} min"
+    "+{min} min, +{grow} per {every} min": "+{min} min, +{grow} per {every} min",
+    "Time bonus (percentage)": "Tijdbonus (percentage)",
+    "Percent of the total hiding time": "Percentage van de totale verstopttijd"
 }

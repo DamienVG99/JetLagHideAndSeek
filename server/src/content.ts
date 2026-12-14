@@ -121,6 +121,17 @@ export const effectSchema = z.discriminatedUnion("kind", [
             minutes: perSize(positive),
         })
         .strict(),
+    /**
+     * Tijdbonus als percentage van de totale verstopttijd (zonder andere
+     * bonussen). Telt aan het einde van de ronde; percentages stapelen niet:
+     * alleen de hoogste in de hand telt.
+     */
+    z
+        .object({
+            kind: z.literal("time-bonus-percent"),
+            percent: perSize(positive),
+        })
+        .strict(),
     /** Weiger de openstaande vraag. */
     z.object({ kind: z.literal("veto") }).strict(),
     /** Vervang de openstaande vraag door een willekeurige uit dezelfde categorie. */
@@ -148,6 +159,12 @@ export const effectSchema = z.discriminatedUnion("kind", [
             maxMinutes: perSize(positive).optional(),
             /** Zoekers die zo dichtbij de halte komen, "passeren" haar. */
             triggerRadiusMeters: positive.default(75),
+            /**
+             * Zoekers moeten minstens zo snel gaan (km/u, uit hun posities)
+             * om te "passeren": zo gaat een val niet af door te lopen. 0 =
+             * snelheid telt niet; dan kan de verstopper het zelf melden.
+             */
+            minSpeedKmh: z.number().min(0).default(10),
         })
         .strict(),
     /** Gooi kaarten weg en trek nieuwe. */
@@ -264,7 +281,7 @@ export const cardSchema = z
     .superRefine((card, ctx) => {
         const kind = card.effect.kind;
         const expected =
-            kind === "time-bonus"
+            kind === "time-bonus" || kind === "time-bonus-percent"
                 ? "time-bonus"
                 : kind === "curse"
                   ? "curse"
