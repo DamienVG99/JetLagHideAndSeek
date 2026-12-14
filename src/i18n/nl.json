@@ -1253,5 +1253,6 @@
     "of": "van",
     "stops": "haltes",
     "stops have no service at all in this window": "haltes hebben helemaal geen dienst in dit tijdvak",
-    "stops meet the minimum": "haltes halen het minimum"
+    "stops meet the minimum": "haltes halen het minimum",
+    "Automatic": "Automatisch"
 }

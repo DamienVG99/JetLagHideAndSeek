@@ -19,7 +19,7 @@ import { EditControl } from "react-leaflet-draw";
 
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
-import { t } from "@/i18n";
+import { localeChoice, setLocaleChoice, t } from "@/i18n";
 import { adminRequest, PASSWORD_KEY } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
 
@@ -431,6 +431,20 @@ export const ZonePlanner = () => {
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">{t("Zone planner")}</h1>
                 <div className="flex gap-2">
+                    <select
+                        className="rounded border bg-background px-1 text-sm"
+                        aria-label={t("Language")}
+                        value={localeChoice()}
+                        onChange={(e) =>
+                            setLocaleChoice(
+                                e.target.value as "auto" | "nl" | "en",
+                            )
+                        }
+                    >
+                        <option value="auto">{t("Automatic")}</option>
+                        <option value="nl">Nederlands</option>
+                        <option value="en">English</option>
+                    </select>
                     <a href={`${base}/admin`}>
                         <Button variant="ghost" size="sm">
                             {t("Game admin")}
@@ -475,7 +489,8 @@ export const ZonePlanner = () => {
                 >
                     <TileLayer
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors; &copy; <a href="https://carto.com/attributions">CARTO</a>'
-                        url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
+                        // Dezelfde tegels (en sleutel) als de kaart in de app.
+                        url="https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=cb1_2hdi_1_0b36dd202687c7d7c2b90861"
                         subdomains="abcd"
                         maxZoom={20}
                     />
