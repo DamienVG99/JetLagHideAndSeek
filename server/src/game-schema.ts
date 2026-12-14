@@ -146,6 +146,8 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("time-trap-trigger"), trapId: z.string() }),
     /** Zoekers: deze time trap ging onterecht af. */
     z.object({ type: z.literal("time-trap-dispute"), trapId: z.string() }),
+    /** Verstoppers: de melding van de zoekers klopt niet, de val blijft afgegaan. */
+    z.object({ type: z.literal("time-trap-reject"), trapId: z.string() }),
     /** Verstoppers: draai een afgegane time trap terug (de val ligt weer klaar). */
     z.object({ type: z.literal("time-trap-revert"), trapId: z.string() }),
 ]);

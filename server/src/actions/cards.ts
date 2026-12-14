@@ -701,7 +701,8 @@ export type CardAction = Extract<
             | "play-card"
             | "time-trap-trigger"
             | "time-trap-dispute"
-            | "time-trap-revert";
+            | "time-trap-revert"
+            | "time-trap-reject";
     }
 >;
 
@@ -825,6 +826,27 @@ export const cardAction = (
                         ),
                     },
                     { at: now, by: me.id, kind: "time-trap-dispute" },
+                ),
+            });
+        }
+
+        case "time-trap-reject": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const trap = round.timeTraps.find((t) => t.id === action.trapId);
+            if (!trap?.disputedAt || round.endedAt !== null) {
+                throw new GameError("Er is geen melding van de zoekers");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        timeTraps: round.timeTraps.map((t) =>
+                            t.id === trap.id ? { ...t, disputedAt: null } : t,
+                        ),
+                    },
+                    { at: now, by: me.id, kind: "time-trap-rejected" },
                 ),
             });
         }

@@ -1223,21 +1223,34 @@ const TimeTrapList = ({
                                 >
                                     {t("Revert: it went off wrongly")}
                                 </Button>
-                            ) : (
-                                !trap.disputedAt && (
-                                    <Button
-                                        size="sm"
-                                        variant="outline"
-                                        onClick={() =>
-                                            sendAction({
-                                                type: "time-trap-dispute",
-                                                trapId: trap.id,
-                                            })
-                                        }
-                                    >
-                                        {t("We did not pass it")}
-                                    </Button>
-                                )
+                            ) : null}
+                            {hider && trap.disputedAt && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        sendAction({
+                                            type: "time-trap-reject",
+                                            trapId: trap.id,
+                                        })
+                                    }
+                                >
+                                    {t("Keep: it did go off")}
+                                </Button>
+                            )}
+                            {!hider && !trap.disputedAt && (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        sendAction({
+                                            type: "time-trap-dispute",
+                                            trapId: trap.id,
+                                        })
+                                    }
+                                >
+                                    {t("We did not pass it")}
+                                </Button>
                             )}
                         </>
                     )}
@@ -1428,6 +1441,7 @@ const LOG_TEXT: Record<string, string> = {
     "time-trap": t("placed a time trap"),
     "time-trap-triggered": t("A seeker passed a time trap: extra hiding time"),
     "time-trap-dispute": t("says a time trap went off wrongly"),
+    "time-trap-rejected": t("kept a time trap: it did go off"),
     "time-trap-reverted": t("reverted a time trap: it is set again"),
     endgame: t("The endgame started: seekers are in the hiding zone"),
     "endgame-end": t("The endgame ended: seekers left the hiding zone"),

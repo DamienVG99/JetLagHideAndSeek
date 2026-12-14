@@ -1202,6 +1202,15 @@ test("time trap: onterecht afgaan melden en terugdraaien", () => {
         () => g.act(g.anna, { type: "time-trap-revert", trapId: id }, 47),
         /verstopteam/i,
     );
+    // De verstoppers kunnen de melding ook afwijzen: de val blijft afgegaan.
+    g.act(g.bram, { type: "time-trap-reject", trapId: id }, 46);
+    assert.equal(g.game.round!.timeTraps[0].disputedAt, null);
+    assert.ok(g.game.round!.timeTraps[0].triggeredAt);
+    fails(
+        () => g.act(g.bram, { type: "time-trap-reject", trapId: id }, 46),
+        /geen melding/,
+    );
+    g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 46);
     g.act(g.bram, { type: "time-trap-revert", trapId: id }, 47);
     const trap = g.game.round!.timeTraps[0];
     assert.equal(trap.triggeredAt, null);

@@ -1191,5 +1191,7 @@
     "reverted a time trap: it is set again": "draaide een time trap terug: hij ligt weer klaar",
     "Seekers say this was wrong": "Zoekers zeggen dat dit onterecht was",
     "Revert: it went off wrongly": "Terugdraaien: onterecht afgegaan",
-    "We did not pass it": "Wij kwamen er niet langs"
+    "We did not pass it": "Wij kwamen er niet langs",
+    "kept a time trap: it did go off": "hield een time trap: hij ging wel af",
+    "Keep: it did go off": "Houden: hij ging wel af"
 }

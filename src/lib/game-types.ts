@@ -133,6 +133,7 @@ export type LogEntry = {
         | "time-trap-triggered"
         | "time-trap-dispute"
         | "time-trap-reverted"
+        | "time-trap-rejected"
         | "endgame"
         | "endgame-end"
         | "curse-done-claim"

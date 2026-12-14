@@ -137,6 +137,7 @@ export const applyAction = (
         case "time-trap-trigger":
         case "time-trap-dispute":
         case "time-trap-revert":
+        case "time-trap-reject":
             return cardAction(game, me, action, env);
 
         case "curse-pay":
