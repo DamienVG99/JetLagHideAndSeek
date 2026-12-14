@@ -130,6 +130,21 @@ docker builder prune
 
 **Ander gebied of opnieuw beginnen.** Stop de Overpass-stack, verwijder het volume `jetlag-overpass-db` en deploy opnieuw. De import begint dan van voren af aan.
 
+## Zoneplanner en dienstregeling (GTFS)
+
+Naast `/admin` staat op `/planner` een tweede pagina, achter hetzelfde wachtwoord. Je tekent daar een speelzone (veelhoek of rechthoek), plakt GeoJSON of neemt de zone over van de kaart in de app, en toetst die aan de dienstregeling: welke haltes in de zone liggen, welke lijnen ze bedienen en hoeveel vertrekken ze hebben op een gekozen dag en in een gekozen tijdvak. Haltes onder je minimum (standaard 2 vertrekken per uur) staan standaard uitgevinkt; vink om te kiezen en download het resultaat als GeoJSON.
+
+**Importeren.** Klik op `/planner` op _Dienstregeling importeren_. De server downloadt de feed eenmalig, telt de vertrekken per halte, lijn en uur voor een gewone doordeweekse dag (dinsdag), een zaterdag en een zondag, en gooit de download weg. Wat blijft staan is een klein SQLite-bestand in het volume `data` (`/data/gtfs/<land>.sqlite`, voor Nederland naar verwachting tientallen MB). Tijdens de import staat de download tijdelijk op het volume (de server weigert te starten als er te weinig ruimte is) en draait het tellen in een apart proces, zodat lopende spellen er geen last van hebben. Update de dienstregeling af en toe opnieuw; dat vervangt het oude bestand pas als de nieuwe klaar is.
+
+**Landen.** Standaard staat alleen Nederland aan (de OVapi-feed `https://gtfs.ovapi.nl/nl/gtfs-nl.zip`). Zet `JLHS_GTFS_FEEDS` op een lijst `code=url`, gescheiden door spaties, om andere of meer feeds toe te voegen, bijvoorbeeld `nl=https://gtfs.ovapi.nl/nl/gtfs-nl.zip be=https://voorbeeld.example/gtfs.zip`. `-` zet de zoneplanner uit.
+
+| Variabele             | Verplicht | Wat                                                                           |
+| --------------------- | --------- | ----------------------------------------------------------------------------- |
+| `JLHS_GTFS_FEEDS`     | nee       | Feeds als `code=url`, spatie-gescheiden. Standaard Nederland; `-` = uit.      |
+| `JLHS_GTFS_MEMORY_MB` | nee       | Geheugen voor het importproces in MB. Standaard 2048 (voor Nederland genoeg). |
+
+Goed om te weten: tijden na middernacht (zoals 25:15) tellen mee bij het uur erna van dezelfde dag, en de laatste halte van een rit kan als vertrek meetellen. Het is dus een goede maat voor "rijdt hier iets", niet voor exacte aankomsttijden. De backup op `/admin` neemt de dienstregeling niet mee (hij is opnieuw te importeren).
+
 ## Eigen kaart voor offline gebruik
 
 De kaartstijlen van CARTO en OpenStreetMap kun je niet vooraf downloaden: het gebruiksbeleid van OpenStreetMap verbiedt bulk-downloaden van tegels, en de gratis CARTO-tegels zijn alleen voor weergave in de browser. Daarom kan de spelserver zelf een kaart van **alleen het speelgebied** aanbieden, als één PMTiles-bestand (OpenStreetMap-data, vectortegels van [Protomaps](https://docs.protomaps.com/pmtiles/)). Spelers kiezen in Opties de kaartstijl "Eigen kaart (offline)" en drukken op "Kaart offline beschikbaar maken": het bestand wordt dan op de telefoon bewaard en de kaart werkt zonder bereik.

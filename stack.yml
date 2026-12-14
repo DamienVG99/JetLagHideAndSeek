@@ -50,6 +50,10 @@ services:
             # in een eigen stack (stack-overpass.yml), zodat een redeploy van
             # deze stack de import niet onderbreekt.
             OVERPASS_URL: ${JLHS_OVERPASS_URL:-http://jetlag-overpass}
+            # Zoneplanner (/planner): feeds als "code=url", spatie-gescheiden.
+            # Leeg = Nederland (OVapi); "-" = uit.
+            GTFS_FEEDS: ${JLHS_GTFS_FEEDS:-}
+            GTFS_MEMORY_MB: ${JLHS_GTFS_MEMORY_MB:-2048}
             # Optioneel: webhook (bijv. https://ntfy.sh/jouw-onderwerp) voor
             # meldingen bij nieuwe fouten van telefoons; leeg = uit.
             ALERT_WEBHOOK_URL: ${JLHS_ALERT_WEBHOOK_URL:-}

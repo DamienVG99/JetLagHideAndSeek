@@ -41,6 +41,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
+import { createGtfs, type Feed } from "./gtfs.ts";
 import { type BackupData, scheduleBackups } from "./backup.ts";
 import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
@@ -106,6 +107,10 @@ export type ServerOptions = {
     backupHour?: number;
     /** Adres van de eigen Overpass-server, voor de status op de beheerpagina. */
     overpassUrl?: string;
+    /** GTFS-feeds voor de zoneplanner (code + url); leeg = zoneplanner uit. */
+    gtfsFeeds?: Feed[];
+    /** Geheugen voor het GTFS-importproces (MB). */
+    gtfsMemoryMb?: number;
     /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
     alertWebhookUrl?: string;
     /** Zet een back-up terug (sluit de server en start opnieuw); zonder dit is terugzetten uit. */
@@ -121,6 +126,8 @@ export const createServer = async ({
     backupKeep = 7,
     backupHour,
     overpassUrl,
+    gtfsFeeds,
+    gtfsMemoryMb,
     alertWebhookUrl,
     onRestore,
 }: ServerOptions) => {
@@ -246,6 +253,13 @@ export const createServer = async ({
 
     const admin = createAdmin({
         getOverpassStatus: () => checkOverpass(overpassUrl),
+        gtfs: gtfsFeeds?.length
+            ? createGtfs({
+                  dataDir,
+                  feeds: gtfsFeeds,
+                  importMemoryMb: gtfsMemoryMb,
+              })
+            : undefined,
         getClientErrors: () =>
             [...clientErrors.values()].sort((a, b) => b.last - a.last),
         dataDir,

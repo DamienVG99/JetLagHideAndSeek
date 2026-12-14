@@ -32,6 +32,7 @@ import {
 import { GameError } from "./errors.ts";
 import { pickLang } from "./i18n.ts";
 import type { Game } from "./game.ts";
+import type { Gtfs } from "./gtfs.ts";
 import type { Store } from "./store.ts";
 
 const FILES = [CARDS_FILE, RULES_FILE] as const;
@@ -40,6 +41,9 @@ const EXAMPLES_DIR = join(import.meta.dirname, "../examples");
 const BACKUPS_KEPT = 10;
 /** Een geüploade back-up mag groter zijn dan gewone verzoeken. */
 const RESTORE_MAX_BYTES = 200_000_000;
+
+/** Een zone met veel punten (getekende of geplakte polygoon). */
+const ANALYZE_MAX_BYTES = 5_000_000;
 
 /** Na zoveel foute wachtwoorden per adres een tijd niet meer proberen. */
 const MAX_FAILURES = 10;
@@ -60,6 +64,8 @@ export type AdminOptions = {
     /** Zet een gecontroleerde back-up terug; de server start daarna opnieuw. */
     onRestore?: (data: BackupData) => void | Promise<void>;
     getOverpassStatus?: () => Promise<unknown>;
+    /** Dienstregeling (GTFS) voor de zoneplanner; zonder dit zijn die routes uit. */
+    gtfs?: Gtfs;
 };
 
 export const createAdmin = ({
@@ -73,6 +79,7 @@ export const createAdmin = ({
     backupKeep = 7,
     onRestore,
     getOverpassStatus = async () => null,
+    gtfs,
 }: AdminOptions) => {
     const failures = new Map<string, { count: number; until: number }>();
 
@@ -289,6 +296,31 @@ export const createAdmin = ({
                 status: 200,
                 body: { name, text: await readBackup(dataDir, name) },
             };
+        }
+
+        if (gtfs && path.startsWith("/api/admin/gtfs")) {
+            if (path === "/api/admin/gtfs" && method === "GET")
+                return { status: 200, body: await gtfs.status() };
+            const feed = path.match(
+                /^\/api\/admin\/gtfs\/([^/]+)\/(import|analyze)$/,
+            );
+            if (feed?.[2] === "import" && method === "POST") {
+                return {
+                    status: 202,
+                    body: { ok: true, job: gtfs.startImport(feed[1]) },
+                };
+            }
+            if (feed?.[2] === "analyze" && method === "POST") {
+                return {
+                    status: 200,
+                    body: gtfs.analyze(feed[1], await body(ANALYZE_MAX_BYTES)),
+                };
+            }
+            const one = path.match(/^\/api\/admin\/gtfs\/([^/]+)$/);
+            if (one && method === "DELETE") {
+                await gtfs.remove(one[1]);
+                return { status: 200, body: { ok: true } };
+            }
         }
 
         const game = path.match(/^\/api\/admin\/games\/([^/]+)$/);
