@@ -5,30 +5,11 @@ import { useEffect, useState } from "react";
 import { QuestionMenuEditor } from "@/components/QuestionMenuEditor";
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
-import { locale, t } from "@/i18n";
+import { t } from "@/i18n";
+import { adminRequest, PASSWORD_KEY } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
 
-const API = `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api`;
-const PASSWORD_KEY = "adminPassword";
-
-type ApiResult = { status: number; body: any };
-
-const request = async (
-    path: string,
-    password: string,
-    init: { method?: string; body?: unknown } = {},
-): Promise<ApiResult> => {
-    const res = await fetch(API + path, {
-        method: init.method ?? (init.body ? "POST" : "GET"),
-        headers: {
-            "Content-Type": "application/json",
-            "Accept-Language": locale,
-            "X-Admin-Password": password,
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
-    return { status: res.status, body: await res.json().catch(() => ({})) };
-};
+const request = adminRequest;
 
 // ---------- Kaarten ----------
 
@@ -2194,6 +2175,13 @@ export const AdminPanel = () => {
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">{t("Game admin")}</h1>
                 <div className="flex gap-2">
+                    <a
+                        href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/planner`}
+                    >
+                        <Button variant="ghost" size="sm">
+                            {t("Zone planner")}
+                        </Button>
+                    </a>
                     <a href={import.meta.env.BASE_URL}>
                         <Button variant="ghost" size="sm">
                             {t("Map")}

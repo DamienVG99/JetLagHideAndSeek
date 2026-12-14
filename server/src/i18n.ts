@@ -113,6 +113,13 @@ export const EN: Record<string, string> = {
     "Alleen zoekers melden 'gevonden'": "Only seekers can report 'found'",
     "Alleen zoekers stellen vragen": "Only seekers ask questions",
     "Alleen zoekers voltooien een curse": "Only seekers complete a curse",
+    "Onbekende feed": "Unknown feed",
+    "Er loopt al een GTFS-import": "A GTFS import is already running",
+    "Er loopt een import voor deze feed": "An import is running for this feed",
+    "De zone is geen geldige polygoon": "The zone is not a valid polygon",
+    "Onbekend soort dag": "Unknown kind of day",
+    "Ongeldig tijdvak": "Invalid time window",
+    "Deze feed is nog niet geïmporteerd": "This feed has not been imported yet",
     "Beheer staat uit: zet ADMIN_PASSWORD voor de server":
         "Admin is off: set ADMIN_PASSWORD for the server",
     "Berichten staan uit in dit spel": "Messages are off in this game",

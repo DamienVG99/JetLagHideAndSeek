@@ -1,4 +1,5 @@
 import { type BackupData, restoreFiles } from "./backup.ts";
+import { parseFeeds } from "./gtfs.ts";
 import { createServer } from "./server.ts";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -28,6 +29,12 @@ server = await createServer({
     backupKeep: Number.isFinite(backupKeep) ? backupKeep : 7,
     backupHour: Number.isFinite(backupHour) ? backupHour : 4,
     overpassUrl: process.env.OVERPASS_URL || undefined,
+    // Leeg laten = Nederland; GTFS_FEEDS=- zet de zoneplanner uit.
+    gtfsMemoryMb: Number(process.env.GTFS_MEMORY_MB) || undefined,
+    gtfsFeeds:
+        process.env.GTFS_FEEDS === "-"
+            ? []
+            : parseFeeds(process.env.GTFS_FEEDS || undefined),
     alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
 });
 server.http.listen(port, () => {
