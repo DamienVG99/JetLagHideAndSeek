@@ -51,18 +51,7 @@ const tutorialSteps: TutorialStep[] = [
                 )}{" "}
                 <strong>{t("skip this tutorial by scrolling down")}</strong>.
                 However, this guide covers advanced features you might not know
-                about. To support this free tool, please consider{" "}
-                <a
-                    href="https://github.com/taibeled/JetLagHideAndSeek"
-                    className="text-blue-500 cursor-pointer"
-                    target="_blank"
-                    rel="noreferrer"
-                >
-                    {t("starring the repository on GitHub")}
-                </a>{" "}
-                {t(
-                    "or sharing it with fellow Jet Lag fans! Both are free ways to show your support.",
-                )}
+                about.
             </>
         ),
         position: "center",
@@ -928,21 +917,6 @@ const tutorialSteps: TutorialStep[] = [
                     {t("report issues or request features on GitHub")}
                 </a>
                 . Your feedback helps improve the tool for everyone!
-                <br />
-                <br />
-                <strong>{t("Support the Project:")}</strong>{" "}
-                {t("If this tool enhances your Jet Lag games, please consider")}{" "}
-                <a
-                    href="https://github.com/taibeled/JetLagHideAndSeek"
-                    className="text-blue-500 cursor-pointer"
-                    target="_blank"
-                    rel="noreferrer"
-                >
-                    {t("leaving a GitHub star")}
-                </a>{" "}
-                {t(
-                    "and sharing with fellow fans. Every star helps motivate continued development! As of writing this, this project contains over 12,002 lines of code. At a liberal estimate of 50 lines per hour, us developers have collectively put over 240 hours into this project! Giving us a free star is a great way to show your appreciation for our work.",
-                )}
                 <br />
                 <br />
                 {t("Happy hiding and seeking!")}
