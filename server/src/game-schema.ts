@@ -144,6 +144,10 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("curse-penalty"), curseId: z.string() }),
     /** Een verstopper meldt dat de zoekers een time trap gepasseerd zijn (als de GPS het miste). */
     z.object({ type: z.literal("time-trap-trigger"), trapId: z.string() }),
+    /** Zoekers: deze time trap ging onterecht af. */
+    z.object({ type: z.literal("time-trap-dispute"), trapId: z.string() }),
+    /** Verstoppers: draai een afgegane time trap terug (de val ligt weer klaar). */
+    z.object({ type: z.literal("time-trap-revert"), trapId: z.string() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 

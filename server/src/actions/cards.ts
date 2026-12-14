@@ -695,7 +695,13 @@ const playCard = (
 export type CardAction = Extract<
     Action,
     {
-        type: "keep-cards" | "discard-card" | "play-card" | "time-trap-trigger";
+        type:
+            | "keep-cards"
+            | "discard-card"
+            | "play-card"
+            | "time-trap-trigger"
+            | "time-trap-dispute"
+            | "time-trap-revert";
     }
 >;
 
@@ -797,6 +803,65 @@ export const cardAction = (
             return touch({
                 ...game,
                 round: triggerTrap(game, round, trap.id, now, me.id),
+            });
+        }
+
+        case "time-trap-dispute": {
+            const round = requireRound(game);
+            if (me.teamId === round.hiderTeamId) {
+                throw new GameError("Alleen zoekers melden dit", 403);
+            }
+            const trap = round.timeTraps.find((t) => t.id === action.trapId);
+            if (!trap || trap.triggeredAt === null || round.endedAt !== null) {
+                throw new GameError("Deze time trap is niet afgegaan");
+            }
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        timeTraps: round.timeTraps.map((t) =>
+                            t.id === trap.id ? { ...t, disputedAt: now } : t,
+                        ),
+                    },
+                    { at: now, by: me.id, kind: "time-trap-dispute" },
+                ),
+            });
+        }
+
+        case "time-trap-revert": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const trap = round.timeTraps.find((t) => t.id === action.trapId);
+            if (!trap || trap.triggeredAt === null || round.endedAt !== null) {
+                throw new GameError("Deze time trap is niet afgegaan");
+            }
+            const card = game.content?.cards.find(
+                (c) => c.id === cardIdOf(trap.card),
+            );
+            const rearm =
+                card?.effect.kind === "time-trap"
+                    ? card.effect.rearmAfterMinutes
+                    : 0;
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        timeTraps: round.timeTraps.map((t) =>
+                            t.id === trap.id
+                                ? {
+                                      ...t,
+                                      triggeredAt: null,
+                                      minutes: null,
+                                      disputedAt: null,
+                                      pausedUntil: now + rearm * 60_000,
+                                  }
+                                : t,
+                        ),
+                    },
+                    { at: now, by: me.id, kind: "time-trap-reverted" },
+                ),
             });
         }
 

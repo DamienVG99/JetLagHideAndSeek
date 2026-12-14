@@ -165,6 +165,8 @@ export const effectSchema = z.discriminatedUnion("kind", [
              * snelheid telt niet; dan kan de verstopper het zelf melden.
              */
             minSpeedKmh: z.number().min(0).default(10),
+            /** Na het terugdraaien van een onterecht afgaan gaat hij zoveel minuten niet opnieuw af. */
+            rearmAfterMinutes: z.number().min(0).default(5),
         })
         .strict(),
     /** Gooi kaarten weg en trek nieuwe. */

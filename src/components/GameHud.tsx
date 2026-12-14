@@ -1203,6 +1203,44 @@ const TimeTrapList = ({
                                   time: formatDuration(now - trap.placedAt),
                               })}
                     </span>
+                    {trap.triggeredAt && round.endedAt === null && (
+                        <>
+                            {trap.disputedAt && hider && (
+                                <span className="font-semibold">
+                                    {t("Seekers say this was wrong")}
+                                </span>
+                            )}
+                            {hider ? (
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        sendAction({
+                                            type: "time-trap-revert",
+                                            trapId: trap.id,
+                                        })
+                                    }
+                                >
+                                    {t("Revert: it went off wrongly")}
+                                </Button>
+                            ) : (
+                                !trap.disputedAt && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() =>
+                                            sendAction({
+                                                type: "time-trap-dispute",
+                                                trapId: trap.id,
+                                            })
+                                        }
+                                    >
+                                        {t("We did not pass it")}
+                                    </Button>
+                                )
+                            )}
+                        </>
+                    )}
                     {hider && !trap.triggeredAt && round.endedAt === null && (
                         <Button
                             size="sm"
@@ -1389,6 +1427,8 @@ const LOG_TEXT: Record<string, string> = {
     move: t("started a move"),
     "time-trap": t("placed a time trap"),
     "time-trap-triggered": t("A seeker passed a time trap: extra hiding time"),
+    "time-trap-dispute": t("says a time trap went off wrongly"),
+    "time-trap-reverted": t("reverted a time trap: it is set again"),
     endgame: t("The endgame started: seekers are in the hiding zone"),
     "endgame-end": t("The endgame ended: seekers left the hiding zone"),
     "curse-done-claim": t("says the curse is done"),

@@ -175,6 +175,7 @@ export const updateTimeTraps = (
     let next = round;
     for (const trap of round.timeTraps) {
         if (trap.triggeredAt !== null) continue;
+        if (trap.pausedUntil && now < trap.pausedUntil) continue;
         const card = game.content?.cards.find(
             (c) => c.id === cardIdOf(trap.card),
         );

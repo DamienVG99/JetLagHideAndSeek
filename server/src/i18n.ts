@@ -164,6 +164,8 @@ export const EN: Record<string, string> = {
         "There is already a time trap on this stop",
     "Alleen een time trap hoort bij een halte":
         "Only a time trap goes with a stop",
+    "Alleen zoekers melden dit": "Only seekers report this",
+    "Deze time trap is niet afgegaan": "This time trap has not gone off",
     "Onbekende time trap": "Unknown time trap",
     "Deze time trap is al afgegaan": "This time trap has already gone off",
     "De ronde loopt niet": "The round is not running",

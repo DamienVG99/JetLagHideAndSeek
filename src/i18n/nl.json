@@ -1186,5 +1186,10 @@
     "Maximum minutes (empty: none)": "Maximum aantal minuten (leeg: geen)",
     "+{min} min, +{grow} per {every} min": "+{min} min, +{grow} per {every} min",
     "Time bonus (percentage)": "Tijdbonus (percentage)",
-    "Percent of the total hiding time": "Percentage van de totale verstopttijd"
+    "Percent of the total hiding time": "Percentage van de totale verstopttijd",
+    "says a time trap went off wrongly": "zegt dat een time trap onterecht afging",
+    "reverted a time trap: it is set again": "draaide een time trap terug: hij ligt weer klaar",
+    "Seekers say this was wrong": "Zoekers zeggen dat dit onterecht was",
+    "Revert: it went off wrongly": "Terugdraaien: onterecht afgegaan",
+    "We did not pass it": "Wij kwamen er niet langs"
 }

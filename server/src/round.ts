@@ -79,6 +79,10 @@ export type TimeTrap = {
     triggeredAt: number | null;
     /** Opbrengst in minuten, vastgelegd bij het afgaan. */
     minutes: number | null;
+    /** De zoekers vinden dat hij onterecht afging; de verstoppers kunnen hem terugdraaien. */
+    disputedAt?: number | null;
+    /** Na een terugdraaiing gaat hij tot dan niet opnieuw af. */
+    pausedUntil?: number | null;
 };
 
 export type Curse = {
@@ -134,6 +138,8 @@ export type LogEntry = {
         | "move"
         | "time-trap"
         | "time-trap-triggered"
+        | "time-trap-dispute"
+        | "time-trap-reverted"
         | "endgame"
         | "endgame-end"
         | "curse-done-claim"

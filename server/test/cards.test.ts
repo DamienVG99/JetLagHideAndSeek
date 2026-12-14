@@ -1182,3 +1182,39 @@ test("time trap: lopen langs de halte laat hem niet afgaan, vervoer wel", () => 
         undefined,
     );
 });
+
+test("time trap: onterecht afgaan melden en terugdraaien", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    const id = g.game.round!.timeTraps[0].id;
+    fails(
+        () => g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 40),
+        /niet afgegaan/,
+    );
+    g.act(g.bram, { type: "time-trap-trigger", trapId: id }, 45);
+    fails(
+        () => g.act(g.bram, { type: "time-trap-dispute", trapId: id }, 46),
+        /zoekers/,
+    );
+    g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 46);
+    assert.ok(g.game.round!.timeTraps[0].disputedAt);
+    fails(
+        () => g.act(g.anna, { type: "time-trap-revert", trapId: id }, 47),
+        /verstopteam/i,
+    );
+    g.act(g.bram, { type: "time-trap-revert", trapId: id }, 47);
+    const trap = g.game.round!.timeTraps[0];
+    assert.equal(trap.triggeredAt, null);
+    assert.equal(trap.minutes, null);
+    // De val is weer verborgen voor de zoekers en telt niet mee.
+    assert.equal(
+        viewFor(g.game, g.anna, T0 + 48 * MIN).round!.timeTraps.length,
+        0,
+    );
+    // Een zoeker die er nog staat laat hem niet meteen weer afgaan.
+    assert.equal(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 48), T0 + 48 * MIN),
+        null,
+    );
+    assert.ok(updateTimeTraps(g.game, seekerAt(g, 51.1, 53), T0 + 53 * MIN));
+});
