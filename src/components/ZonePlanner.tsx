@@ -17,11 +17,13 @@ import {
 } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 
+import { PlacePicker } from "@/components/PlacePicker";
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
 import { localeChoice, setLocaleChoice, t } from "@/i18n";
 import { adminRequest, PASSWORD_KEY } from "@/lib/admin-api";
 import { cn } from "@/lib/utils";
+import { determineMapBoundaries } from "@/maps/api";
 
 type Zone = Polygon | MultiPolygon;
 type Day = "weekday" | "saturday" | "sunday";
@@ -310,8 +312,12 @@ export const ZonePlanner = () => {
     }, [importing, password]);
 
     useEffect(() => {
-        if (zone) localStorage.setItem(ZONE_KEY, JSON.stringify(zone));
-        else localStorage.removeItem(ZONE_KEY);
+        try {
+            if (zone) localStorage.setItem(ZONE_KEY, JSON.stringify(zone));
+            else localStorage.removeItem(ZONE_KEY);
+        } catch {
+            // Te groot voor de opslag: de zone blijft dan alleen op deze pagina.
+        }
         setAnalysis(null);
         setOverrides({});
     }, [zone]);
@@ -382,14 +388,25 @@ export const ZonePlanner = () => {
         }
     };
 
-    const fromApp = () => {
+    // Zelfde zonekeuze als de kaart in de app: een getekende veelhoek, of de
+    // gekozen plaatsen (meegerekend wat erbij of eraf is gehaald).
+    const [loadingZone, setLoadingZone] = useState(false);
+    const fromApp = async () => {
+        setLoadingZone(true);
         try {
-            const text = localStorage.getItem("polyGeoJSON");
-            if (!text) throw new Error(t("The map has no zone yet"));
-            setZone(parseZone(text));
+            const drawnText = localStorage.getItem("polyGeoJSON");
+            const collection =
+                drawnText && drawnText !== "null"
+                    ? JSON.parse(drawnText)
+                    : await determineMapBoundaries();
+            if (!collection?.features?.length)
+                throw new Error(t("The map has no zone yet"));
+            setZone(parseZone(JSON.stringify(collection)));
             setPasteError(null);
         } catch (e) {
             setPasteError(e instanceof Error ? e.message : String(e));
+        } finally {
+            setLoadingZone(false);
         }
     };
 
@@ -566,8 +583,15 @@ export const ZonePlanner = () => {
                 <div className="flex items-center justify-between">
                     <span className="font-semibold">{t("Zone")}</span>
                     <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={fromApp}>
-                            {t("Take zone from the map")}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={loadingZone}
+                            onClick={() => void fromApp()}
+                        >
+                            {loadingZone
+                                ? t("Loading...")
+                                : t("Use the places chosen below as zone")}
                         </Button>
                         {zone && (
                             <Button
@@ -579,6 +603,14 @@ export const ZonePlanner = () => {
                             </Button>
                         )}
                     </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                    <PlacePicker className="m-0" />
+                    <span className="text-muted-foreground">
+                        {t(
+                            "Search places like on the game map (add or exclude areas), then press the button.",
+                        )}
+                    </span>
                 </div>
                 <p className="text-muted-foreground">
                     {zone
