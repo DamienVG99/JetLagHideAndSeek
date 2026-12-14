@@ -19,7 +19,10 @@ import {
     questionSubject,
     type Round,
     rollDisabledCategory,
+    triggerTrap,
 } from "../round.ts";
+import { distanceMeters, zoneMeters } from "../endgame.ts";
+import { LOCK_GPS_SLACK_M } from "./round.ts";
 import {
     pickPhotoQuestion,
     pickThermometerDistanceKm,
@@ -28,6 +31,9 @@ import {
 } from "../randomize.ts";
 import { GameError } from "../errors.ts";
 import type { CurseCost } from "../round.ts";
+
+/** Twee haltes zo dicht bij elkaar tellen als dezelfde halte (meters). */
+const TRAP_SAME_STOP_M = 30;
 
 type PlayAction = Extract<Action, { type: "play-card" }>;
 
@@ -265,6 +271,43 @@ const playCard = (
         throw new GameError(
             "Er is geen andere thermometerafstand in het vragenmenu",
         );
+    }
+
+    // Time trap: alleen op een halte binnen het verstopgebied, één per halte.
+    if (effect.kind === "time-trap") {
+        const station = action.station;
+        if (!station) throw new GameError("Kies de halte voor de time trap");
+        if (!isSeeking(round, now)) {
+            throw new GameError(
+                "Een time trap leggen kan pas als de verstoptijd voorbij is",
+            );
+        }
+        const radius = zoneMeters(game);
+        if (radius !== null) {
+            const away = distanceMeters(station.from, station);
+            if (away > radius + LOCK_GPS_SLACK_M) {
+                throw new GameError(
+                    "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Een time trap ligt alleen op een halte waar je kunt verstoppen.",
+                    409,
+                    {
+                        away: Math.round(away),
+                        stop: station.name,
+                        radius: Math.round(radius),
+                    },
+                );
+            }
+        }
+        if (
+            round.timeTraps.some(
+                (t) =>
+                    t.triggeredAt === null &&
+                    distanceMeters(t, station) <= TRAP_SAME_STOP_M,
+            )
+        ) {
+            throw new GameError("Op deze halte ligt al een time trap");
+        }
+    } else if (action.station) {
+        throw new GameError("Alleen een time trap hoort bij een halte");
     }
 
     // Kaart en kosten uit de hand
@@ -526,6 +569,30 @@ const playCard = (
             break;
         }
 
+        case "time-trap": {
+            const station = action.station!;
+            round = log(
+                {
+                    ...round,
+                    timeTraps: [
+                        ...round.timeTraps,
+                        {
+                            id: newId(),
+                            card: action.card,
+                            lat: station.lat,
+                            lng: station.lng,
+                            name: station.name,
+                            placedAt: now,
+                            triggeredAt: null,
+                            minutes: null,
+                        },
+                    ],
+                },
+                { at: now, by: me.id, kind: "time-trap" },
+            );
+            break;
+        }
+
         case "move": {
             // Verstoptijd staat stil en de zoekers wachten tot de klok om is.
             // De oude halte wordt aan de zoekers getoond; de nieuwe moet weer
@@ -627,7 +694,9 @@ const playCard = (
 
 export type CardAction = Extract<
     Action,
-    { type: "keep-cards" | "discard-card" | "play-card" }
+    {
+        type: "keep-cards" | "discard-card" | "play-card" | "time-trap-trigger";
+    }
 >;
 
 /** Kaarten: houden, weggooien en spelen. */
@@ -711,6 +780,23 @@ export const cardAction = (
                         cards: [action.card],
                     },
                 ),
+            });
+        }
+
+        case "time-trap-trigger": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const trap = round.timeTraps.find((t) => t.id === action.trapId);
+            if (!trap) throw new GameError("Onbekende time trap");
+            if (trap.triggeredAt !== null) {
+                throw new GameError("Deze time trap is al afgegaan");
+            }
+            if (!isSeeking(round, now) || round.endedAt !== null) {
+                throw new GameError("De ronde loopt niet");
+            }
+            return touch({
+                ...game,
+                round: triggerTrap(game, round, trap.id, now, me.id),
             });
         }
 

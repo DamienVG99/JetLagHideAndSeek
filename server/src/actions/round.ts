@@ -13,6 +13,7 @@ import {
 import { rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
+    trapBonusMinutes,
     pausedMs,
     isSeeking,
     log,
@@ -23,7 +24,7 @@ import { GameError } from "../errors.ts";
 import { distanceMeters, zoneMeters } from "../endgame.ts";
 
 /** Marge voor GPS-onnauwkeurigheid bij het vastzetten (m). */
-const LOCK_GPS_SLACK_M = 25;
+export const LOCK_GPS_SLACK_M = 25;
 
 export type RoundAction = Extract<
     Action,
@@ -158,7 +159,8 @@ export const roundAction = (
             );
             const bonus =
                 bonusMinutes(game.content!, round.hand, game.size) +
-                round.penaltyMinutes;
+                round.penaltyMinutes +
+                trapBonusMinutes(round);
             const ended = log(
                 { ...round, endedAt: claim.at, pendingKey: null },
                 { at: now, by: me.id, kind: "round-end" },

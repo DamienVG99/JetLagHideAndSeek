@@ -1172,5 +1172,17 @@
     "You have travelled the distance of the thermometer. You can ask now.": "Je hebt de afstand van de thermometer gelopen. Je kunt nu vragen.",
     "The hiders randomized your thermometer: start again from a new start point with the new distance.": "De verstoppers hebben je thermometer gerandomized: begin opnieuw vanaf een nieuw startpunt met de nieuwe afstand.",
     "Randomized thermometer: seekers keep their start point (only the distance changes)": "Gerandomizede thermometer: zoekers houden hun startpunt (alleen de afstand verandert)",
-    "The hiders randomized your thermometer: keep your start point and travel the new distance.": "De verstoppers hebben je thermometer gerandomized: houd je startpunt en loop de nieuwe afstand."
+    "The hiders randomized your thermometer: keep your start point and travel the new distance.": "De verstoppers hebben je thermometer gerandomized: houd je startpunt en loop de nieuwe afstand.",
+    "Places a trap on the nearest stop where you can hide. When a seeker passes that stop, you get extra hiding time right away. The longer the trap is there, the more it is worth. The seekers do not see it until it goes off.": "Legt een val op de dichtstbijzijnde halte waar je kunt verstoppen. Komt een zoeker langs die halte, dan krijg je meteen extra verstoptijd. Hoe langer de val ligt, hoe meer hij waard is. De zoekers zien hem pas als hij afgaat.",
+    "placed a time trap": "legde een time trap",
+    "A seeker passed a time trap: extra hiding time": "Een zoeker kwam langs een time trap: extra verstoptijd",
+    "Time trap at {stop} went off: +{minutes} min": "Time trap bij {stop} ging af: +{minutes} min",
+    "Time trap at {stop}, placed {time} ago": "Time trap bij {stop}, {time} geleden gelegd",
+    "Seekers passed it": "Zoekers kwamen langs",
+    "Time trap": "Time trap",
+    "Minutes when placed": "Minuten bij het leggen",
+    "Extra minutes per step": "Extra minuten per stap",
+    "Step length in minutes": "Lengte van een stap in minuten",
+    "Maximum minutes (empty: none)": "Maximum aantal minuten (leeg: geen)",
+    "+{min} min, +{grow} per {every} min": "+{min} min, +{grow} per {every} min"
 }

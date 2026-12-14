@@ -155,6 +155,18 @@ export const EN: Record<string, string> = {
     "Die kaart zat niet bij de getrokken kaarten":
         "That card was not among the drawn cards",
     "Die kaart zit niet in je hand": "That card is not in your hand",
+    "Kies de halte voor de time trap": "Choose the stop for the time trap",
+    "Een time trap leggen kan pas als de verstoptijd voorbij is":
+        "You can only place a time trap once the hiding time is over",
+    "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Een time trap ligt alleen op een halte waar je kunt verstoppen.":
+        "You are {away} m from {stop}, outside the hiding zone of {radius} m. A time trap can only be placed on a stop where you can hide.",
+    "Op deze halte ligt al een time trap":
+        "There is already a time trap on this stop",
+    "Alleen een time trap hoort bij een halte":
+        "Only a time trap goes with a stop",
+    "Onbekende time trap": "Unknown time trap",
+    "Deze time trap is al afgegaan": "This time trap has already gone off",
+    "De ronde loopt niet": "The round is not running",
     "Die straal is te groot": "That radius is too large",
     "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Ga eerst binnen de straal van een halte staan.":
         "You are {away} m from {stop}, outside the hiding zone of {radius} m. First move within the radius of a stop.",

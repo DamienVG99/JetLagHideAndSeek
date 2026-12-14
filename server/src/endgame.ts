@@ -5,7 +5,7 @@
 import { UNIT_METERS } from "./actions/lobby.ts";
 import { touch } from "./game-helpers.ts";
 import type { Game } from "./game-state.ts";
-import { isSeeking, log } from "./round.ts";
+import { cardIdOf, isSeeking, log, triggerTrap } from "./round.ts";
 
 /** Posities ouder dan dit tellen niet mee. */
 export const POSITION_MAX_AGE = 5 * 60_000;
@@ -125,4 +125,48 @@ export const visiblePositions = (
         }
     }
     return result;
+};
+
+/**
+ * Time traps die afgaan: een zoeker met een recente positie binnen de straal
+ * van de halte "passeert" haar. Geeft null als er niets afgaat.
+ */
+export const updateTimeTraps = (
+    game: Game,
+    positions: Map<string, Fix> | undefined,
+    now: number,
+): Game | null => {
+    const round = game.round;
+    if (
+        game.status !== "playing" ||
+        !round ||
+        round.endedAt !== null ||
+        !isSeeking(round, now) ||
+        !positions ||
+        !round.timeTraps.some((t) => t.triggeredAt === null)
+    ) {
+        return null;
+    }
+    const seekers = game.players.filter(
+        (p) => p.teamId && p.teamId !== round.hiderTeamId,
+    );
+    let next = round;
+    for (const trap of round.timeTraps) {
+        if (trap.triggeredAt !== null) continue;
+        const card = game.content?.cards.find(
+            (c) => c.id === cardIdOf(trap.card),
+        );
+        if (card?.effect.kind !== "time-trap") continue;
+        const radius = card.effect.triggerRadiusMeters;
+        const passed = seekers.some((p) => {
+            const fix = positions.get(p.id);
+            return (
+                !!fix &&
+                now - fix.at < POSITION_MAX_AGE &&
+                distanceMeters(fix, trap) <= radius
+            );
+        });
+        if (passed) next = triggerTrap(game, next, trap.id, now, null);
+    }
+    return next === round ? null : touch({ ...game, round: next });
 };

@@ -48,6 +48,7 @@ import {
     replayRound,
     sendAction,
     serverNow,
+    stopForTimeTrap,
     unreadMessages,
     uploadPhoto,
 } from "@/lib/game";
@@ -220,6 +221,7 @@ export const GameHud = () => {
 
             {hider && !ended && !hiding && <LockStatus game={game} />}
 
+            <TimeTrapList game={game} round={round} now={now} />
             <PendingCurses game={game} round={round} now={now} />
             <CurseList game={game} round={round} now={now} />
 
@@ -955,6 +957,9 @@ const EFFECT_HELP: Record<string, string> = {
     duplicate: t(
         "Becomes a copy of another card in your hand. If you keep it until you are found, it copies your highest time bonus by itself.",
     ),
+    "time-trap": t(
+        "Places a trap on the nearest stop where you can hide. When a seeker passes that stop, you get extra hiding time right away. The longer the trap is there, the more it is worth. The seekers do not see it until it goes off.",
+    ),
     move: t(
         "Pauses the hiding time and blocks questions until the move clock runs out. You discard your whole hand and the seekers see your original stop. Not possible in the endgame.",
     ),
@@ -1029,6 +1034,11 @@ const PlayCard = ({
             excluded,
         };
         if (effect.kind === "duplicate") action.target = target;
+        if (effect.kind === "time-trap") {
+            const station = await stopForTimeTrap();
+            if (!station) return;
+            action.station = station;
+        }
         if (
             effect.kind === "randomize" &&
             !serverPicks(pending?.category ?? "")
@@ -1152,6 +1162,63 @@ const MoveStatus = ({
             {!hider && last.from && (
                 <> {t("Original stop: {name}.", { name: last.from.name })}</>
             )}
+        </div>
+    );
+};
+
+/**
+ * Wat een time trap nu waard is als hij afgaat: de verstoppers zien de
+ * waarde groeien; de zoekers zien alleen afgegane vallen.
+ */
+const TimeTrapList = ({
+    game,
+    round,
+    now,
+}: {
+    game: GameState;
+    round: GameRound;
+    now: number;
+}) => {
+    const traps = round.timeTraps ?? [];
+    if (!traps.length) return null;
+    const hider = game.role === "hider";
+    return (
+        <div className="flex flex-col gap-1">
+            {traps.map((trap) => (
+                <div
+                    key={trap.id}
+                    className="flex items-center justify-between gap-2 rounded bg-amber-500/20 px-2 py-1 text-xs"
+                >
+                    <span>
+                        {trap.triggeredAt
+                            ? t(
+                                  "Time trap at {stop} went off: +{minutes} min",
+                                  {
+                                      stop: trap.name,
+                                      minutes: trap.minutes ?? 0,
+                                  },
+                              )
+                            : t("Time trap at {stop}, placed {time} ago", {
+                                  stop: trap.name,
+                                  time: formatDuration(now - trap.placedAt),
+                              })}
+                    </span>
+                    {hider && !trap.triggeredAt && round.endedAt === null && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                sendAction({
+                                    type: "time-trap-trigger",
+                                    trapId: trap.id,
+                                })
+                            }
+                        >
+                            {t("Seekers passed it")}
+                        </Button>
+                    )}
+                </div>
+            ))}
         </div>
     );
 };
@@ -1320,6 +1387,8 @@ const LOG_TEXT: Record<string, string> = {
     veto: t("vetoed the question"),
     randomize: t("randomized the question"),
     move: t("started a move"),
+    "time-trap": t("placed a time trap"),
+    "time-trap-triggered": t("A seeker passed a time trap: extra hiding time"),
     endgame: t("The endgame started: seekers are in the hiding zone"),
     "endgame-end": t("The endgame ended: seekers left the hiding zone"),
     "curse-done-claim": t("says the curse is done"),

@@ -48,6 +48,7 @@ export const normalizeGame = (raw: any): Game => ({
                   completionProof: c.completionProof ?? "none",
               })),
               moves: raw.round.moves ?? [],
+              timeTraps: raw.round.timeTraps ?? [],
               endgameAt: raw.round.endgameAt ?? null,
               hiderStop: raw.round.hiderStop ?? null,
           }

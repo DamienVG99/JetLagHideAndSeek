@@ -38,6 +38,7 @@ const EFFECTS = {
     randomize: t("Randomize question"),
     duplicate: t("Duplicate a card"),
     move: t("Move"),
+    "time-trap": t("Time trap"),
     "discard-draw": t("Discard and draw"),
     "expand-hand": t("Bigger hand"),
     curse: t("Curse"),
@@ -97,11 +98,26 @@ const uniqueId = (base: string, cards: CardForm[], self?: CardForm) => {
     return id;
 };
 
+/** Eén getal uit een waarde die ook per spelgrootte kan zijn (dan: "medium"). */
+const plainNumber = (value: unknown) =>
+    typeof value === "number"
+        ? value
+        : typeof (value as any)?.medium === "number"
+          ? ((value as any).medium as number)
+          : (undefined as unknown as number);
+
 /** Standaardvelden per effect, zodat een nieuwe kaart meteen klopt. */
 const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
     switch (kind) {
         case "time-bonus":
             return { kind, minutes: { small: 1, medium: 1, large: 1 } };
+        case "time-trap":
+            return {
+                kind,
+                minutes: 5,
+                growMinutes: 1,
+                growEveryMinutes: 10,
+            };
         case "discard-draw":
             return { kind, discard: 1, draw: 1 };
         case "expand-hand":
@@ -618,6 +634,39 @@ const CardEditor = ({
                     </div>
                 </fieldset>
             )}
+            {kind === "time-trap" && (
+                <div className="grid grid-cols-2 gap-2">
+                    <NumberField
+                        label={t("Minutes when placed")}
+                        step={0.5}
+                        value={plainNumber(card.effect.minutes)}
+                        onChange={(minutes) => setEffect({ minutes })}
+                    />
+                    <NumberField
+                        label={t("Extra minutes per step")}
+                        optional
+                        step={0.5}
+                        value={plainNumber(card.effect.growMinutes)}
+                        onChange={(growMinutes) => setEffect({ growMinutes })}
+                    />
+                    <NumberField
+                        label={t("Step length in minutes")}
+                        optional
+                        step={0.5}
+                        value={plainNumber(card.effect.growEveryMinutes)}
+                        onChange={(growEveryMinutes) =>
+                            setEffect({ growEveryMinutes })
+                        }
+                    />
+                    <NumberField
+                        label={t("Maximum minutes (empty: none)")}
+                        optional
+                        step={0.5}
+                        value={plainNumber(card.effect.maxMinutes)}
+                        onChange={(maxMinutes) => setEffect({ maxMinutes })}
+                    />
+                </div>
+            )}
             {kind === "discard-draw" && (
                 <div className="grid grid-cols-2 gap-2">
                     <NumberField
@@ -778,6 +827,14 @@ const effectSummary = (card: CardForm) => {
                 ? `+${m.small} min`
                 : `+${m.small} / ${m.medium} / ${m.large} min`;
         }
+        case "time-trap":
+            return e.growMinutes
+                ? t("+{min} min, +{grow} per {every} min", {
+                      min: String(plainNumber(e.minutes)),
+                      grow: String(plainNumber(e.growMinutes)),
+                      every: String(plainNumber(e.growEveryMinutes)),
+                  })
+                : `+${plainNumber(e.minutes)} min`;
         case "discard-draw":
             return t("discard {discard}, draw {draw}", {
                 discard: String(e.discard),
