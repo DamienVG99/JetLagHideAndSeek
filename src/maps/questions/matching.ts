@@ -39,6 +39,7 @@ import type {
     MatchingQuestion,
 } from "@/maps/schema";
 
+import { nearestPois } from "./poi-limit";
 import {
     STATION_MATCHING_TYPES,
     stationBoundary,
@@ -90,20 +91,11 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
 
             if (data.remark && data.remark.startsWith("runtime error")) {
                 toast.error(
-                    `Error finding ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()}. Please enable hiding zone mode and switch to the Large Game variation of this question.`,
-                );
-                return [];
-            }
-
-            if (data.elements.length >= 1000) {
-                toast.error(
-                    `Too many ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
+                    t("Error finding {places}. Try again in a moment.", {
+                        places: t(
+                            prettifyLocation(location, true),
+                        ).toLowerCase(),
+                    }),
                 );
                 return [];
             }
@@ -350,7 +342,15 @@ export const determineMatchingBoundary: (
                 const data = await findMatchingPlaces(question);
                 if (!data || data.length < 2) return false;
 
-                const voronoi = geoSpatialVoronoi(data);
+                // Alleen de punten rond de zoekers bepalen hun cel.
+                const points: Feature<Point>[] = Array.isArray(data)
+                    ? data
+                    : (data as FeatureCollection<Point>).features;
+                const voronoi = geoSpatialVoronoi(
+                    turf.featureCollection(
+                        nearestPois(points, question.lat, question.lng),
+                    ),
+                );
                 const point = turf.point([question.lng, question.lat]);
 
                 for (const feature of voronoi.features) {

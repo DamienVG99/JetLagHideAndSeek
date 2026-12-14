@@ -1193,5 +1193,12 @@
     "Revert: it went off wrongly": "Terugdraaien: onterecht afgegaan",
     "We did not pass it": "Wij kwamen er niet langs",
     "kept a time trap: it did go off": "hield een time trap: hij ging wel af",
-    "Keep: it did go off": "Houden: hij ging wel af"
+    "Keep: it did go off": "Houden: hij ging wel af",
+    "Mountains": "Bergen",
+    "Cinemas": "Bioscopen",
+    "Golf Courses": "Golfbanen",
+    "Foreign Consulates": "Buitenlandse consulaten",
+    "Parks": "Parken",
+    "Error finding {places}. Try again in a moment.": "Fout bij het zoeken naar {places}. Probeer het zo nog eens.",
+    "Too many {places} found ({count}). Make the play area smaller or pick another question.": "Te veel {places} gevonden ({count}). Maak het speelgebied kleiner of kies een andere vraag."
 }

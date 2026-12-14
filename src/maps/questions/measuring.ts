@@ -40,6 +40,7 @@ import type {
     MeasuringQuestion,
 } from "@/maps/schema";
 
+import { MEASURING_MAX_POIS } from "./poi-limit";
 import { findStations } from "./stations";
 
 export interface AdminZoneInfo {
@@ -281,20 +282,26 @@ export const determineMeasuringBoundary = async (
 
             if (data.remark && data.remark.startsWith("runtime error")) {
                 toast.error(
-                    `Error finding ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()}. Please enable hiding zone mode and switch to the Large Game variation of this question.`,
+                    t("Error finding {places}. Try again in a moment.", {
+                        places: t(
+                            prettifyLocation(location, true),
+                        ).toLowerCase(),
+                    }),
                 );
                 return [turf.multiPolygon([])];
             }
 
-            if (data.elements.length >= 1000) {
+            if (data.elements.length > MEASURING_MAX_POIS) {
                 toast.error(
-                    `Too many ${prettifyLocation(
-                        location,
-                        true,
-                    ).toLowerCase()} found (${data.elements.length}). Please enable hiding zone mode and switch to the Large Game variation of this question.`,
+                    t(
+                        "Too many {places} found ({count}). Make the play area smaller or pick another question.",
+                        {
+                            places: t(
+                                prettifyLocation(location, true),
+                            ).toLowerCase(),
+                            count: data.elements.length,
+                        },
+                    ),
                 );
                 return [turf.multiPolygon([])];
             }
