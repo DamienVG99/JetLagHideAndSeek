@@ -70,6 +70,7 @@ export const GameButton = () => {
         <>
             <Button
                 className="shadow-md gap-2"
+                data-tutorial-id="game-button"
                 onClick={() => setOpen(true)}
                 title={t("Play together on multiple phones")}
             >
@@ -147,7 +148,10 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                         placeholder={t("Name")}
                     />
                 </label>
-                <div className="flex flex-col gap-2 rounded-md border p-3">
+                <div
+                    className="flex flex-col gap-2 rounded-md border p-3"
+                    data-tutorial-id="game-join"
+                >
                     <span className="text-sm">{t("Join a game")}</span>
                     <div className="flex gap-2">
                         <RawInput
@@ -182,6 +186,7 @@ const Join = ({ initialCode }: { initialCode: string }) => {
                 <Button
                     variant="secondary"
                     disabled={busy}
+                    data-tutorial-id="game-create"
                     onClick={() => run(() => createGame(name, groupCode))}
                 >
                     {t("Create new game")}
@@ -262,7 +267,10 @@ const Lobby = () => {
             />
 
             {inLobby && (
-                <div className="flex items-center gap-3">
+                <div
+                    className="flex items-center gap-3"
+                    data-tutorial-id="lobby-invite"
+                >
                     {qr && (
                         <img
                             src={qr}
@@ -292,7 +300,7 @@ const Lobby = () => {
                 </div>
             )}
 
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-3" data-tutorial-id="lobby-teams">
                 {game.teams.map((team) => {
                     const members = game.players.filter(
                         (p) => p.teamId === team.id,
@@ -419,7 +427,10 @@ const Lobby = () => {
                 {host && inLobby && <ContentStatus />}
                 {host &&
                     (inLobby ? (
-                        <Button onClick={() => sendAction({ type: "start" })}>
+                        <Button
+                            data-tutorial-id="lobby-start"
+                            onClick={() => sendAction({ type: "start" })}
+                        >
                             {t("Start game")}
                         </Button>
                     ) : (
@@ -470,7 +481,10 @@ const GameOptionsBlock = () => {
         </label>
     );
     return (
-        <div className="flex w-full flex-col gap-1">
+        <div
+            className="flex w-full flex-col gap-1"
+            data-tutorial-id="lobby-options"
+        >
             {toggle(
                 "shareLocations",
                 t("Teammates see each other's live location"),

@@ -1,8 +1,10 @@
 ---
+import { TutorialDialog } from "@/components/TutorialDialog";
 import Layout from "@/layouts/Layout.astro";
 import { AdminPanel } from "@/components/AdminPanel";
 ---
 
 <Layout>
     <AdminPanel client:only="react" />
+    <TutorialDialog client:only="react" />
 </Layout>

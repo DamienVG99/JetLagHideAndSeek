@@ -224,7 +224,10 @@ export const TeamLayers = () => {
         simulatedLocation.set({ lat, lng });
     };
     const testPanel = testing ? (
-        <div className="flex max-w-xs flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md">
+        <div
+            className="flex max-w-xs flex-wrap items-center gap-2 rounded-md border-2 border-dashed border-amber-500 bg-background/95 p-2 text-sm shadow-md"
+            data-tutorial-id="test-panel"
+        >
             <span className="font-semibold">{t("Test mode")}</span>
             <span className="text-muted-foreground">
                 {simulated ? t("Simulated location") : t("Real GPS")}
