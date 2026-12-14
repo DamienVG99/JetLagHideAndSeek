@@ -33,7 +33,10 @@ export const ExcludeQuestions = ({
 }) => {
     const $game = useStore(gameState);
     const menu = $game?.rules?.questionMenu;
-    const asked = new Set($game?.round?.asked.map((q) => q.subject) ?? []);
+    const asked = new Set(
+        $game?.round?.asked.filter((q) => !q.expired).map((q) => q.subject) ??
+            [],
+    );
     const category = (subject: string) => subject.split(":")[0];
 
     const toggle = (subject: string) => {

@@ -1227,3 +1227,34 @@ test("time trap: onterecht afgaan melden en terugdraaien", () => {
     );
     assert.ok(updateTimeTraps(g.game, seekerAt(g, 51.1, 53), T0 + 53 * MIN));
 });
+
+test("move: eerder gestelde vragen vervallen, dubbel trekken begint opnieuw", () => {
+    const g = setup(["move#1"], ["bonus#9", "veto#9", "bonus#8", "veto#8"]);
+    g.act(g.bram, stopX, 31);
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 32);
+    g.act(g.anna, { type: "ask-question", key: 1 }, 32);
+    g.act(g.bram, { type: "answer-question", key: 1, answer: true }, 33);
+    g.act(
+        g.bram,
+        { type: "keep-cards", cards: [g.game.round!.offer!.cards[0]] },
+        33,
+    );
+    g.act(g.bram, { type: "play-card", card: "move#1" }, 34);
+    // De vraag is weg uit de lijst, maar staat nog in het logboek.
+    assert.deepEqual(g.game.questions, []);
+    assert.equal(g.game.round!.asked.length, 1);
+    assert.equal(g.game.round!.asked[0].expired, true);
+    assert.equal(g.game.round!.moves[0].questions!.length, 1);
+    // Een telefoon met de oude lijst brengt hem niet terug.
+    g.act(g.anna, { type: "set-questions", questions: [radius(1)] }, 36);
+    assert.deepEqual(g.game.questions, []);
+    // Zoekers zien in hun overzicht geen archief.
+    const seeker = viewFor(g.game, g.anna, T0 + 36 * MIN);
+    assert.equal((seeker.round!.moves[0] as any).questions, undefined);
+    // Nieuwe halte; dezelfde vraag opnieuw telt als nieuw (niet dubbel).
+    g.act(g.bram, stopX, 42);
+    g.act(g.anna, { type: "set-questions", questions: [radius(2)] }, 43);
+    g.act(g.anna, { type: "ask-question", key: 2 }, 43);
+    g.act(g.bram, { type: "answer-question", key: 2, answer: true }, 44);
+    assert.equal(g.game.round!.offer!.cards.length, 2);
+});

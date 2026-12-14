@@ -60,7 +60,9 @@ export const PhotoQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
     }
     const presets = game.rules?.questionMenu?.photo ?? [];
     const allowCustom = game.rules?.questionMenu?.customPhoto ?? true;
-    const asked = new Set(game.round?.asked.map((q) => q.subject) ?? []);
+    const asked = new Set(
+        game.round?.asked.filter((q) => !q.expired).map((q) => q.subject) ?? [],
+    );
     const reason = cannotAskReason(game, now);
 
     const ask = async (action: { question?: string; text?: string }) => {

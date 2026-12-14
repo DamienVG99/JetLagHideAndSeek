@@ -185,9 +185,12 @@ export const roundAction = (
                 scoreMs: seekingMs + bonus * 60_000,
                 asked: round.asked,
                 // Gestelde vragen bewaren: bij de volgende ronde gaan ze weg.
-                questions: (game.questions as any[]).filter((q) =>
-                    round.asked.some((a) => a.key === q?.key),
-                ),
+                questions: [
+                    ...round.moves.flatMap((m) => m.questions ?? []),
+                    ...(game.questions as any[]).filter((q) =>
+                        round.asked.some((a) => a.key === q?.key),
+                    ),
+                ],
                 // De vaste plek gaat voor op wat de telefoon meestuurt.
                 hiderLocation: round.hiderStop
                     ? { lat: round.hiderStop.lat, lng: round.hiderStop.lng }

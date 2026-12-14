@@ -57,7 +57,9 @@ const finishAnswer = (
                 0,
                 round.asked.findIndex((q) => q.key === asked.key),
             )
-            .some((q) => q.subject === asked.subject && !q.vetoed);
+            .some(
+                (q) => q.subject === asked.subject && !q.vetoed && !q.expired,
+            );
     const factor = repeated ? 2 : 1;
     // Extra trekken (curse): meer getrokken, maar even veel te houden.
     const extra = round.extraDraw?.left ? round.extraDraw.draw : 0;
