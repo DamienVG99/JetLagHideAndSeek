@@ -142,6 +142,7 @@ services:
                 case "$$1" in */*) eerste=$$1 ;; *) eerste=europe/$$1 ;; esac
                 export OVERPASS_PLANET_URL="https://download.geofabrik.de/$${eerste}-latest.osm.pbf"
                 cat >/db/jl-prep.sh <<'EOS'
+                #!/bin/bash
                 set -e
                 cd /db
                 # Land ophalen: "belgium" of "europe/great-britain".
@@ -177,6 +178,7 @@ services:
                 # Een land erbij terwijl Overpass draait, zonder redeploy:
                 #   docker exec -u overpass <container> bash /db/jl-add-country.sh belgium
                 cat >/db/jl-add-country.sh <<'EOS'
+                #!/bin/bash
                 set -e
                 if [ ! -f /db/init_done ]; then
                     echo "De eerste import is nog niet klaar; wacht daarop."
@@ -203,6 +205,8 @@ services:
                 done
                 echo "Zet het land ook in OVERPASS_COUNTRIES, zodat een nieuwe import hetzelfde geeft."
                 EOS
+                # Uitvoerbaar, zodat /db/jl-add-country.sh ook direct werkt.
+                chmod 755 /db/jl-prep.sh /db/jl-add-country.sh
                 # Geen voortgangsmeter van curl: die vult de logs met onleesbare regels.
                 echo no-progress-meter >"$$HOME/.curlrc"
                 voortgang &
