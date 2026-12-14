@@ -34,7 +34,11 @@ const load = async (dbFile: string, ttFile: string): Promise<Loaded> => {
         const lines = db
             .prepare("SELECT id, name, kind FROM lines ORDER BY id")
             .all() as { id: number; name: string; kind: number }[];
-        const tt = buildTimetable(parseTimetable(await readFile(ttFile)), rows);
+        const tt = buildTimetable(
+            parseTimetable(await readFile(ttFile)),
+            rows,
+            lines.map((l) => l.kind),
+        );
         loaded = { key, tt, names: rows.map((r) => r.name), lines };
         return loaded;
     } finally {

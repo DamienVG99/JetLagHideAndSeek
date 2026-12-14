@@ -90,6 +90,8 @@ export type AnalyzeInput = {
     day: unknown;
     from: unknown;
     to: unknown;
+    /** Toegestane soorten vervoer als bitmasker (bit 0 tram ... bit 4 veer). */
+    modes?: unknown;
 };
 
 const MAX_STOPS_LISTED = 3000;
@@ -344,6 +346,9 @@ export const createGtfs = ({
             from >= to
         )
             throw new GameError("Ongeldig tijdvak");
+        const modeMask = Math.trunc(Number(input.modes ?? 31));
+        if (!Number.isFinite(modeMask) || modeMask < 1 || modeMask > 31)
+            throw new GameError("Ongeldige waarde voor de reisplanner");
         const db = openDb(code);
         if (!db) throw new GameError("Deze feed is nog niet geïmporteerd", 409);
         try {
@@ -419,6 +424,7 @@ export const createGtfs = ({
                     stops.set(row.id, stop);
                 }
                 if (row.line === null || !row.counts) continue;
+                if (!(modeMask & (1 << lineInfo.get(row.line)!.kind))) continue;
                 let total = 0;
                 for (let h = from; h < to; h++) {
                     const n = row.counts[day * 24 + h];
@@ -556,6 +562,7 @@ export const createGtfs = ({
             walkKmh: num(input.walkKmh, 1, 15, 5),
             maxWalkM: num(input.maxWalkM, 0, 2000, 500),
             maxTransfers: num(input.maxTransfers, 0, 8, 4),
+            modes: Math.trunc(num(input.modes, 1, 31, 31)),
         };
         const file = routeFile(code, DAYS[day]);
         try {

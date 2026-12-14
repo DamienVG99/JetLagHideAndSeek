@@ -20,6 +20,8 @@ export type Timetable = {
     tripBase: Uint32Array;
     tripPattern: Uint32Array;
     tripLine: Uint32Array;
+    /** Soort vervoer per patroon (0 tram, 1 metro, 2 trein, 3 bus, 4 veer). */
+    patternKind: Uint8Array;
     arr: Uint16Array;
     dep: Uint16Array;
     entryOff: Uint32Array;
@@ -34,6 +36,8 @@ const cellKey = (cy: number, cx: number) =>
 export const buildTimetable = (
     raw: RawTimetable,
     coords: { lat: number; lon: number }[],
+    /** Soort vervoer per lijn; zonder dit telt alles als bus. */
+    lineKinds: ArrayLike<number> = [],
 ): Timetable => {
     const stops = coords.length;
     const lat = Float64Array.from(coords, (c) => c.lat);
@@ -93,6 +97,13 @@ export const buildTimetable = (
             entryPos[fill[s]++] = k - raw.patOffsets[p];
         }
 
+    const patternKind = new Uint8Array(nPat).fill(3);
+    for (let p = 0; p < nPat; p++) {
+        if (patTripOff[p] === patTripOff[p + 1]) continue;
+        const line = raw.tripLine[sortedTrips[patTripOff[p]]];
+        patternKind[p] = lineKinds[line] ?? 3;
+    }
+
     const cells = new Map<number, number[]>();
     for (let s = 0; s < stops; s++) {
         const key = cellKey(
@@ -117,6 +128,7 @@ export const buildTimetable = (
         tripBase,
         tripPattern,
         tripLine: raw.tripLine,
+        patternKind,
         arr,
         dep,
         entryOff,
@@ -137,6 +149,8 @@ export type ReachParams = {
     /** Grootste loopafstand tussen haltes (meter, hemelsbreed). */
     maxWalkM: number;
     maxTransfers: number;
+    /** Toegestane soorten vervoer als bitmasker (bit 0 tram ... bit 4 veer); standaard alles. */
+    modes?: number;
 };
 
 const distanceM = (tt: Timetable, s: number, lat: number, lon: number) => {
@@ -188,6 +202,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
     const alightPos = new Int32Array(n);
     const transfers = new Uint8Array(n);
     const walkM = new Float64Array(n);
+    const modes = params.modes ?? 31;
     const limit = params.time + params.budget;
     const minPerM = DETOUR / ((params.walkKmh * 1000) / 60);
 
@@ -212,6 +227,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
         for (const s of marked)
             for (let k = tt.entryOff[s]; k < tt.entryOff[s + 1]; k++) {
                 const p = tt.entryPattern[k];
+                if (!(modes & (1 << tt.patternKind[p]))) continue;
                 const pos = tt.entryPos[k];
                 const old = queue.get(p);
                 if (old === undefined || pos < old) queue.set(p, pos);

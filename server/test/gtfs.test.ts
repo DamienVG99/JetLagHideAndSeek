@@ -167,6 +167,19 @@ test("importFeed telt vertrekken per halte, lijn en dagsoort", async () => {
     assert.equal(byName.Teststraat.departures, 2);
     assert.equal(byName.Voorbeeldplein.departures, 2); // T1 + T4 (na middernacht)
     assert.equal(byName.Leeg.departures, 0);
+    // Alleen trams (lijn T 2): Teststraat heeft dan geen dienst meer
+    const trams = gtfs.analyze("nl", {
+        zone,
+        day: "weekday",
+        from: 0,
+        to: 24,
+        modes: 1,
+    });
+    assert.equal(trams.totals.departures, 1);
+    assert.deepEqual(
+        trams.lines.map((l) => l.name),
+        ["T 2"],
+    );
     assert.equal(byName.Voorbeeldplein.perHour[1], 1); // 25:15 telt als 01:xx
     assert.deepEqual(
         weekday.lines.map((l) => [l.name, l.departures, l.stops]),
@@ -219,12 +232,16 @@ test("reisplanner: OV en lopen binnen een tijdsbudget", async () => {
     );
     // T1 en T2 delen patroon en profiel; T4 heeft maar één halte en valt af
     assert.equal(raw.tripProfile.length, 2);
-    const tt = buildTimetable(raw, [
-        { lat: 52.01, lon: 5.01 },
-        { lat: 52.02, lon: 5.02 },
-        { lat: 52.03, lon: 5.03 },
-        { lat: 53.5, lon: 6.5 },
-    ]);
+    const tt = buildTimetable(
+        raw,
+        [
+            { lat: 52.01, lon: 5.01 },
+            { lat: 52.02, lon: 5.02 },
+            { lat: 52.03, lon: 5.03 },
+            { lat: 53.5, lon: 6.5 },
+        ],
+        [3, 0],
+    );
     const base = {
         lat: 52.0105, // vlak bij halte 0 (Teststraat)
         lon: 5.0105,
@@ -243,6 +260,22 @@ test("reisplanner: OV en lopen binnen een tijdsbudget", async () => {
         legs.map((l) => l.type),
         ["walk", "transit"],
     );
+    // Alleen tram toegestaan (de lijn is een bus): geen OV, dus halte 1 niet te halen
+    const tramOnly = reach(tt, {
+        ...base,
+        time: 7 * 60 + 50,
+        budget: 30,
+        modes: 1,
+    });
+    assert.equal(tramOnly.kind[1], 0);
+    // Alleen bus toegestaan: wel
+    const busOnly = reach(tt, {
+        ...base,
+        time: 7 * 60 + 50,
+        budget: 30,
+        modes: 8,
+    });
+    assert.equal(busOnly.kind[1], 3);
     // Alleen lopen: halte 1 is te ver weg in 10 minuten
     const walkOnly = reach(tt, { ...base, time: 12 * 60, budget: 10 });
     assert.equal(walkOnly.kind[1], 0);
