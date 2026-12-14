@@ -6,7 +6,7 @@ import { randomInt } from "node:crypto";
 import { z } from "zod";
 
 import { DEFAULT_LATE_ANSWER, valueForSize } from "./content.ts";
-import type { Card, GameSize, Proof, Rules } from "./content.ts";
+import type { Card, Effect, GameSize, Proof, Rules } from "./content.ts";
 import { GameError } from "./errors.ts";
 
 /** Kaarten en regels zoals ze golden bij de start van het spel. */
@@ -66,6 +66,25 @@ export type MoveRecord = {
     from: HiderStop | null;
 };
 
+/** Een time trap die de verstoppers op een halte hebben gelegd. */
+export type TimeTrap = {
+    id: string;
+    /** Gespeelde kaart-instantie. */
+    card: string;
+    lat: number;
+    lng: number;
+    name: string;
+    placedAt: number;
+    /** Wanneer een zoeker langskwam; daarna is de val af. */
+    triggeredAt: number | null;
+    /** Opbrengst in minuten, vastgelegd bij het afgaan. */
+    minutes: number | null;
+    /** De zoekers vinden dat hij onterecht afging; de verstoppers kunnen hem terugdraaien. */
+    disputedAt?: number | null;
+    /** Na een terugdraaiing gaat hij tot dan niet opnieuw af. */
+    pausedUntil?: number | null;
+};
+
 export type Curse = {
     id: string;
     /** Gespeelde kaart-instantie. */
@@ -117,6 +136,11 @@ export type LogEntry = {
         | "veto"
         | "randomize"
         | "move"
+        | "time-trap"
+        | "time-trap-triggered"
+        | "time-trap-dispute"
+        | "time-trap-reverted"
+        | "time-trap-rejected"
         | "endgame"
         | "endgame-end"
         | "curse-done-claim"
@@ -161,6 +185,8 @@ export type Round = {
     curses: Curse[];
     /** Gespeelde move-kaarten, oudste eerst. */
     moves: MoveRecord[];
+    /** Time traps die de verstoppers hebben gelegd (ook afgegane). */
+    timeTraps: TimeTrap[];
     /** Sinds wanneer een zoeker binnen het verstopgebied is (endgame); null = geen endgame. */
     endgameAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
@@ -239,6 +265,7 @@ export const newRound = (
     excludedSubjects: [],
     curses: [],
     moves: [],
+    timeTraps: [],
     endgameAt: null,
     hiderStop: null,
     log: [{ at: now, by: null, kind: "round-start" }],
@@ -442,6 +469,80 @@ export const bonusMinutes = (
     ).length;
     return bonuses.reduce((sum, m) => sum + m, 0) + copies * highest;
 };
+
+/**
+ * Waarde van een time trap als hij op `at` afgaat: de basiswaarde plus een
+ * vaste toename per volle stap sinds het leggen, begrensd door het maximum.
+ */
+export const trapMinutes = (
+    effect: Extract<Effect, { kind: "time-trap" }>,
+    size: GameSize | null,
+    placedAt: number,
+    at: number,
+) => {
+    const base = valueForSize(effect.minutes, size);
+    const grow = effect.growMinutes && valueForSize(effect.growMinutes, size);
+    const every =
+        effect.growEveryMinutes && valueForSize(effect.growEveryMinutes, size);
+    const steps =
+        grow && every
+            ? Math.floor(Math.max(0, at - placedAt) / (every * MINUTE))
+            : 0;
+    const total = base + steps * (grow || 0);
+    const max = effect.maxMinutes && valueForSize(effect.maxMinutes, size);
+    return max ? Math.min(total, max) : total;
+};
+
+/**
+ * Percentage-tijdbonus: alleen het hoogste percentage in de hand telt (ze
+ * stapelen niet), als deel van de totale verstopttijd (`seekingMs`, zonder
+ * andere bonussen). Geeft minuten, op honderdsten afgerond.
+ */
+export const percentBonusMinutes = (
+    content: GameContent,
+    hand: string[],
+    size: GameSize | null,
+    seekingMs: number,
+) => {
+    const percents = hand.flatMap((instance) => {
+        const card = content.cards.find((c) => c.id === cardIdOf(instance));
+        return card?.effect.kind === "time-bonus-percent"
+            ? [valueForSize(card.effect.percent, size)]
+            : [];
+    });
+    if (!percents.length) return 0;
+    const minutes = (seekingMs / MINUTE) * (Math.max(...percents) / 100);
+    return Math.round(minutes * 100) / 100;
+};
+
+/** Laat een time trap afgaan: de opbrengst wordt nu vastgelegd. */
+export const triggerTrap = (
+    game: { content: GameContent | null; size: GameSize | null },
+    round: Round,
+    trapId: string,
+    now: number,
+    by: string | null,
+): Round => {
+    const trap = round.timeTraps.find((t) => t.id === trapId);
+    const card = game.content?.cards.find(
+        (c) => c.id === cardIdOf(trap?.card ?? ""),
+    );
+    if (!trap || card?.effect.kind !== "time-trap") return round;
+    const minutes = trapMinutes(card.effect, game.size, trap.placedAt, now);
+    return log(
+        {
+            ...round,
+            timeTraps: round.timeTraps.map((t) =>
+                t.id === trapId ? { ...t, triggeredAt: now, minutes } : t,
+            ),
+        },
+        { at: now, by, kind: "time-trap-triggered" },
+    );
+};
+
+/** Minuten van alle time traps die zijn afgegaan. */
+export const trapBonusMinutes = (round: Round) =>
+    round.timeTraps.reduce((sum, t) => sum + (t.minutes ?? 0), 0);
 
 export const log = (round: Round, entry: LogEntry): Round => ({
     ...round,

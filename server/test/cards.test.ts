@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { bonusMinutes } from "../src/round.ts";
-import { updateEndgame } from "../src/endgame.ts";
+import { updateEndgame, updateTimeTraps, withSpeed } from "../src/endgame.ts";
 import { type Content, cardsFileSchema, rulesSchema } from "../src/content.ts";
 import {
     addPlayer,
@@ -37,6 +37,30 @@ const cards = cardsFileSchema.parse({
             effect: { kind: "duplicate" },
         },
         { id: "move", type: "powerup", title: "M", effect: { kind: "move" } },
+        {
+            id: "pct10",
+            type: "time-bonus",
+            title: "P",
+            effect: { kind: "time-bonus-percent", percent: 10 },
+        },
+        {
+            id: "pct25",
+            type: "time-bonus",
+            title: "P2",
+            effect: { kind: "time-bonus-percent", percent: 25 },
+        },
+        {
+            id: "trap",
+            type: "powerup",
+            title: "T",
+            effect: {
+                kind: "time-trap",
+                minutes: 5,
+                growMinutes: 2,
+                growEveryMinutes: 10,
+                maxMinutes: 11,
+            },
+        },
         {
             id: "swap",
             type: "powerup",
@@ -1020,4 +1044,186 @@ test("bewijs van de zoekers kan alleen bij een curse met opdracht", () => {
     });
     assert.equal(cardsFileSchema.safeParse(card(false)).success, false);
     assert.equal(cardsFileSchema.safeParse(card(true)).success, true);
+});
+
+const trapAt = (extra: object = {}) => ({
+    type: "play-card",
+    card: "trap#1",
+    station: {
+        lat: 51.1,
+        lng: 5.2,
+        name: "Halte T",
+        from: { lat: 51.1, lng: 5.2 },
+        ...extra,
+    },
+});
+const seekerAt = (
+    g: ReturnType<typeof setup>,
+    lat: number,
+    minute: number,
+    speedKmh = 40,
+) => new Map([[g.anna, { lat, lng: 5.2, at: T0 + minute * MIN, speedKmh }]]);
+
+test("time trap: alleen op een halte in het verstopgebied, één per halte, geheim voor zoekers", () => {
+    const g = setup(["trap#1", "trap#2"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "trap#1" }, 31),
+        /Kies de halte/,
+    );
+    fails(
+        () => g.act(g.bram, trapAt({ from: { lat: 51.2, lng: 5.2 } }), 31),
+        /buiten het verstopgebied/,
+    );
+    g.act(g.bram, trapAt(), 31);
+    assert.equal(g.game.round!.timeTraps.length, 1);
+    assert.deepEqual(g.game.round!.hand, ["trap#2"]);
+    fails(
+        () => g.act(g.bram, { ...trapAt(), card: "trap#2" }, 32),
+        /al een time trap/,
+    );
+    const seeker = viewFor(g.game, g.anna, T0 + 33 * MIN);
+    assert.equal(seeker.round!.timeTraps.length, 0);
+    assert.ok(!seeker.round!.log.some((e) => e.kind.startsWith("time-trap")));
+    assert.equal(
+        viewFor(g.game, g.bram, T0 + 33 * MIN).round!.timeTraps.length,
+        1,
+    );
+});
+
+test("time trap: waarde groeit met de tijd, heeft een maximum en telt mee in de score", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    // Ver weg: er gebeurt niets.
+    assert.equal(
+        updateTimeTraps(g.game, seekerAt(g, 51.2, 40), T0 + 40 * MIN),
+        null,
+    );
+    // 25 minuten na het leggen: twee volle stappen van 10 minuten.
+    const hit = updateTimeTraps(g.game, seekerAt(g, 51.1, 56), T0 + 56 * MIN)!;
+    assert.equal(hit.round!.timeTraps[0].minutes, 9);
+    assert.ok(hit.round!.log.some((e) => e.kind === "time-trap-triggered"));
+    // De zoekers zien nu wel dat hij afging.
+    const seeker = viewFor(hit, g.anna, T0 + 57 * MIN);
+    assert.equal(seeker.round!.timeTraps[0].minutes, 9);
+    // Afgegaan is afgegaan: niet nog een keer.
+    assert.equal(
+        updateTimeTraps(hit, seekerAt(g, 51.1, 58), T0 + 58 * MIN),
+        null,
+    );
+    const done = { ...g, game: hit };
+    done.game = applyAction(
+        done.game,
+        g.anna,
+        { type: "claim-found" },
+        { content, now: T0 + 60 * MIN },
+    );
+    done.game = applyAction(
+        done.game,
+        g.bram,
+        { type: "confirm-found" },
+        { content, now: T0 + 61 * MIN },
+    );
+    assert.equal(done.game.results[0].bonusMinutes, 9);
+    assert.equal(done.game.results[0].scoreMs, 30 * MIN + 9 * MIN);
+});
+
+test("time trap: maximum en handmatig melden door de verstoppers", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    const id = g.game.round!.timeTraps[0].id;
+    fails(
+        () => g.act(g.anna, { type: "time-trap-trigger", trapId: id }, 40),
+        /verstopteam/i,
+    );
+    g.act(g.bram, { type: "time-trap-trigger", trapId: id }, 120);
+    // 89 minuten: 8 stappen = 5 + 16, begrensd op 11.
+    assert.equal(g.game.round!.timeTraps[0].minutes, 11);
+    fails(
+        () => g.act(g.bram, { type: "time-trap-trigger", trapId: id }, 121),
+        /al afgegaan/,
+    );
+});
+
+test("percentage-tijdbonus: hoogste telt, stapelt niet, zonder andere bonussen", () => {
+    const g = setup(["pct10#1", "pct25#1", "bonus#1"]);
+    fails(
+        () => g.act(g.bram, { type: "play-card", card: "pct25#1" }, 31),
+        /speel je niet/,
+    );
+    g.act(g.anna, { type: "claim-found" }, 70);
+    g.act(g.bram, { type: "confirm-found" }, 71);
+    // 40 minuten zoeken: 25% = 10 min, plus 10 min vaste bonus; niet 10+25%.
+    assert.equal(g.game.results[0].bonusMinutes, 20);
+    assert.equal(g.game.results[0].scoreMs, 60 * MIN);
+});
+
+test("time trap: lopen langs de halte laat hem niet afgaan, vervoer wel", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    // Wandelsnelheid (5 km/u) of onbekende snelheid: niets.
+    assert.equal(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 40, 5), T0 + 40 * MIN),
+        null,
+    );
+    const unknown = new Map([
+        [g.anna, { lat: 51.1, lng: 5.2, at: T0 + 40 * MIN }],
+    ]);
+    assert.equal(updateTimeTraps(g.game, unknown, T0 + 40 * MIN), null);
+    assert.ok(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 40, 30), T0 + 40 * MIN),
+    );
+    // Snelheid uit twee posities: 1 km in 60 s = 60 km/u.
+    const prev = { lat: 51.1, lng: 5.2, at: 0 };
+    const fast = withSpeed(prev, { lat: 51.109, lng: 5.2, at: 60_000 });
+    assert.ok(fast.speedKmh! > 55 && fast.speedKmh! < 65);
+    // Te lange pauze tussen posities: geen snelheid.
+    assert.equal(
+        withSpeed(prev, { lat: 51.109, lng: 5.2, at: 600_000 }).speedKmh,
+        undefined,
+    );
+});
+
+test("time trap: onterecht afgaan melden en terugdraaien", () => {
+    const g = setup(["trap#1"]);
+    g.act(g.bram, trapAt(), 31);
+    const id = g.game.round!.timeTraps[0].id;
+    fails(
+        () => g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 40),
+        /niet afgegaan/,
+    );
+    g.act(g.bram, { type: "time-trap-trigger", trapId: id }, 45);
+    fails(
+        () => g.act(g.bram, { type: "time-trap-dispute", trapId: id }, 46),
+        /zoekers/,
+    );
+    g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 46);
+    assert.ok(g.game.round!.timeTraps[0].disputedAt);
+    fails(
+        () => g.act(g.anna, { type: "time-trap-revert", trapId: id }, 47),
+        /verstopteam/i,
+    );
+    // De verstoppers kunnen de melding ook afwijzen: de val blijft afgegaan.
+    g.act(g.bram, { type: "time-trap-reject", trapId: id }, 46);
+    assert.equal(g.game.round!.timeTraps[0].disputedAt, null);
+    assert.ok(g.game.round!.timeTraps[0].triggeredAt);
+    fails(
+        () => g.act(g.bram, { type: "time-trap-reject", trapId: id }, 46),
+        /geen melding/,
+    );
+    g.act(g.anna, { type: "time-trap-dispute", trapId: id }, 46);
+    g.act(g.bram, { type: "time-trap-revert", trapId: id }, 47);
+    const trap = g.game.round!.timeTraps[0];
+    assert.equal(trap.triggeredAt, null);
+    assert.equal(trap.minutes, null);
+    // De val is weer verborgen voor de zoekers en telt niet mee.
+    assert.equal(
+        viewFor(g.game, g.anna, T0 + 48 * MIN).round!.timeTraps.length,
+        0,
+    );
+    // Een zoeker die er nog staat laat hem niet meteen weer afgaan.
+    assert.equal(
+        updateTimeTraps(g.game, seekerAt(g, 51.1, 48), T0 + 48 * MIN),
+        null,
+    );
+    assert.ok(updateTimeTraps(g.game, seekerAt(g, 51.1, 53), T0 + 53 * MIN));
 });

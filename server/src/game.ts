@@ -134,6 +134,10 @@ export const applyAction = (
         case "keep-cards":
         case "discard-card":
         case "play-card":
+        case "time-trap-trigger":
+        case "time-trap-dispute":
+        case "time-trap-revert":
+        case "time-trap-reject":
             return cardAction(game, me, action, env);
 
         case "curse-pay":

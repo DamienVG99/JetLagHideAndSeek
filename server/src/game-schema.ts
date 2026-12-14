@@ -121,6 +121,18 @@ export const actionSchema = z.discriminatedUnion("type", [
         excluded: z.array(z.string().min(1).max(100)).max(10).default([]),
         /** Doelkaart voor "dupliceren". */
         target: z.string().optional(),
+        /**
+         * Time trap: de halte waar de val komt, en waar de verstopper nu is
+         * (de halte moet binnen het verstopgebied liggen).
+         */
+        station: z
+            .object({
+                lat: z.number().min(-90).max(90),
+                lng: z.number().min(-180).max(180),
+                name: z.string().trim().min(1).max(120),
+                from: point,
+            })
+            .optional(),
         /** Nieuwe vraag bij "willekeurige vraag". */
         question: json.optional(),
     }),
@@ -130,6 +142,14 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),
     z.object({ type: z.literal("reject-curse"), curseId: z.string() }),
     z.object({ type: z.literal("curse-penalty"), curseId: z.string() }),
+    /** Een verstopper meldt dat de zoekers een time trap gepasseerd zijn (als de GPS het miste). */
+    z.object({ type: z.literal("time-trap-trigger"), trapId: z.string() }),
+    /** Zoekers: deze time trap ging onterecht af. */
+    z.object({ type: z.literal("time-trap-dispute"), trapId: z.string() }),
+    /** Verstoppers: de melding van de zoekers klopt niet, de val blijft afgegaan. */
+    z.object({ type: z.literal("time-trap-reject"), trapId: z.string() }),
+    /** Verstoppers: draai een afgegane time trap terug (de val ligt weer klaar). */
+    z.object({ type: z.literal("time-trap-revert"), trapId: z.string() }),
 ]);
 export type Action = z.infer<typeof actionSchema>;
 

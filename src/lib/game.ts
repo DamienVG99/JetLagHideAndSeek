@@ -620,6 +620,106 @@ const stopStillPossible = (
 };
 const MAX_LOCK_ATTEMPTS = 5;
 
+type LockableStop =
+    | {
+          kind: "ok";
+          stop: NonNullable<HiderLock["stop"]>;
+          here: { latitude: number; longitude: number };
+      }
+    | { kind: "empty" }
+    | { kind: "refused" };
+
+/**
+ * Zoekt de dichtstbijzijnde halte waar de verstopper kan verstoppen (binnen
+ * het verstopgebied en nog mogelijk volgens de antwoorden). Toont zelf een
+ * melding als dat niet lukt.
+ */
+const findLockableStop = async (game: GameState): Promise<LockableStop> => {
+    const here = hiderPosition();
+    if (!here) {
+        toast.warn(t("No location: cannot lock you at a stop yet."));
+        return { kind: "refused" };
+    }
+    const zone = game.rules?.hidingZone;
+    const zoneMeters = zone
+        ? turf.convertLength(zone.radius, zone.unit, "meters")
+        : 1000;
+    const data: any = await fetchStops(game, here, true);
+    // Alleen haltes binnen het verstopgebied (straal rond de halte) die
+    // nog kunnen: niet uitgesloten door de antwoorden tot nu toe.
+    const possible = possibleArea(here);
+    let nearest: HiderLock["stop"] = null;
+    let best: HiderLock["stop"] = null;
+    let ruledOut = 0;
+    for (const element of data?.elements ?? []) {
+        const lat = element.lat ?? element.center?.lat;
+        const lng = element.lon ?? element.center?.lon;
+        if (typeof lat !== "number" || typeof lng !== "number") continue;
+        const distanceM = turf.distance(
+            [here.longitude, here.latitude],
+            [lng, lat],
+            { units: "meters" },
+        );
+        const stop = {
+            lat,
+            lng,
+            name: element.tags?.name ?? t("Unnamed stop"),
+            distanceM,
+        };
+        if (!nearest || distanceM < nearest.distanceM) nearest = stop;
+        if (zone && distanceM > zoneMeters) continue;
+        if (!stopStillPossible(stop, possible, zoneMeters)) {
+            ruledOut++;
+            continue;
+        }
+        if (!best || distanceM < best.distanceM) best = stop;
+    }
+    if (!nearest) return { kind: "empty" };
+    if (!best) {
+        // Niet vastzetten: eerst naar een geldige zone lopen.
+        toast.warn(
+            ruledOut
+                ? t(
+                      "No valid hiding zone here: the stops near you are ruled out by the answers. Move to a stop that is still possible.",
+                  )
+                : t(
+                      "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.",
+                      {
+                          distance: Math.round(nearest.distanceM),
+                          radius: Math.round(zoneMeters),
+                      },
+                  ),
+            { toastId: "lock-refused" },
+        );
+        return { kind: "refused" };
+    }
+    return { kind: "ok", stop: best, here };
+};
+
+/**
+ * De halte voor een time trap: de dichtstbijzijnde geldige halte bij de
+ * verstopper. Null (met melding) als er geen is.
+ */
+export const stopForTimeTrap = async () => {
+    const game = gameState.get();
+    if (!game) return null;
+    const found = await findLockableStop(game);
+    if (found.kind === "empty") {
+        toast.warn(t("No stop found nearby: you cannot lock yet."));
+    }
+    return found.kind === "ok"
+        ? {
+              lat: found.stop.lat,
+              lng: found.stop.lng,
+              name: found.stop.name,
+              from: {
+                  lat: found.here.latitude,
+                  lng: found.here.longitude,
+              },
+          }
+        : null;
+};
+
 /** Zoekt de dichtstbijzijnde halte en zet de verstopper daar vast. */
 export const lockAtNearestStop = async () => {
     const game = gameState.get();
@@ -627,71 +727,24 @@ export const lockAtNearestStop = async () => {
     if (!game || !round || locking) return;
     locking = true;
     try {
-        const here = hiderPosition();
-        if (!here) {
-            toast.warn(t("No location: cannot lock you at a stop yet."));
-            return;
-        }
-        const zone = game.rules?.hidingZone;
-        const zoneMeters = zone
-            ? turf.convertLength(zone.radius, zone.unit, "meters")
-            : 1000;
-        const data: any = await fetchStops(game, here, true);
-        // Alleen haltes binnen het verstopgebied (straal rond de halte) die
-        // nog kunnen: niet uitgesloten door de antwoorden tot nu toe.
-        const possible = possibleArea(here);
-        let nearest: HiderLock["stop"] = null;
-        let best: HiderLock["stop"] = null;
-        let ruledOut = 0;
-        for (const element of data?.elements ?? []) {
-            const lat = element.lat ?? element.center?.lat;
-            const lng = element.lon ?? element.center?.lon;
-            if (typeof lat !== "number" || typeof lng !== "number") continue;
-            const distanceM = turf.distance(
-                [here.longitude, here.latitude],
-                [lng, lat],
-                { units: "meters" },
-            );
-            const stop = {
-                lat,
-                lng,
-                name: element.tags?.name ?? t("Unnamed stop"),
-                distanceM,
-            };
-            if (!nearest || distanceM < nearest.distanceM) nearest = stop;
-            if (zone && distanceM > zoneMeters) continue;
-            if (!stopStillPossible(stop, possible, zoneMeters)) {
-                ruledOut++;
-                continue;
+        const found = await findLockableStop(game);
+        if (found.kind === "empty") {
+            if (++lockAttempts < MAX_LOCK_ATTEMPTS) {
+                // Lege uitkomst is vaak een haperende Overpass-server: straks
+                // opnieuw proberen (maybeLock).
+                return;
             }
-            if (!best || distanceM < best.distanceM) best = stop;
-        }
-        if (!nearest && ++lockAttempts < MAX_LOCK_ATTEMPTS) {
-            // Lege uitkomst is vaak een haperende Overpass-server: straks
-            // opnieuw proberen (maybeLock).
-            return;
-        }
-        if (!best) {
-            // Niet vastzetten: eerst naar een geldige zone lopen.
+            toast.warn(t("No stop found nearby: you cannot lock yet."), {
+                toastId: "lock-refused",
+            });
             lockRefusedAt = Date.now();
-            toast.warn(
-                !nearest
-                    ? t("No stop found nearby: you cannot lock yet.")
-                    : ruledOut
-                      ? t(
-                            "No valid hiding zone here: the stops near you are ruled out by the answers. Move to a stop that is still possible.",
-                        )
-                      : t(
-                            "You are {distance} m from the nearest stop, outside its hiding zone of {radius} m. Move within the radius of a stop to lock.",
-                            {
-                                distance: Math.round(nearest.distanceM),
-                                radius: Math.round(zoneMeters),
-                            },
-                        ),
-                { toastId: "lock-refused" },
-            );
             return;
         }
+        if (found.kind === "refused") {
+            lockRefusedAt = Date.now();
+            return;
+        }
+        const { stop: best, here } = found;
         lockAttempts = 0;
         // Een andere telefoon van het team kan al vastgezet hebben tijdens het zoeken.
         if (gameState.get()?.round?.hiderStop) return;

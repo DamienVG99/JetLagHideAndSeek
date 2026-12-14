@@ -21,7 +21,12 @@
 //   GET  /api/games/:code/photos/:id    foto van een beantwoorde foto-vraag of bewijs
 //   WS   /api/games/:code/ws?token=   stand bij elke wijziging
 import { isSeeking } from "./round.ts";
-import { updateEndgame, visiblePositions } from "./endgame.ts";
+import {
+    updateEndgame,
+    updateTimeTraps,
+    visiblePositions,
+    withSpeed,
+} from "./endgame.ts";
 import {
     createServer as createHttpServer,
     type IncomingMessage,
@@ -677,14 +682,29 @@ export const createServer = async ({
                 if (!positions.has(game.code)) {
                     positions.set(game.code, new Map());
                 }
-                positions
-                    .get(game.code)!
-                    .set(playerId, { lat, lng, at: Date.now() });
+                const known = positions.get(game.code)!;
+                known.set(
+                    playerId,
+                    withSpeed(known.get(playerId), {
+                        lat,
+                        lng,
+                        at: Date.now(),
+                    }),
+                );
                 sendPositions(game);
                 // Endgame: een zoeker komt het verstopgebied in of uit.
-                const changed = seeking
+                const afterEndgame = seeking
                     ? updateEndgame(game, positions.get(game.code), Date.now())
                     : null;
+                // Time traps: een zoeker komt langs een halte met een val.
+                const afterTraps = seeking
+                    ? updateTimeTraps(
+                          afterEndgame ?? game,
+                          positions.get(game.code),
+                          Date.now(),
+                      )
+                    : null;
+                const changed = afterTraps ?? afterEndgame;
                 if (changed) {
                     store.saveGame(changed);
                     broadcast(changed);
@@ -739,6 +759,16 @@ export const createServer = async ({
                 if (withEndgame) {
                     store.saveGame(withEndgame);
                     broadcast(withEndgame);
+                }
+                // Een nieuwe time trap kan al afgaan als een zoeker er staat.
+                const withTraps = updateTimeTraps(
+                    withEndgame ?? next,
+                    positions.get(next.code),
+                    Date.now(),
+                );
+                if (withTraps) {
+                    store.saveGame(withTraps);
+                    broadcast(withTraps);
                 }
                 // Delen uitgezet of spel gestopt: posities vergeten (de ronde
                 // heeft ze voor de endgame nodig zolang er gezocht wordt).

@@ -129,6 +129,11 @@ export type LogEntry = {
         | "veto"
         | "randomize"
         | "move"
+        | "time-trap"
+        | "time-trap-triggered"
+        | "time-trap-dispute"
+        | "time-trap-reverted"
+        | "time-trap-rejected"
         | "endgame"
         | "endgame-end"
         | "curse-done-claim"
@@ -143,6 +148,18 @@ export type LogEntry = {
     cards: GameCard[] | null;
     /** Gespeelde kaart: voor iedereen zichtbaar. */
     played: GameCard | null;
+};
+export type GameTimeTrap = {
+    id: string;
+    lat: number;
+    lng: number;
+    name: string;
+    placedAt: number;
+    triggeredAt: number | null;
+    /** Opbrengst in minuten; pas bekend als hij afgegaan is. */
+    minutes: number | null;
+    /** De zoekers vinden dat hij onterecht afging. */
+    disputedAt?: number | null;
 };
 export type GameRound = {
     number: number;
@@ -171,6 +188,11 @@ export type GameRound = {
         endsAt: number;
         from: { lat: number; lng: number; name: string } | null;
     }[];
+    /**
+     * Time traps: het verstopteam ziet alle, de zoekers alleen de afgegane
+     * (halte en opbrengst).
+     */
+    timeTraps?: GameTimeTrap[];
     /** Moment waarop de endgame begon. */
     endgameAt?: number | null;
     /** Alleen voor het verstopteam. */

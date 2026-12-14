@@ -121,6 +121,17 @@ export const effectSchema = z.discriminatedUnion("kind", [
             minutes: perSize(positive),
         })
         .strict(),
+    /**
+     * Tijdbonus als percentage van de totale verstopttijd (zonder andere
+     * bonussen). Telt aan het einde van de ronde; percentages stapelen niet:
+     * alleen de hoogste in de hand telt.
+     */
+    z
+        .object({
+            kind: z.literal("time-bonus-percent"),
+            percent: perSize(positive),
+        })
+        .strict(),
     /** Weiger de openstaande vraag. */
     z.object({ kind: z.literal("veto") }).strict(),
     /** Vervang de openstaande vraag door een willekeurige uit dezelfde categorie. */
@@ -129,6 +140,35 @@ export const effectSchema = z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("duplicate") }).strict(),
     /** Verplaats je verstopplek. */
     z.object({ kind: z.literal("move") }).strict(),
+    /**
+     * Time trap: de verstoppers leggen de kaart op een halte (een geldige
+     * verstopzone). Komt een zoeker daar langs, dan krijgen de verstoppers
+     * meteen extra tijd. Hoe langer de val ligt, hoe meer hij waard is:
+     * `minutes` + `growMinutes` per `growEveryMinutes` sinds het leggen.
+     */
+    z
+        .object({
+            kind: z.literal("time-trap"),
+            /** Waarde direct na het leggen, in minuten. */
+            minutes: perSize(positive),
+            /** Extra minuten per stap (zonder: de waarde blijft gelijk). */
+            growMinutes: perSize(positive).optional(),
+            /** Lengte van een stap in minuten (verplicht met growMinutes). */
+            growEveryMinutes: perSize(positive).optional(),
+            /** Maximale waarde in minuten (zonder: onbegrensd). */
+            maxMinutes: perSize(positive).optional(),
+            /** Zoekers die zo dichtbij de halte komen, "passeren" haar. */
+            triggerRadiusMeters: positive.default(75),
+            /**
+             * Zoekers moeten minstens zo snel gaan (km/u, uit hun posities)
+             * om te "passeren": zo gaat een val niet af door te lopen. 0 =
+             * snelheid telt niet; dan kan de verstopper het zelf melden.
+             */
+            minSpeedKmh: z.number().min(0).default(10),
+            /** Na het terugdraaien van een onterecht afgaan gaat hij zoveel minuten niet opnieuw af. */
+            rearmAfterMinutes: z.number().min(0).default(5),
+        })
+        .strict(),
     /** Gooi kaarten weg en trek nieuwe. */
     z
         .object({
@@ -243,7 +283,7 @@ export const cardSchema = z
     .superRefine((card, ctx) => {
         const kind = card.effect.kind;
         const expected =
-            kind === "time-bonus"
+            kind === "time-bonus" || kind === "time-bonus-percent"
                 ? "time-bonus"
                 : kind === "curse"
                   ? "curse"
@@ -309,6 +349,19 @@ export const cardSchema = z
                     code: "custom",
                     path: ["effect", "penaltyMinutes"],
                     message: "kies één van penaltyMinutes en penaltyVariable",
+                });
+            }
+        }
+        if (card.effect.kind === "time-trap") {
+            const e = card.effect;
+            if (
+                (e.growMinutes === undefined) !==
+                (e.growEveryMinutes === undefined)
+            ) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["effect", "growMinutes"],
+                    message: "growMinutes en growEveryMinutes horen bij elkaar",
                 });
             }
         }

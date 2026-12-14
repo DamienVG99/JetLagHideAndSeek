@@ -56,6 +56,7 @@ const secretFromSeekers = (round: Round, entry: LogEntry) => {
         return !curse || curseHasSteps(curse);
     }
     return (
+        entry.kind === "time-trap" ||
         entry.kind === "draw" ||
         entry.kind === "keep" ||
         entry.kind === "discard"
@@ -115,6 +116,11 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                             : curse.cost,
                     card: cardView(game, curse.card),
                 })),
+            // Time traps: de verstoppers zien ze allemaal; de zoekers alleen
+            // de afgegane (halte en minuten), nooit een val die nog ligt.
+            timeTraps: round.timeTraps
+                .filter((t) => hider || round.endedAt !== null || t.triggeredAt)
+                .map(({ card: _card, ...t }) => t),
             // Na een move zien de zoekers waar de verstoppers vandaan gingen.
             moves: round.moves,
             // De zoekers mogen niet weten dat de endgame loopt (pas na de ronde).
