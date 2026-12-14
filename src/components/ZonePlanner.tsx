@@ -271,6 +271,11 @@ export const ZonePlanner = () => {
     const [zone, setZone] = useState<Zone | null>(loadZone);
     const [pasteText, setPasteText] = useState("");
     const [pasteError, setPasteError] = useState<string | null>(null);
+    // Welke vervoerssoorten meetellen (bitmasker: 0 tram, 1 metro, 2 trein, 3 bus, 4 veer)
+    const [modes, setModes] = useState(() => {
+        const stored = Number(localStorage.getItem("plannerModes"));
+        return stored >= 1 && stored <= 31 ? stored : 31;
+    });
     const [day, setDay] = useState<Day>("weekday");
     const [from, setFrom] = useState(8);
     const [to, setTo] = useState(20);
@@ -329,7 +334,7 @@ export const ZonePlanner = () => {
     }, [zone]);
 
     const feed = feeds?.find((f) => f.code === feedCode);
-    const journey = useJourney(password, feedCode, zone);
+    const journey = useJourney(password, feedCode, zone, modes);
     const journeyDays = (feed?.imported?.routing ?? []).map((r) => r.day);
     const zoneCenter = useMemo(() => {
         if (!zone) return null;
@@ -346,7 +351,7 @@ export const ZonePlanner = () => {
         const { status, body } = await adminRequest(
             `/admin/gtfs/${feed.code}/analyze`,
             password,
-            { method: "POST", body: { zone, day, from, to } },
+            { method: "POST", body: { zone, day, from, to, modes } },
         );
         setAnalyzing(false);
         if (status === 200) {
@@ -658,6 +663,36 @@ export const ZonePlanner = () => {
                         <span className="text-red-500">{pasteError}</span>
                     )}
                 </div>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+                <span className="font-semibold">{t("Transport types")}</span>
+                <div className="flex flex-wrap gap-4">
+                    {[2, 3, 1, 0, 4].map((kind) => (
+                        <label key={kind} className="flex items-center gap-1">
+                            <input
+                                type="checkbox"
+                                checked={(modes & (1 << kind)) !== 0}
+                                onChange={() => {
+                                    const next = modes ^ (1 << kind);
+                                    // Minstens één soort moet aan blijven
+                                    if (next === 0) return;
+                                    setModes(next);
+                                    localStorage.setItem(
+                                        "plannerModes",
+                                        String(next),
+                                    );
+                                }}
+                            />
+                            {KINDS[kind]}
+                        </label>
+                    ))}
+                </div>
+                <p className="text-muted-foreground">
+                    {t(
+                        "Only the checked types count for the timetable check and the journey planner. Press the check or show button again after changing.",
+                    )}
+                </p>
             </div>
 
             <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">

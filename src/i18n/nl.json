@@ -1282,5 +1282,7 @@
     "Pick a start and a time and see which stops you can reach within your time, by public transport and on foot.": "Kies een start en een tijd en zie welke haltes je binnen je tijd haalt, met OV en lopend.",
     "Suggested hiding spots": "Voorgestelde verstopplekken",
     "Stops in your zone that you only reach with a lot of walking or several transfers, spread apart.": "Haltes in je zone die je alleen haalt met flink lopen of meerdere overstappen, verspreid over de zone.",
-    "walking": "lopen"
+    "walking": "lopen",
+    "Transport types": "Vervoerssoorten",
+    "Only the checked types count for the timetable check and the journey planner. Press the check or show button again after changing.": "Alleen de aangevinkte soorten tellen mee voor de toets aan de dienstregeling en de reisplanner. Druk na een wijziging opnieuw op de knop om te toetsen of te tonen."
 }

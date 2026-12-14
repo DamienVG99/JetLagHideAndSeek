@@ -92,6 +92,7 @@ export const useJourney = (
     password: string,
     feedCode: string,
     zone: Zone | null,
+    modes: number,
 ) => {
     const [start, setStart] = useState<Point | null>(null);
     const [picking, setPicking] = useState(false);
@@ -126,6 +127,7 @@ export const useJourney = (
         walkKmh,
         maxWalkM,
         maxTransfers,
+        modes,
     });
 
     const run = async () => {
