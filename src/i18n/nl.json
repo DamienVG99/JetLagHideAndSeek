@@ -1279,5 +1279,8 @@
     "Show route": "Route tonen",
     "No journey data yet. Update the timetable (this stores the routes for the journey planner).": "Nog geen reisgegevens. Werk de dienstregeling bij (dan worden ook de ritten voor de reisplanner bewaard).",
     "Journey planner": "Reisplanner",
-    "Pick a start and a time and see which stops you can reach within your time, by public transport and on foot.": "Kies een start en een tijd en zie welke haltes je binnen je tijd haalt, met OV en lopend."
+    "Pick a start and a time and see which stops you can reach within your time, by public transport and on foot.": "Kies een start en een tijd en zie welke haltes je binnen je tijd haalt, met OV en lopend.",
+    "Suggested hiding spots": "Voorgestelde verstopplekken",
+    "Stops in your zone that you only reach with a lot of walking or several transfers, spread apart.": "Haltes in je zone die je alleen haalt met flink lopen of meerdere overstappen, verspreid over de zone.",
+    "walking": "lopen"
 }

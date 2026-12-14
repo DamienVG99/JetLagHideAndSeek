@@ -174,6 +174,8 @@ export type Reach = {
     boardPos: Int32Array;
     alightPos: Int32Array;
     transfers: Uint8Array;
+    /** Totaal gelopen meters (met omweg) op de reis hierheen. */
+    walkM: Float64Array;
 };
 
 export const reach = (tt: Timetable, params: ReachParams): Reach => {
@@ -185,6 +187,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
     const boardPos = new Int32Array(n);
     const alightPos = new Int32Array(n);
     const transfers = new Uint8Array(n);
+    const walkM = new Float64Array(n);
     const limit = params.time + params.budget;
     const minPerM = DETOUR / ((params.walkKmh * 1000) / 60);
 
@@ -197,6 +200,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
         if (t <= limit && t < tau[s]) {
             tau[s] = t;
             kind[s] = 1;
+            walkM[s] = distanceM(tt, s, params.lat, params.lon) * DETOUR;
             marked.push(s);
         }
     }
@@ -221,6 +225,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
             const b = tt.patTripOff[p + 1];
             let cur = -1; // plek in sortedTrips
             let curBoard = 0;
+            let curWalk = 0;
             for (let i = first; i < len; i++) {
                 const code = tt.patStops[off + i];
                 const s = code >> 2;
@@ -234,6 +239,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
                         boardPos[s] = curBoard;
                         alightPos[s] = i;
                         transfers[s] = round - 1;
+                        walkM[s] = curWalk;
                         if (!seen[s]) {
                             seen[s] = 1;
                             improved.push(s);
@@ -258,6 +264,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
                     if (found >= 0 && (cur < 0 || found < cur)) {
                         cur = found;
                         curBoard = i;
+                        curWalk = walkM[s];
                     }
                 }
             }
@@ -281,6 +288,9 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
                     kind[nb] = 2;
                     from[nb] = s;
                     transfers[nb] = transfers[s];
+                    walkM[nb] =
+                        walkM[s] +
+                        distanceM(tt, nb, tt.lat[s], tt.lon[s]) * DETOUR;
                     if (!marks[nb]) {
                         marks[nb] = 1;
                         next.push(nb);
@@ -300,6 +310,7 @@ export const reach = (tt: Timetable, params: ReachParams): Reach => {
         boardPos,
         alightPos,
         transfers,
+        walkM,
     };
 };
 
