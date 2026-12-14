@@ -73,6 +73,8 @@ export type AskedQuestion = {
     late: boolean;
     vetoed?: boolean;
     randomized?: boolean;
+    /** Vervallen door een move: telt niet meer mee. */
+    expired?: boolean;
     /** Foto-vraag: waar de foto van moet zijn. */
     text?: string;
     /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */

@@ -122,7 +122,7 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                 .filter((t) => hider || round.endedAt !== null || t.triggeredAt)
                 .map(({ card: _card, ...t }) => t),
             // Na een move zien de zoekers waar de verstoppers vandaan gingen.
-            moves: round.moves,
+            moves: round.moves.map(({ questions: _q, ...m }) => m),
             // De zoekers mogen niet weten dat de endgame loopt (pas na de ronde).
             endgameAt: hider || round.endedAt !== null ? round.endgameAt : null,
             // Verborgen voor zoekers tot de ronde voorbij is.

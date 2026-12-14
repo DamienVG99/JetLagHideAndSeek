@@ -603,15 +603,26 @@ const playCard = (
                 (card.variables?.move ?? content.rules.move!.minutes)!,
                 game.size,
             );
+            // Technisch begint de zoektocht opnieuw: alle eerder gestelde
+            // vragen (en hun uitsluitingen op de kaart) vervallen. Ze blijven
+            // in het logboek en bij de rondeverslagen.
+            const live = round.asked.filter((q) => !q.expired);
+            const keys = new Set(live.map((q) => q.key));
+            const archived = questions.filter((q) => keys.has(q?.key));
+            questions = questions.filter((q) => !keys.has(q?.key));
             round = log(
                 {
                     ...round,
+                    asked: round.asked.map((q) =>
+                        keys.has(q.key) ? { ...q, expired: true } : q,
+                    ),
                     moves: [
                         ...round.moves,
                         {
                             at: now,
                             endsAt: now + minutes * 60_000,
                             from: round.hiderStop,
+                            questions: archived,
                         },
                     ],
                     hiderStop: null,

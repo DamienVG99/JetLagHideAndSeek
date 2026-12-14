@@ -26,6 +26,8 @@ export type AskedQuestion = {
     vetoed?: boolean;
     /** Vervangen door een willekeurige vraag uit dezelfde categorie. */
     randomized?: boolean;
+    /** Vervallen door een move: telt niet meer mee, blijft alleen in het logboek. */
+    expired?: boolean;
     /** Foto-vraag: waar de foto van moet zijn. */
     text?: string;
     /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
@@ -64,6 +66,8 @@ export type MoveRecord = {
     endsAt: number;
     /** De halte waar de verstoppers vandaan gingen; de zoekers krijgen die te zien. */
     from: HiderStop | null;
+    /** De vragen die door deze move vervielen (voor de tijdlijn na de ronde). */
+    questions?: unknown[];
 };
 
 /** Een time trap die de verstoppers op een halte hebben gelegd. */
@@ -335,7 +339,15 @@ export const mergeQuestions = (
     incoming: any[],
     round: Round,
 ) => {
-    const asked = new Set(round.asked.map((q) => q.key));
+    // Vervallen vragen (na een move) komen niet terug, ook niet van een
+    // telefoon die nog de oude lijst heeft.
+    const expired = new Set(
+        round.asked.filter((q) => q.expired).map((q) => q.key),
+    );
+    incoming = incoming.filter((q) => !expired.has(q?.key));
+    const asked = new Set(
+        round.asked.filter((q) => !q.expired).map((q) => q.key),
+    );
     const storedByKey = new Map(stored.map((q) => [q?.key, q]));
     const seen = new Set<number>();
     const result = incoming.map((q) => {

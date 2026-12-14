@@ -47,7 +47,10 @@ export const AddQuestionDialog = ({
     const $game = useStore(gameState);
     const [open, setOpen] = React.useState(false);
     const menu = $game?.status === "playing" ? $game.rules?.questionMenu : null;
-    const asked = new Set($game?.round?.asked.map((q) => q.subject) ?? []);
+    const asked = new Set(
+        $game?.round?.asked.filter((q) => !q.expired).map((q) => q.subject) ??
+            [],
+    );
     // Door curses uitgesloten vragen en uitgezette categorieën: niet te kiezen.
     const excluded = new Set($game?.round?.excludedSubjects ?? []);
     const switchedOff = new Set(
