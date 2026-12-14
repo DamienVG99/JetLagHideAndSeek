@@ -111,6 +111,8 @@ export type ServerOptions = {
     gtfsFeeds?: Feed[];
     /** Geheugen voor het GTFS-importproces (MB). */
     gtfsMemoryMb?: number;
+    /** Dagsoorten waarvoor de reisplanner-gegevens bewaard worden (leeg = geen). */
+    gtfsRoutingDays?: ("weekday" | "saturday" | "sunday")[];
     /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
     alertWebhookUrl?: string;
     /** Zet een back-up terug (sluit de server en start opnieuw); zonder dit is terugzetten uit. */
@@ -128,6 +130,7 @@ export const createServer = async ({
     overpassUrl,
     gtfsFeeds,
     gtfsMemoryMb,
+    gtfsRoutingDays,
     alertWebhookUrl,
     onRestore,
 }: ServerOptions) => {
@@ -258,6 +261,7 @@ export const createServer = async ({
                   dataDir,
                   feeds: gtfsFeeds,
                   importMemoryMb: gtfsMemoryMb,
+                  routingDays: gtfsRoutingDays,
               })
             : undefined,
         getClientErrors: () =>

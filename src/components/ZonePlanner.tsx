@@ -17,6 +17,11 @@ import {
 } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 
+import {
+    JourneyLayers,
+    JourneyPanel,
+    useJourney,
+} from "@/components/JourneyPlanner";
 import { PlacePicker } from "@/components/PlacePicker";
 import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
@@ -57,6 +62,7 @@ type FeedStatus = {
         lines: number;
         departures: number;
         bytes: number;
+        routing?: { day: Day; bytes: number }[];
     } | null;
     job: {
         state: "downloading" | "importing" | "done" | "error";
@@ -323,6 +329,15 @@ export const ZonePlanner = () => {
     }, [zone]);
 
     const feed = feeds?.find((f) => f.code === feedCode);
+    const journey = useJourney(password, feedCode, zone);
+    const journeyDays = (feed?.imported?.routing ?? []).map((r) => r.day);
+    const zoneCenter = useMemo(() => {
+        if (!zone) return null;
+        const c = L.geoJSON(zone as Geometry)
+            .getBounds()
+            .getCenter();
+        return { lat: c.lat, lon: c.lng };
+    }, [zone]);
 
     const analyze = async () => {
         if (!zone || !feed) return;
@@ -502,6 +517,7 @@ export const ZonePlanner = () => {
                 <MapContainer
                     center={[52.1, 5.3]}
                     zoom={7}
+                    preferCanvas
                     style={{ height: "100%", width: "100%" }}
                 >
                     <TileLayer
@@ -512,6 +528,7 @@ export const ZonePlanner = () => {
                         maxZoom={20}
                     />
                     <FitZone zone={zone} />
+                    <JourneyLayers j={journey} />
                     {zone && (
                         <GeoJSON
                             key={JSON.stringify(zone).length + String(drawKey)}
@@ -724,6 +741,20 @@ export const ZonePlanner = () => {
                     </p>
                 )}
                 {error && <p className="text-red-500">{error}</p>}
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+                <span className="font-semibold">{t("Journey planner")}</span>
+                <p className="text-muted-foreground">
+                    {t(
+                        "Pick a start and a time and see which stops you can reach within your time, by public transport and on foot.",
+                    )}
+                </p>
+                <JourneyPanel
+                    j={journey}
+                    days={journeyDays}
+                    zoneCenter={zoneCenter}
+                />
             </div>
 
             {analysis && summary && (

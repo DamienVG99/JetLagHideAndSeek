@@ -4,10 +4,11 @@
 // Draait als apart proces (zie gtfs.ts), zodat het spel er geen last van heeft.
 //
 // Gebruik: node src/gtfs-import.ts <zip> <uitvoer.sqlite>
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 import { csvRows, parseCsvLine, readZipEntries, zipLines } from "./gtfs-zip.ts";
+import { type RouteStop, TimetableBuilder } from "./gtfs-timetable.ts";
 
 export const DAYS = ["weekday", "saturday", "sunday"] as const;
 export type DayType = (typeof DAYS)[number];
@@ -31,6 +32,14 @@ export const routeKind = (type: number): number => {
     if (type >= 1000 && type < 1100) return 4;
     if (type >= 1200 && type < 1300) return 4;
     return 3;
+};
+
+/** "25:15:00" naar minuten sinds middernacht; -1 als er geen tijd staat. */
+const parseMinutes = (text: string | undefined) => {
+    if (!text) return -1;
+    const h = Number.parseInt(text, 10);
+    const m = Number.parseInt(text.slice(text.indexOf(":") + 1), 10);
+    return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : -1;
 };
 
 const ymd = (d: Date) =>
@@ -72,6 +81,8 @@ export const importFeed = async (
     outFile: string,
     onProgress: (p: ImportProgress) => void = () => {},
     today = new Date(),
+    /** Voor welke dagsoorten ook de reisplanner-gegevens bewaard worden. */
+    routingDays: readonly DayType[] = [],
 ): Promise<ImportResult> => {
     const entries = await readZipEntries(zipFile);
     const need = (name: string) => {
@@ -273,6 +284,35 @@ export const importFeed = async (
     let departures = 0;
     let lastReport = 0;
     let header: number[] | null = null;
+    // Reisplanner: de rit die nu gelezen wordt (stop_times staat per rit bij elkaar).
+    const routeBits = routingDays
+        .map((d) => DAYS.indexOf(d))
+        .filter((b) => b >= 0);
+    const builders = new Map<number, TimetableBuilder>(
+        routeBits.map((bit) => [bit, new TimetableBuilder()]),
+    );
+    const flushedIds = new Set<string>();
+    let currentId = "";
+    let currentTrip = 0;
+    let current: (RouteStop & { seq: number })[] = [];
+    const flushTrip = () => {
+        if (current.length) {
+            flushedIds.add(currentId);
+            current.sort((x, y) => x.seq - y.seq);
+            // Tijden mogen niet teruglopen.
+            let t = 0;
+            for (const stop of current) {
+                stop.arr = Math.max(stop.arr, t);
+                stop.dep = Math.max(stop.dep, stop.arr);
+                t = stop.dep;
+            }
+            for (const [bit, builder] of builders) {
+                if (currentTrip & (1 << bit))
+                    builder.add(current, currentTrip >> 3);
+            }
+        }
+        current = [];
+    };
     for await (const line of lines("stop_times.txt", (read, total) => {
         const now = Date.now();
         if (now - lastReport > 1000) {
@@ -294,6 +334,8 @@ export const importFeed = async (
                 "arrival_time",
                 "stop_id",
                 "pickup_type",
+                "stop_sequence",
+                "drop_off_type",
             ].map((c) => names.indexOf(c));
             if (
                 header[0] < 0 ||
@@ -306,9 +348,34 @@ export const importFeed = async (
         const f = parseCsvLine(line);
         const trip = trips.get(f[header[0]]);
         if (trip === undefined) continue;
-        if (header[4] >= 0 && f[header[4]] === "1") continue;
         const group = groupOf.get(f[header[3]]);
         if (group === undefined) continue;
+        if (builders.size) {
+            if (f[header[0]] !== currentId) {
+                flushTrip();
+                if (flushedIds.has(f[header[0]]))
+                    throw new Error(
+                        "stop_times.txt is niet gesorteerd op rit; reisplanner niet te bouwen",
+                    );
+                currentId = f[header[0]];
+                currentTrip = trip;
+            }
+            const arr = parseMinutes(f[header[2] >= 0 ? header[2] : header[1]]);
+            const dep = parseMinutes(f[header[1] >= 0 ? header[1] : header[2]]);
+            const a = arr >= 0 ? arr : dep;
+            const d = dep >= 0 ? dep : arr;
+            if (a >= 0) {
+                current.push({
+                    seq: Number(f[header[5]]) || current.length,
+                    stop: group,
+                    arr: a,
+                    dep: Math.max(a, d),
+                    noBoard: header[4] >= 0 && f[header[4]] === "1",
+                    noAlight: header[6] >= 0 && f[header[6]] === "1",
+                });
+            }
+        }
+        if (header[4] >= 0 && f[header[4]] === "1") continue;
         const time =
             (header[1] >= 0 ? f[header[1]] : "") ||
             (header[2] >= 0 ? f[header[2]] : "");
@@ -331,8 +398,13 @@ export const importFeed = async (
         }
     }
 
+    flushTrip();
     // 6. Opslaan
     onProgress({ phase: "save" });
+    for (const [bit, builder] of builders) {
+        const data = builder.serialize();
+        if (data) await writeFile(`${outFile}.route-${DAYS[bit]}.gz`, data);
+    }
     await rm(outFile, { force: true });
     const db = new DatabaseSync(outFile);
     try {
@@ -383,10 +455,17 @@ export const importFeed = async (
 
 // Als losse opdracht: voortgang als JSON-regels op stdout.
 if (process.argv[1] && import.meta.filename === process.argv[1]) {
-    const [zip, out] = process.argv.slice(2);
+    const [zip, out, days] = process.argv.slice(2);
+    const routingDays = (days ?? "")
+        .split(",")
+        .filter((d): d is DayType => (DAYS as readonly string[]).includes(d));
     try {
-        const result = await importFeed(zip, out, (p) =>
-            console.log(JSON.stringify({ progress: p })),
+        const result = await importFeed(
+            zip,
+            out,
+            (p) => console.log(JSON.stringify({ progress: p })),
+            new Date(),
+            routingDays,
         );
         console.log(JSON.stringify({ done: result }));
     } catch (e) {

@@ -7,11 +7,13 @@ import { createWriteStream } from "node:fs";
 import { mkdir, readdir, rename, rm, stat, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
+import { Worker } from "node:worker_threads";
 import { pipeline } from "node:stream/promises";
 import { DatabaseSync } from "node:sqlite";
 
 import { GameError } from "./errors.ts";
 import { DAYS, type DayType } from "./gtfs-import.ts";
+import type { ReachParams } from "./gtfs-route.ts";
 
 export type Feed = { code: string; url: string };
 
@@ -96,10 +98,13 @@ export const createGtfs = ({
     dataDir,
     feeds,
     importMemoryMb = 2048,
+    routingDays = [...DAYS],
 }: {
     dataDir: string;
     feeds: Feed[];
     importMemoryMb?: number;
+    /** Voor welke dagsoorten de reisplanner-gegevens bewaard worden (leeg = geen reisplanner). */
+    routingDays?: readonly DayType[];
 }) => {
     const dir = join(dataDir, "gtfs");
     const jobs = new Map<string, Job>();
@@ -111,6 +116,22 @@ export const createGtfs = ({
         return feed;
     };
     const dbFile = (code: string) => join(dir, `${code}.sqlite`);
+    const routeFile = (code: string, day: DayType) =>
+        join(dir, `${code}.sqlite.route-${day}.gz`);
+    const availableDays = async (code: string) => {
+        const days: { day: DayType; bytes: number }[] = [];
+        for (const day of DAYS) {
+            try {
+                days.push({
+                    day,
+                    bytes: (await stat(routeFile(code, day))).size,
+                });
+            } catch {
+                // niet aanwezig
+            }
+        }
+        return days;
+    };
 
     const openDb = (code: string) => {
         try {
@@ -139,6 +160,7 @@ export const createGtfs = ({
                 lines: Number(meta.lines),
                 departures: Number(meta.departures),
                 bytes: (await stat(dbFile(code))).size,
+                routing: await availableDays(code),
             };
         } catch {
             return null;
@@ -212,9 +234,10 @@ export const createGtfs = ({
             await new Promise<void>((resolve, reject) => {
                 const child = fork(
                     join(import.meta.dirname, "gtfs-import.ts"),
-                    [zip, tmpDb],
+                    [zip, tmpDb, routingDays.join(",")],
                     {
                         execArgv: [`--max-old-space-size=${importMemoryMb}`],
+                        // routingDays als derde argument (kommagescheiden)
                         stdio: ["ignore", "pipe", "inherit", "ipc"],
                     },
                 );
@@ -251,7 +274,19 @@ export const createGtfs = ({
                           ),
                 );
             });
+            // Reisplanner-bestanden mee verplaatsen; oude vervallen als er geen nieuwe is.
+            for (const day of DAYS) {
+                try {
+                    await rename(
+                        `${tmpDb}.route-${day}.gz`,
+                        routeFile(feed.code, day),
+                    );
+                } catch {
+                    await rm(routeFile(feed.code, day), { force: true });
+                }
+            }
             await rename(tmpDb, dbFile(feed.code));
+            stopWorker(); // laadt bij de volgende vraag de nieuwe gegevens
             job.state = "done";
             job.phase = "done";
             job.percent = 100;
@@ -262,6 +297,8 @@ export const createGtfs = ({
         } finally {
             await rm(zip, { force: true });
             await rm(tmpDb, { force: true });
+            for (const day of DAYS)
+                await rm(`${tmpDb}.route-${day}.gz`, { force: true });
             running = null;
         }
     };
@@ -286,6 +323,8 @@ export const createGtfs = ({
         if (running === code)
             throw new GameError("Er loopt een import voor deze feed", 409);
         await rm(dbFile(code), { force: true });
+        for (const day of DAYS) await rm(routeFile(code, day), { force: true });
+        stopWorker();
         jobs.delete(code);
     };
 
@@ -444,8 +483,105 @@ export const createGtfs = ({
         }
     };
 
+    // ---- Reisplanner: eigen thread, na een tijd ongebruikt weer weg (geheugen) ----
+    type Pending = { resolve: (v: any) => void; reject: (e: Error) => void };
+    let worker: Worker | null = null;
+    let idleTimer: NodeJS.Timeout | null = null;
+    let nextId = 1;
+    const pending = new Map<number, Pending>();
+    const stopWorker = () => {
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = null;
+        const w = worker;
+        worker = null;
+        for (const p of pending.values())
+            p.reject(new GameError("De reisplanner is opnieuw gestart", 503));
+        pending.clear();
+        void w?.terminate();
+    };
+    const call = (message: Record<string, unknown>) => {
+        if (!worker) {
+            worker = new Worker(
+                new URL("./gtfs-route-worker.ts", import.meta.url),
+            );
+            worker.on(
+                "message",
+                (m: { id: number; ok?: unknown; error?: string }) => {
+                    const p = pending.get(m.id);
+                    pending.delete(m.id);
+                    if (!p) return;
+                    if (m.error) p.reject(new Error(m.error));
+                    else p.resolve(m.ok);
+                },
+            );
+            worker.on("error", (e) => {
+                console.error("GTFS-reisplanner:", e);
+                stopWorker();
+            });
+            worker.unref();
+        }
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = setTimeout(stopWorker, 10 * 60 * 1000);
+        idleTimer.unref();
+        const id = nextId++;
+        return new Promise<any>((resolve, reject) => {
+            pending.set(id, { resolve, reject });
+            worker!.postMessage({ id, ...message });
+        });
+    };
+
+    const routeInput = async (code: string, input: Record<string, unknown>) => {
+        feedOf(code);
+        const day = DAYS.indexOf(input.day as DayType);
+        if (day < 0) throw new GameError("Onbekend soort dag");
+        const num = (
+            v: unknown,
+            min: number,
+            max: number,
+            fallback: number,
+        ) => {
+            const n =
+                v === undefined || v === null || v === ""
+                    ? fallback
+                    : Number(v);
+            if (!Number.isFinite(n) || n < min || n > max)
+                throw new GameError("Ongeldige waarde voor de reisplanner");
+            return n;
+        };
+        const params: ReachParams = {
+            lat: num(input.lat, -90, 90, NaN),
+            lon: num(input.lon, -180, 180, NaN),
+            time: num(input.time, 0, 1800, NaN),
+            budget: num(input.budget, 1, 360, 60),
+            walkKmh: num(input.walkKmh, 1, 15, 5),
+            maxWalkM: num(input.maxWalkM, 0, 2000, 500),
+            maxTransfers: num(input.maxTransfers, 0, 8, 4),
+        };
+        const file = routeFile(code, DAYS[day]);
+        try {
+            await stat(file);
+        } catch {
+            throw new GameError(
+                "Voor deze dag is geen reisplanner-gegevens; importeer de dienstregeling opnieuw",
+                409,
+            );
+        }
+        return { params, ttFile: file, dbFile: dbFile(code) };
+    };
+    const reach = async (code: string, input: Record<string, unknown>) => {
+        const { params, ttFile, dbFile: db } = await routeInput(code, input);
+        return call({ op: "reach", params, ttFile, dbFile: db });
+    };
+    const route = async (code: string, input: Record<string, unknown>) => {
+        const { params, ttFile, dbFile: db } = await routeInput(code, input);
+        const target = Number(input.target);
+        if (!Number.isInteger(target) || target < 0)
+            throw new GameError("Onbekende halte");
+        return call({ op: "route", params, ttFile, dbFile: db, target });
+    };
+
     void cleanup();
-    return { status, startImport, remove, analyze };
+    return { status, startImport, remove, analyze, reach, route, stopWorker };
 };
 
 export type Gtfs = ReturnType<typeof createGtfs>;
