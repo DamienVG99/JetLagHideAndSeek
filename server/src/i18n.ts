@@ -120,6 +120,12 @@ export const EN: Record<string, string> = {
     "Onbekend soort dag": "Unknown kind of day",
     "Ongeldig tijdvak": "Invalid time window",
     "Deze feed is nog niet geïmporteerd": "This feed has not been imported yet",
+    "Ongeldige waarde voor de reisplanner":
+        "Invalid value for the journey planner",
+    "Voor deze dag is geen reisplanner-gegevens; importeer de dienstregeling opnieuw":
+        "There is no journey planner data for this day; import the timetable again",
+    "Onbekende halte": "Unknown stop",
+    "De reisplanner is opnieuw gestart": "The journey planner was restarted",
     "Beheer staat uit: zet ADMIN_PASSWORD voor de server":
         "Admin is off: set ADMIN_PASSWORD for the server",
     "Berichten staan uit in dit spel": "Messages are off in this game",

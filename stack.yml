@@ -53,6 +53,8 @@ services:
             # Zoneplanner (/planner): feeds als "code=url", spatie-gescheiden.
             # Leeg = Nederland (OVapi); "-" = uit.
             GTFS_FEEDS: ${JLHS_GTFS_FEEDS:-}
+            # Reisplanner: voor welke dagsoorten de ritten bewaard worden.
+            GTFS_ROUTING_DAYS: ${JLHS_GTFS_ROUTING_DAYS:-weekday saturday sunday}
             GTFS_MEMORY_MB: ${JLHS_GTFS_MEMORY_MB:-2048}
             # Optioneel: webhook (bijv. https://ntfy.sh/jouw-onderwerp) voor
             # meldingen bij nieuwe fouten van telefoons; leeg = uit.

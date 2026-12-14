@@ -11,6 +11,8 @@ import { cp } from "node:fs/promises";
 
 import { createGtfs, parseFeeds } from "../src/gtfs.ts";
 import { importFeed, pickDates, routeKind } from "../src/gtfs-import.ts";
+import { parseTimetable } from "../src/gtfs-timetable.ts";
+import { buildTimetable, journeyTo, reach } from "../src/gtfs-route.ts";
 import { createServer } from "../src/server.ts";
 
 // Een piepkleine verzonnen feed: twee lijnen, drie haltes (één zonder dienst).
@@ -131,7 +133,13 @@ test("routeKind, pickDates en parseFeeds", () => {
 
 test("importFeed telt vertrekken per halte, lijn en dagsoort", async () => {
     const out = join(dir, "nl.sqlite");
-    const result = await importFeed(zip, out, () => {}, new Date("2030-01-05"));
+    const result = await importFeed(
+        zip,
+        out,
+        () => {},
+        new Date("2030-01-05"),
+        ["weekday"],
+    );
     assert.equal(result.stops, 4);
     assert.equal(result.lines, 2);
     // Doordeweeks 4 (T2 op S2 heeft pickup_type 1), zaterdag 1, zondag 1
@@ -201,6 +209,56 @@ test("importFeed telt vertrekken per halte, lijn en dagsoort", async () => {
     );
     assert.throws(() =>
         gtfs.analyze("xx", { zone, day: "sunday", from: 0, to: 24 }),
+    );
+});
+
+test("reisplanner: OV en lopen binnen een tijdsbudget", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const raw = parseTimetable(
+        await readFile(join(dir, "nl.sqlite.route-weekday.gz")),
+    );
+    // T1 en T2 delen patroon en profiel; T4 heeft maar één halte en valt af
+    assert.equal(raw.tripProfile.length, 2);
+    const tt = buildTimetable(raw, [
+        { lat: 52.01, lon: 5.01 },
+        { lat: 52.02, lon: 5.02 },
+        { lat: 52.03, lon: 5.03 },
+        { lat: 53.5, lon: 6.5 },
+    ]);
+    const base = {
+        lat: 52.0105, // vlak bij halte 0 (Teststraat)
+        lon: 5.0105,
+        walkKmh: 3,
+        maxWalkM: 500,
+        maxTransfers: 3,
+    };
+    // 07:50 vertrek: lopen naar halte 0, bus van 08:00 naar halte 1 (08:10)
+    const early = reach(tt, { ...base, time: 7 * 60 + 50, budget: 30 });
+    assert.ok(early.kind[0] === 1);
+    assert.equal(early.kind[1], 3);
+    assert.equal(early.tau[1], 8 * 60 + 10);
+    assert.equal(early.kind[3], 0); // veel te ver
+    const legs = journeyTo(early, 1)!;
+    assert.deepEqual(
+        legs.map((l) => l.type),
+        ["walk", "transit"],
+    );
+    // Alleen lopen: halte 1 is te ver weg in 10 minuten
+    const walkOnly = reach(tt, { ...base, time: 12 * 60, budget: 10 });
+    assert.equal(walkOnly.kind[1], 0);
+    assert.equal(walkOnly.kind[0], 1);
+    // Meer tijd: halte 1 ook lopend te halen (dan geen OV nodig)
+    const longWalk = reach(tt, { ...base, time: 12 * 60, budget: 40 });
+    assert.equal(longWalk.kind[1], 1);
+    // Rit van 08:30 komt pas om 09:10 aan: niet binnen 30 minuten; met meer tijd
+    // wint lopen (31 minuten) het van de bus
+    assert.equal(
+        reach(tt, { ...base, time: 8 * 60 + 25, budget: 30 }).tau[1],
+        Infinity,
+    );
+    assert.ok(
+        reach(tt, { ...base, time: 8 * 60 + 25, budget: 60 }).tau[1] <
+            9 * 60 + 10,
     );
 });
 
@@ -279,7 +337,10 @@ test("GTFS-routes: wachtwoord, import, toetsen, verwijderen", async () => {
     assert.equal(state.job.state, "done", state.job?.error);
     assert.equal(state.imported.stops, 4);
     // De zip is weggegooid: alleen de database blijft over
-    assert.deepEqual(await readdir(join(serverDir, "gtfs")), ["nl.sqlite"]);
+    assert.deepEqual((await readdir(join(serverDir, "gtfs"))).sort(), [
+        "nl.sqlite",
+        "nl.sqlite.route-weekday.gz",
+    ]);
 
     const res = await api("/api/admin/gtfs/nl/analyze", {
         body: { zone, day: "weekday", from: 0, to: 24 },

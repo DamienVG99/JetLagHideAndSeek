@@ -302,8 +302,22 @@ export const createAdmin = ({
             if (path === "/api/admin/gtfs" && method === "GET")
                 return { status: 200, body: await gtfs.status() };
             const feed = path.match(
-                /^\/api\/admin\/gtfs\/([^/]+)\/(import|analyze)$/,
+                /^\/api\/admin\/gtfs\/([^/]+)\/(import|analyze|reach|route)$/,
             );
+            if (
+                feed &&
+                (feed[2] === "reach" || feed[2] === "route") &&
+                method === "POST"
+            ) {
+                const input = await body(ANALYZE_MAX_BYTES);
+                return {
+                    status: 200,
+                    body:
+                        feed[2] === "reach"
+                            ? await gtfs.reach(feed[1], input)
+                            : await gtfs.route(feed[1], input),
+                };
+            }
             if (feed?.[2] === "import" && method === "POST") {
                 return {
                     status: 202,

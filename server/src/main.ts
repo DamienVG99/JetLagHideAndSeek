@@ -31,6 +31,11 @@ server = await createServer({
     overpassUrl: process.env.OVERPASS_URL || undefined,
     // Leeg laten = Nederland; GTFS_FEEDS=- zet de zoneplanner uit.
     gtfsMemoryMb: Number(process.env.GTFS_MEMORY_MB) || undefined,
+    gtfsRoutingDays: (
+        process.env.GTFS_ROUTING_DAYS ?? "weekday saturday sunday"
+    )
+        .split(/[\s,]+/)
+        .filter((d) => ["weekday", "saturday", "sunday"].includes(d)) as any,
     gtfsFeeds:
         process.env.GTFS_FEEDS === "-"
             ? []
