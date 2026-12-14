@@ -441,8 +441,9 @@ const activeLock = () => {
 // Staat de verstopper tijdens de verstoptijd meer dan 2 minuten stil, dan
 // zoeken we de haltes alvast, zodat vastzetten daarna meteen kan.
 
+import { hasMoved, MAX_PREFETCH_TRIES, PREFETCH_RETRY_MS } from "@/lib/still";
+
 const PREFETCH_STILL_MS = 2 * 60_000;
-const PREFETCH_MOVED_M = 25;
 /** Een voorraad haltes geldt voor posities tot zo ver van waar hij gezocht is. */
 const PREFETCH_REUSE_M = 50;
 const PREFETCH_MAX_AGE_MS = 20 * 60_000;
@@ -456,6 +457,8 @@ type StopsCache = {
     data: any;
 };
 let stopsCache: StopsCache | null = null;
+
+const hiderAccuracy = () => livePosition?.accuracy ?? null;
 
 const hiderPosition = () =>
     livePosition ??
@@ -522,8 +525,12 @@ const fetchStops = async (
 let still: {
     lat: number;
     lng: number;
+    accuracy: number | null;
     since: number;
-    fetched: boolean;
+    /** Aantal pogingen en wanneer de laatste was (een lege uitkomst proberen we opnieuw). */
+    tries: number;
+    lastTryAt: number;
+    done: boolean;
 } | null = null;
 let prefetching = false;
 
@@ -552,22 +559,38 @@ const maybePrefetchStops = () => {
               { units: "meters" },
           )
         : Infinity;
-    if (!still || moved > PREFETCH_MOVED_M) {
+    const accuracy = hiderAccuracy();
+    if (!still || hasMoved(moved, accuracy, still.accuracy)) {
         still = {
             lat: here.latitude,
             lng: here.longitude,
+            accuracy,
             since: Date.now(),
-            fetched: false,
+            tries: 0,
+            lastTryAt: 0,
+            done: false,
         };
         return;
     }
-    if (still.fetched || prefetching) return;
-    if (Date.now() - still.since < PREFETCH_STILL_MS) return;
-    // Eén keer per plek proberen; lukt het niet, dan zoekt het vastzetten zelf.
-    still.fetched = true;
+    if (still.done || prefetching) return;
+    const now = Date.now();
+    if (now - still.since < PREFETCH_STILL_MS) return;
+    if (still.tries > 0 && now - still.lastTryAt < PREFETCH_RETRY_MS) return;
+    // Lege uitkomst (haperende Overpass) proberen we een paar keer opnieuw;
+    // lukt het niet, dan zoekt het vastzetten zelf.
+    still.tries++;
+    still.lastTryAt = now;
+    const anchor = still;
     prefetching = true;
     fetchStops(game, here, false)
-        .catch(() => {})
+        .then((data) => {
+            if (data?.elements?.length || anchor.tries >= MAX_PREFETCH_TRIES) {
+                anchor.done = true;
+            }
+        })
+        .catch(() => {
+            if (anchor.tries >= MAX_PREFETCH_TRIES) anchor.done = true;
+        })
         .finally(() => {
             prefetching = false;
         });
