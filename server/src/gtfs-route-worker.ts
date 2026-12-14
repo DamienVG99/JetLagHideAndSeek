@@ -67,6 +67,7 @@ parentPort!.on("message", async (msg: Request) => {
                     minutes:
                         Math.round((result.tau[s] - msg.params.time) * 10) / 10,
                     transfers: result.transfers[s],
+                    walkMeters: Math.round(result.walkM[s]),
                     byTransit: result.kind[s] === 3,
                 });
             }

@@ -7,6 +7,7 @@ import {
     CircleMarker,
     Polyline,
     Popup,
+    Tooltip,
     useMapEvents,
 } from "react-leaflet";
 
@@ -25,6 +26,7 @@ export type ReachedStop = {
     lon: number;
     minutes: number;
     transfers: number;
+    walkMeters: number;
     byTransit: boolean;
 };
 type LegPoint = {
@@ -165,7 +167,34 @@ export const useJourney = (
         [stops, zone],
     );
 
+    // Voorgestelde verstopplekken: haltes die je alleen met flink lopen of meerdere
+    // overstappen haalt, binnen de zone en de tijd, die ver uit elkaar liggen.
+    const suggestions = useMemo(() => {
+        if (!stops) return [];
+        const inside = zone
+            ? stops.filter((s) => inZone(zone, s.lon, s.lat))
+            : stops;
+        const hard = (s: ReachedStop) =>
+            s.transfers >= 2 || s.walkMeters >= 500;
+        const score = (s: ReachedStop) => s.transfers * 600 + s.walkMeters;
+        const ranked = [...inside].sort((a, b) => score(b) - score(a));
+        const far = (a: ReachedStop, b: ReachedStop) =>
+            Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 68000) > 400;
+        const pick: ReachedStop[] = [];
+        // Eerst echt lastige haltes, daarna aanvullen tot minimaal 5
+        for (const filter of [hard, () => true]) {
+            for (const s of ranked) {
+                if (pick.length >= 8) break;
+                if (pick.includes(s) || !filter(s)) continue;
+                if (pick.every((p) => far(p, s))) pick.push(s);
+            }
+            if (pick.length >= 5) break;
+        }
+        return pick;
+    }, [stops, zone]);
+
     return {
+        suggestions,
         start,
         setStart,
         picking,
@@ -288,6 +317,23 @@ export const JourneyLayers = ({ j }: { j: Journey }) => {
                             {t("Show route")}
                         </button>
                     </Popup>
+                </CircleMarker>
+            ))}
+            {j.suggestions.map((s, i) => (
+                <CircleMarker
+                    key={`sug-${s.id}`}
+                    center={[s.lat, s.lon]}
+                    radius={10}
+                    pathOptions={{
+                        color: "#f59e0b",
+                        fillColor: "#f59e0b",
+                        fillOpacity: 0.35,
+                        weight: 3,
+                    }}
+                >
+                    <Tooltip permanent direction="top">
+                        {i + 1}
+                    </Tooltip>
                 </CircleMarker>
             ))}
             {j.legs?.map((leg, i) => (
@@ -467,6 +513,34 @@ export const JourneyPanel = ({
                             "Green is close, purple is almost out of time. The faint purple circles show how far you can still walk from each stop. Click a stop for the route.",
                         )}
                     </p>
+                </div>
+            )}
+            {j.suggestions.length > 0 && (
+                <div className="rounded-md border p-2">
+                    <p className="font-semibold">
+                        {t("Suggested hiding spots")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                        {t(
+                            "Stops in your zone that you only reach with a lot of walking or several transfers, spread apart.",
+                        )}
+                    </p>
+                    <ol className="mt-1 list-decimal pl-5">
+                        {j.suggestions.map((s) => (
+                            <li key={s.id}>
+                                <button
+                                    className="text-left underline"
+                                    onClick={() => void j.showRoute(s)}
+                                >
+                                    {s.name}
+                                </button>
+                                : {Math.round(s.minutes)} {t("min")},{" "}
+                                {s.transfers} {t("transfers")}
+                                {s.walkMeters > 0 &&
+                                    `, ${s.walkMeters} m ${t("walking")}`}
+                            </li>
+                        ))}
+                    </ol>
                 </div>
             )}
             {j.target && (
