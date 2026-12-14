@@ -1254,5 +1254,7 @@
     "stops": "haltes",
     "stops have no service at all in this window": "haltes hebben helemaal geen dienst in dit tijdvak",
     "stops meet the minimum": "haltes halen het minimum",
-    "Automatic": "Automatisch"
+    "Automatic": "Automatisch",
+    "Use the places chosen below as zone": "Gekozen plaatsen als zone gebruiken",
+    "Search places like on the game map (add or exclude areas), then press the button.": "Zoek plaatsen zoals op de spelkaart (gebieden toevoegen of uitsluiten) en druk daarna op de knop."
 }
