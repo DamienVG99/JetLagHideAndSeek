@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { adminRequest, PASSWORD_KEY } from "@/lib/admin-api";
+import { openTutorialMenu } from "@/lib/tutorial";
 import { cn } from "@/lib/utils";
 
 const request = adminRequest;
@@ -2175,6 +2176,14 @@ export const AdminPanel = () => {
             <div className="flex items-center justify-between">
                 <h1 className="text-2xl font-semibold">{t("Game admin")}</h1>
                 <div className="flex gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        data-tutorial-id="tutorial-button"
+                        onClick={openTutorialMenu}
+                    >
+                        {t("Tutorial")}
+                    </Button>
                     <a
                         href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/planner`}
                     >
@@ -2202,6 +2211,7 @@ export const AdminPanel = () => {
             </div>
 
             <div
+                data-tutorial-id="admin-status"
                 className={cn(
                     "rounded-md p-2 text-sm",
                     content.ok ? "bg-green-500/10" : "bg-red-500/10",
@@ -2230,7 +2240,9 @@ export const AdminPanel = () => {
                 )}
             </div>
 
-            <OverpassStatus overpass={status.overpass} />
+            <div data-tutorial-id="admin-overpass">
+                <OverpassStatus overpass={status.overpass} />
+            </div>
 
             <div className="flex gap-1">
                 {(
@@ -2247,6 +2259,7 @@ export const AdminPanel = () => {
                 ).map(([value, label]) => (
                     <Button
                         key={value}
+                        data-tutorial-id={`admin-tab-${value}`}
                         variant={tab === value ? "default" : "outline"}
                         onClick={() => {
                             setTab(value);

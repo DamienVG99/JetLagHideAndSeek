@@ -42,13 +42,13 @@ import {
     polyGeoJSON,
     questions,
     save,
-    showTutorial,
     thunderforestApiKey,
     triggerLocalRefresh,
     useCustomStations,
 } from "@/lib/context";
 import { currentPosition } from "@/lib/game";
 import { gameState } from "@/lib/game-core";
+import { openTutorialMenu } from "@/lib/tutorial";
 import {
     cn,
     compress,
@@ -505,9 +505,8 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
             </Button>
             <Button
                 className="w-24 shadow-md"
-                onClick={() => {
-                    showTutorial.set(true);
-                }}
+                data-tutorial-id="tutorial-button"
+                onClick={openTutorialMenu}
             >
                 {t("Tutorial")}
             </Button>

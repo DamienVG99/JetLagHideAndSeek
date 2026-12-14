@@ -126,7 +126,10 @@ export const GameHud = () => {
     const hasPhotos = round.asked.some((q) => q.photo);
 
     return (
-        <div className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]">
+        <div
+            className="flex flex-col gap-1 rounded-md bg-background/95 p-2 text-sm shadow-md max-w-[min(22rem,calc(100vw-1rem))]"
+            data-tutorial-id="game-hud"
+        >
             <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">
                     {t("Round")} {round.number}
@@ -319,6 +322,7 @@ export const GameHud = () => {
                     <Button
                         size="sm"
                         variant="outline"
+                        data-tutorial-id="hud-hand"
                         onClick={() => setDialog("hand")}
                     >
                         {t("Hand")} {round.handCount ?? 0}/

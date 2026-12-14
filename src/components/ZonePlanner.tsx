@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { RawInput } from "@/components/ui/input";
 import { localeChoice, setLocaleChoice, t } from "@/i18n";
 import { adminRequest, PASSWORD_KEY } from "@/lib/admin-api";
+import { openTutorialMenu } from "@/lib/tutorial";
 import { cn } from "@/lib/utils";
 import { determineMapBoundaries } from "@/maps/api";
 
@@ -482,6 +483,14 @@ export const ZonePlanner = () => {
                         <option value="nl">Nederlands</option>
                         <option value="en">English</option>
                     </select>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        data-tutorial-id="tutorial-button"
+                        onClick={openTutorialMenu}
+                    >
+                        {t("Tutorial")}
+                    </Button>
                     <a href={`${base}/admin`}>
                         <Button variant="ghost" size="sm">
                             {t("Game admin")}
@@ -506,17 +515,20 @@ export const ZonePlanner = () => {
                 </div>
             </div>
 
-            <FeedPanel
-                password={password}
-                feeds={feeds}
-                busy={busy}
-                selected={feedCode}
-                select={setFeedCode}
-                reload={() => void reload()}
-            />
+            <div data-tutorial-id="planner-feed">
+                <FeedPanel
+                    password={password}
+                    feeds={feeds}
+                    busy={busy}
+                    selected={feedCode}
+                    select={setFeedCode}
+                    reload={() => void reload()}
+                />
+            </div>
 
             <div
                 className="overflow-hidden rounded-md border"
+                data-tutorial-id="planner-map"
                 style={{ height: 420 }}
             >
                 <MapContainer
@@ -601,7 +613,10 @@ export const ZonePlanner = () => {
                 </MapContainer>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+            <div
+                className="flex flex-col gap-2 rounded-md border p-3 text-sm"
+                data-tutorial-id="planner-zone"
+            >
                 <div className="flex items-center justify-between">
                     <span className="font-semibold">{t("Zone")}</span>
                     <div className="flex gap-2">
@@ -665,7 +680,10 @@ export const ZonePlanner = () => {
                 </div>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+            <div
+                className="flex flex-col gap-2 rounded-md border p-3 text-sm"
+                data-tutorial-id="planner-transport"
+            >
                 <span className="font-semibold">{t("Transport types")}</span>
                 <div className="flex flex-wrap gap-4">
                     {[2, 3, 1, 0, 4].map((kind) => (
@@ -778,7 +796,10 @@ export const ZonePlanner = () => {
                 {error && <p className="text-red-500">{error}</p>}
             </div>
 
-            <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+            <div
+                className="flex flex-col gap-2 rounded-md border p-3 text-sm"
+                data-tutorial-id="planner-journey"
+            >
                 <span className="font-semibold">{t("Journey planner")}</span>
                 <p className="text-muted-foreground">
                     {t(

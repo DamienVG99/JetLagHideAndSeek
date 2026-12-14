@@ -23,7 +23,6 @@ import {
     PopoverContent,
     PopoverTrigger,
 } from "@/components/ui/popover";
-import { useTutorialStep } from "@/hooks/use-tutorial-step";
 import { useDebounce } from "@/hooks/useDebounce";
 import { t } from "@/i18n";
 import {
@@ -34,6 +33,7 @@ import {
     polyGeoJSON,
     questions,
 } from "@/lib/context";
+import { useTutorialOpen } from "@/lib/tutorial";
 import { cn } from "@/lib/utils";
 import {
     CacheType,
@@ -100,7 +100,10 @@ export const PlacePicker = ({
     const _placeSeen: Record<string, number> = {};
 
     return (
-        <Popover open={useTutorialStep(open, [3])} onOpenChange={setOpen}>
+        <Popover
+            open={useTutorialOpen("place-picker", open)}
+            onOpenChange={setOpen}
+        >
             <PopoverTrigger asChild>
                 <Button
                     variant="outline"
