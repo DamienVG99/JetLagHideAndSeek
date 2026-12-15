@@ -251,7 +251,7 @@ export const topics = (): TutorialTopic[] => [
                 title: t("Photo questions"),
                 body: [
                     t(
-                        "A photo question asks the hiders for a picture. They get a photo or video in the app and the seekers see it. There are no photo questions until the administrator adds them.",
+                        "A photo question asks the hiders for a picture. They get a photo or video in the app and the seekers see it.",
                     ),
                 ],
                 position: "center",
@@ -452,7 +452,7 @@ export const topics = (): TutorialTopic[] => [
                 title: t("Time bonus"),
                 body: [
                     t(
-                        "Some cards give time bonus: minutes, or a percentage of the hiding time. Bonus cards count at the end of the round, from the hand. Percentages do not add up: only the highest one counts. How much is set per game size on /admin.",
+                        "Some cards give time bonus: minutes, or a percentage of the hiding time. Bonus cards count at the end of the round, from the hand. Percentages do not add up: only the highest one counts.",
                     ),
                 ],
                 position: "center",
