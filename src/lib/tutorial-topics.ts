@@ -83,7 +83,7 @@ export const topics = (): TutorialTopic[] => [
                 title: t("Topics"),
                 body: [
                     t(
-                        "Next you choose a topic: the play area, questions, the lobby, hiding, cards, seeking, scores, test mode, and for the administrator the /admin and /planner pages.",
+                        "Next you choose a topic: the play area, questions, the lobby, hiding, cards, seeking, scores.",
                     ),
                 ],
                 position: "center",
@@ -251,7 +251,7 @@ export const topics = (): TutorialTopic[] => [
                 title: t("Photo questions"),
                 body: [
                     t(
-                        "A photo question asks the hiders for a picture. They get a photo or video in the app and the seekers see it. There are no photo questions until the administrator adds them.",
+                        "A photo question asks the hiders for a picture. They get a photo or video in the app and the seekers see it.",
                     ),
                 ],
                 position: "center",
@@ -452,7 +452,7 @@ export const topics = (): TutorialTopic[] => [
                 title: t("Time bonus"),
                 body: [
                     t(
-                        "Some cards give time bonus: minutes, or a percentage of the hiding time. Bonus cards count at the end of the round, from the hand. Percentages do not add up: only the highest one counts. How much is set per game size on /admin.",
+                        "Some cards give time bonus: minutes, or a percentage of the hiding time. Bonus cards count at the end of the round, from the hand. Percentages do not add up: only the highest one counts.",
                     ),
                 ],
                 position: "center",
@@ -629,208 +629,6 @@ export const topics = (): TutorialTopic[] => [
                     ),
                 ],
                 position: "center",
-            },
-        ],
-    },
-    {
-        id: "testmode",
-        page: "map",
-        title: t("Test mode"),
-        summary: t("Try everything without walking: a simulated location."),
-        roles: ["host", "admin"],
-        steps: [
-            {
-                title: t("What is it"),
-                body: [
-                    t(
-                        "Test mode lets you try the game without walking around. You choose a simulated location, so questions, locking on a stop and the endgame use that place.",
-                    ),
-                    t(
-                        "It is for testing only, and only works on the phone where you switched it on.",
-                    ),
-                ],
-                position: "center",
-            },
-            {
-                title: t("Switch it on"),
-                body: [
-                    t(
-                        "Add ?mode=test to the address of the app. Switch it off again with ?mode=normal or the button in the test panel.",
-                    ),
-                ],
-                position: "center",
-            },
-            {
-                title: t("The test panel"),
-                body: [
-                    t(
-                        "In test mode a panel with a dashed border shows up on the map. Place the simulated location in the middle of the map, then drag it to “walk”. Seekers can also try a simulated hider.",
-                    ),
-                ],
-                target: "test-panel",
-                position: "bottom",
-            },
-        ],
-    },
-    {
-        id: "admin",
-        page: "admin",
-        title: t("Administration: /admin"),
-        summary: t("Cards, rules, games, backups and the map server."),
-        roles: ["admin"],
-        ready: '[data-tutorial-id="admin-status"]',
-        steps: [
-            {
-                title: t("The administrator"),
-                body: [
-                    t(
-                        "On this page you enter the cards and rules of your own game. They stay on your server and are not part of the app. The data survives updates.",
-                    ),
-                ],
-                position: "center",
-            },
-            {
-                title: t("Status"),
-                body: [
-                    t(
-                        "Green means games can start. Red lists what is missing or wrong in the cards or rules.",
-                    ),
-                ],
-                target: "admin-status",
-                position: "bottom",
-            },
-            {
-                title: t("Map server"),
-                body: [
-                    t(
-                        "This shows whether your own Overpass server is reachable and when its data was updated. The app uses it for places and stops.",
-                    ),
-                ],
-                target: "admin-overpass",
-                position: "bottom",
-            },
-            {
-                title: t("Cards"),
-                body: [
-                    t(
-                        "Tap “Cards” to enter the deck: the title and text of each card, its effect (bonus, veto, randomize, copy, move, time trap), how many copies, and for curses the casting cost and proof.",
-                    ),
-                ],
-                target: "admin-tab-cards",
-                position: "bottom",
-                click: true,
-            },
-            {
-                title: t("Rules"),
-                body: [
-                    t(
-                        "“Rules” holds the numbers: game sizes, hiding time, answer times, how many cards are drawn and kept, the hand limit, late answers, move, randomize and the question menu.",
-                    ),
-                ],
-                target: "admin-tab-rules",
-                position: "bottom",
-                click: true,
-            },
-            {
-                title: t("Games"),
-                body: [
-                    t(
-                        "“Games” lists all games and play groups. You can look at them and remove old ones.",
-                    ),
-                ],
-                target: "admin-tab-games",
-                position: "bottom",
-                click: true,
-            },
-            {
-                title: t("Backups"),
-                body: [
-                    t(
-                        "“Backups” keeps copies of your cards and rules. Pick one to restore it if you saved something wrong.",
-                    ),
-                ],
-                target: "admin-tab-backups",
-                position: "bottom",
-                click: true,
-            },
-            {
-                title: t("Errors"),
-                body: [
-                    t(
-                        "“Errors” shows problems that players had in their app, so you can fix them.",
-                    ),
-                ],
-                target: "admin-tab-errors",
-                position: "bottom",
-            },
-        ],
-    },
-    {
-        id: "planner",
-        page: "planner",
-        title: t("Zone planner: /planner"),
-        summary: t("Check the zone, timetable and travel before you play."),
-        roles: ["admin"],
-        ready: '[data-tutorial-id="planner-feed"]',
-        steps: [
-            {
-                title: t("What it is for"),
-                body: [
-                    t(
-                        "The planner helps you prepare a game: is your zone good, do stops have enough service, and can you reach everything in time?",
-                    ),
-                ],
-                position: "center",
-            },
-            {
-                title: t("Timetable"),
-                body: [
-                    t(
-                        "Load the timetable (GTFS) of your area here. The server imports it and shows its progress.",
-                    ),
-                ],
-                target: "planner-feed",
-                position: "bottom",
-            },
-            {
-                title: t("The map"),
-                body: [
-                    t(
-                        "The stops show on the map. Draw a polygon or rectangle to set the zone.",
-                    ),
-                ],
-                target: "planner-map",
-                position: "top",
-            },
-            {
-                title: t("The zone"),
-                body: [
-                    t(
-                        "Use the places you chose on the game map as the zone, or paste GeoJSON. The planner then checks how many stops in the zone meet your minimum number of departures per hour.",
-                    ),
-                ],
-                target: "planner-zone",
-                position: "top",
-            },
-            {
-                title: t("Transport types"),
-                body: [
-                    t(
-                        "Choose which kinds count: train, bus, metro, tram, ferry. The check and the journey planner use only these.",
-                    ),
-                ],
-                target: "planner-transport",
-                position: "top",
-            },
-            {
-                title: t("Journey planner and suggestions"),
-                body: [
-                    t(
-                        "Pick a start and a time to see which stops you can reach within your time by public transport and on foot. The planner also suggests hiding spots that are hard to reach.",
-                    ),
-                ],
-                target: "planner-journey",
-                position: "top",
             },
         ],
     },
