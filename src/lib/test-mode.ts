@@ -1,3 +1,7 @@
+// Plaatsvervangende locatie: de testmodus (gesimuleerde locatie) en "meerijden"
+// met een voertuig (echte functie, zie VehicleLayer) gebruiken dezelfde
+// vervanging van navigator.geolocation.
+//
 // Testmodus: alleen voor het testen van de app, niet in de lobby te vinden.
 // Aan met ?mode=test in de URL, uit met ?mode=normal (of de knop in de app).
 // Blijft op dit toestel bewaard tot hij uit gaat.
@@ -6,8 +10,9 @@
 // vervangt dan de GPS van de browser (navigator.geolocation), zodat alles wat
 // de positie gebruikt (vragen, delen met de server, endgame, vastzetten op een
 // halte, "volg mij") die locatie krijgt. Buiten de testmodus wordt
-// navigator.geolocation nooit aangeraakt.
+// navigator.geolocation alleen doorgegeven, tenzij je meerijdt.
 import { persistentAtom } from "@nanostores/persistent";
+import { atom } from "nanostores";
 
 const bool = { encode: String, decode: (v: string) => v === "true" };
 
@@ -21,6 +26,10 @@ export const simulatedLocation = persistentAtom<SimulatedLocation>(
     null,
     { encode: JSON.stringify, decode: JSON.parse },
 );
+
+/** Voertuig waarmee je meerrijdt: jouw positie is dan die van het voertuig. */
+export type Ride = { id: string; label: string; lat: number; lng: number };
+export const ride = atom<Ride | null>(null);
 
 /** Leest ?mode=test / ?mode=normal en haalt de parameter uit de URL. */
 export const applyTestModeFromUrl = () => {
@@ -42,17 +51,21 @@ export const applyTestModeFromUrl = () => {
 };
 
 export const stopTestMode = () => {
+    const wasSimulating = simulatedLocation.get() !== null;
     simulatedLocation.set(null);
     testMode.set(false);
     // Weer de echte GPS: de vervanging pas na herladen weg.
-    if (shimInstalled && typeof window !== "undefined")
+    if (wasSimulating && typeof window !== "undefined")
         window.location.reload();
 };
 
-const simulating = () => testMode.get() && simulatedLocation.get() !== null;
+/** Locatie die de echte GPS vervangt: meerrijden gaat voor op de testlocatie. */
+const override = (): { lat: number; lng: number } | null =>
+    ride.get() ?? (testMode.get() ? simulatedLocation.get() : null);
+const simulating = () => override() !== null;
 
 const fakePosition = (): GeolocationPosition => {
-    const { lat, lng } = simulatedLocation.get()!;
+    const { lat, lng } = override()!;
     const coords = {
         latitude: lat,
         longitude: lng,
@@ -95,6 +108,7 @@ const installGeolocationShim = () => {
         for (const w of watchers.values()) w.success(fakePosition());
     };
     simulatedLocation.listen(emit);
+    ride.listen(emit);
     // Levensteken, zodat de positie nooit "oud" wordt.
     setInterval(emit, 20_000);
 
@@ -137,5 +151,6 @@ const installGeolocationShim = () => {
 // Zo vroeg mogelijk: voordat de app een GPS-watch start.
 if (typeof window !== "undefined") {
     applyTestModeFromUrl();
-    if (testMode.get()) installGeolocationShim();
+    // Zonder testlocatie of rit geeft de vervanging alles ongewijzigd door.
+    installGeolocationShim();
 }

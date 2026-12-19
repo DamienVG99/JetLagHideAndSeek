@@ -9,6 +9,9 @@ import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameSession, gameState, request } from "@/lib/game-core";
 import type { Vehicle, VehicleReply } from "@/lib/game-types";
+import { ride } from "@/lib/test-mode";
+
+import { Button } from "./ui/button";
 
 /** Onder dit zoomniveau zijn het te veel voertuigen om iets te zien. */
 const MIN_ZOOM = 10;
@@ -26,7 +29,20 @@ const ERRORS: Record<NonNullable<VehicleReply["error"]>, () => string> = {
     "no-timetable": () => t("No timetable imported for today (see /admin)"),
 };
 
+const labelOf = (v: Vehicle) =>
+    [
+        v.line ? `${kindName(v.kind)} ${v.line}` : kindName(v.kind),
+        v.next
+            ? v.atStop
+                ? t("at {stop}", { stop: v.next })
+                : t("towards {stop}", { stop: v.next })
+            : "",
+    ]
+        .filter(Boolean)
+        .join(" · ");
+
 export const VehicleLayer = () => {
+    const riding = useStore(ride);
     const map = useStore(leafletMapContext);
     const game = useStore(gameState);
     const session = useStore(gameSession);
@@ -46,16 +62,7 @@ export const VehicleLayer = () => {
             layer.clearLayers();
             for (const v of vehicles) {
                 const color = v.kind === null ? "#64748b" : COLORS[v.kind];
-                const label = [
-                    v.line ? `${kindName(v.kind)} ${v.line}` : kindName(v.kind),
-                    v.next
-                        ? v.atStop
-                            ? t("at {stop}", { stop: v.next })
-                            : t("towards {stop}", { stop: v.next })
-                        : "",
-                ]
-                    .filter(Boolean)
-                    .join(" · ");
+                const label = labelOf(v);
                 L.circleMarker([v.lat, v.lon], {
                     radius: v.kind === 2 ? 6 : 4,
                     color: "#fff",
@@ -63,8 +70,63 @@ export const VehicleLayer = () => {
                     fillColor: color,
                     fillOpacity: 0.95,
                 })
+                    .bindPopup(() => {
+                        const box = document.createElement("div");
+                        box.className = "flex flex-col gap-1";
+                        const text = document.createElement("span");
+                        text.textContent = label;
+                        const button = document.createElement("button");
+                        button.className =
+                            "rounded bg-primary px-2 py-1 text-primary-foreground";
+                        button.textContent = t("Ride along");
+                        button.onclick = () => {
+                            ride.set({
+                                id: v.id,
+                                label,
+                                lat: v.lat,
+                                lng: v.lon,
+                            });
+                            map.closePopup();
+                        };
+                        box.append(text, button);
+                        return box;
+                    })
                     .bindTooltip(label, { direction: "top" })
                     .addTo(layer);
+            }
+        };
+
+        // Meerrijden: de positie volgt het voertuig; is het uit beeld, dan zoeken we rond de laatste plek.
+        const follow = async (seen: Vehicle[]) => {
+            const current = ride.get();
+            if (!current) return;
+            let found = seen.find((v) => v.id === current.id);
+            if (!found) {
+                const d = 0.1;
+                const bbox = [
+                    current.lat - d,
+                    current.lng - d,
+                    current.lat + d,
+                    current.lng + d,
+                ].join(",");
+                try {
+                    const near: VehicleReply = await request(
+                        `/games/${code}/vehicles?bbox=${bbox}`,
+                        undefined,
+                        token,
+                    );
+                    found = near.vehicles.find((v) => v.id === current.id);
+                } catch {
+                    return; // geen verbinding: volgende ronde opnieuw
+                }
+            }
+            if (stopped || ride.get()?.id !== current.id) return;
+            if (found) ride.set({ ...current, lat: found.lat, lng: found.lon });
+            else {
+                ride.set(null);
+                toast.info(
+                    t("The vehicle you were riding is no longer running."),
+                );
             }
         };
 
@@ -88,6 +150,7 @@ export const VehicleLayer = () => {
                     );
                     if (stopped) return;
                     draw(reply.vehicles);
+                    await follow(reply.vehicles);
                     if (reply.error && !warned) {
                         warned = true;
                         toast.warn(ERRORS[reply.error](), {
@@ -97,7 +160,10 @@ export const VehicleLayer = () => {
                 } catch {
                     // geen verbinding: volgende ronde opnieuw
                 }
-            } else layer.clearLayers();
+            } else {
+                layer.clearLayers();
+                await follow([]);
+            }
             if (!stopped) timer = setTimeout(load, REFRESH_MS);
         };
         void load();
@@ -108,6 +174,7 @@ export const VehicleLayer = () => {
         };
         map.on("moveend", refresh);
         return () => {
+            ride.set(null);
             stopped = true;
             clearTimeout(timer);
             map.off("moveend", refresh);
@@ -115,5 +182,15 @@ export const VehicleLayer = () => {
         };
     }, [map, code, token, playing, mode]);
 
-    return null;
+    if (!riding) return null;
+    return (
+        <div className="flex items-center gap-2 rounded bg-white/90 p-2 text-sm shadow">
+            <span>
+                {t("Riding along: {vehicle}", { vehicle: riding.label })}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => ride.set(null)}>
+                {t("Get off")}
+            </Button>
+        </div>
+    );
 };

@@ -1489,5 +1489,9 @@
     "towards {stop}": "richting {stop}",
     "Live positions are not set up on this server": "Live posities zijn op deze server niet ingesteld",
     "Live positions could not be loaded right now": "Live posities zijn nu niet te laden",
-    "No timetable imported for today (see /admin)": "Geen dienstregeling geïmporteerd voor vandaag (zie /admin)"
+    "No timetable imported for today (see /admin)": "Geen dienstregeling geïmporteerd voor vandaag (zie /admin)",
+    "Ride along": "Meerijden",
+    "Riding along: {vehicle}": "Je rijdt mee: {vehicle}",
+    "Get off": "Uitstappen",
+    "The vehicle you were riding is no longer running.": "Het voertuig waarmee je meereed rijdt niet meer."
 }
