@@ -28,7 +28,7 @@ const TITLES: Record<string, string> = {
 };
 
 type Row = Record<string, any>;
-type List = keyof Omit<QuestionMenu, "customPhoto">;
+type List = keyof Omit<QuestionMenu, "customPhoto" | "weather">;
 
 const selectClass =
     "h-9 rounded-md border border-input bg-background px-2 text-sm";

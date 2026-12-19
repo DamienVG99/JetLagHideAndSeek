@@ -1407,5 +1407,20 @@
     "Your turn: tap the highlighted button.": "Jouw beurt: tik op de gemarkeerde knop.",
     "All topics": "Alle onderwerpen",
     "Finish": "Klaar",
-    "Skip": "Overslaan"
+    "Skip": "Overslaan",
+    "Weather": "Weer",
+    "Weather question": "Weer-vraag",
+    "Answer the weather question": "Beantwoord de weer-vraag",
+    "The hiders say whether their value is higher or lower than yours.": "De verstoppers zeggen of hun waarde hoger of lager is dan die van jullie.",
+    "Is your {metric} higher or lower than the seekers'? If they are equal, you choose.": "Is jullie {metric} hoger of lager dan die van de zoekers? Bij gelijke waarden kiezen jullie zelf.",
+    "Temperature": "Temperatuur",
+    "Wind speed": "Windsnelheid",
+    "Air quality (AQI)": "Luchtkwaliteit (AQI)",
+    "Chance of rain": "Kans op regen",
+    "Humidity": "Luchtvochtigheid",
+    "Cannot answer": "Kan niet beantwoorden",
+    "Time bonus (random, dice)": "Tijdbonus (willekeurig, dobbelstenen)",
+    "Minutes per rolled pip, per game size (dice are rolled when the round ends)": "Minuten per gegooid oog, per spelgrootte (de dobbelstenen worden bij het einde van de ronde gegooid)",
+    "Number of dice": "Aantal dobbelstenen",
+    "Sides per die": "Zijden per dobbelsteen"
 }

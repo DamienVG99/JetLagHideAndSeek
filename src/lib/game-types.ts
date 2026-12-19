@@ -79,6 +79,12 @@ export type AskedQuestion = {
     text?: string;
     /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
     photo?: { id: string; type: string };
+    /** Weer-vraag: waarover (temperature, wind, air-quality, rain-chance, humidity). */
+    metric?: string;
+    /** Endgame (Expert mode): de verstoppers konden de vraag niet beantwoorden. */
+    cannotAnswer?: boolean;
+    /** Weer-vraag: het antwoord van de verstoppers. */
+    weather?: "higher" | "lower";
 };
 export type GameCurse = {
     id: string;
@@ -217,6 +223,8 @@ export type RoundResult = {
     /** Tijd dat de verstoptijd stilstond door te late antwoorden. */
     pausedMs?: number;
     bonusMinutes: number;
+    /** Worpen van willekeurige tijdbonussen (Expert mode). */
+    bonusRolls?: { card: string; roll: number; minutes: number }[];
     finalHand: GameCard[];
     scoreMs: number;
     asked: AskedQuestion[];
@@ -274,8 +282,20 @@ export type GameState = {
         randomize?: { radii: { radius: number; unit: string }[] };
         categories: Record<
             string,
-            { draw: number; keep: number; answerMinutes: number }
+            {
+                draw: number;
+                keep: number;
+                answerMinutes: number;
+                /** Expert mode: kaarten bij het antwoord "nee". */
+                noDraw?: number;
+                noKeep?: number;
+            }
         >;
+        /** Expert mode (vastgelegd bij de start): vragen mogen niet opnieuw. */
+        expert?: {
+            noRepeat?: boolean;
+            endgame?: { cannotAnswer?: boolean; leaveAfterMinutes?: number };
+        };
         /** Vaste vragen in het vragenmenu (al gefilterd op de spelgrootte). */
         questionMenu?: QuestionMenu;
     } | null;

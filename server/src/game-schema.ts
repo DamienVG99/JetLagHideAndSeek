@@ -1,7 +1,7 @@
 // Welke acties een speler kan sturen (en hoe ze eruit moeten zien).
 import { z } from "zod";
 
-import { GAME_SIZES, hidingZoneSchema } from "./content.ts";
+import { GAME_SIZES, WEATHER_METRICS, hidingZoneSchema } from "./content.ts";
 import { STOP_FILTERS } from "./game-state.ts";
 
 const point = z.object({
@@ -59,6 +59,16 @@ export const actionSchema = z.discriminatedUnion("type", [
         text: z.string().trim().min(1).max(200).optional(),
         /** Of: de id van een vooraf ingestelde foto-vraag uit rules.json. */
         question: z.string().max(60).optional(),
+    }),
+    z.object({
+        type: z.literal("ask-weather"),
+        metric: z.enum(WEATHER_METRICS),
+    }),
+    z.object({ type: z.literal("cannot-answer"), key: z.number() }),
+    z.object({
+        type: z.literal("answer-weather"),
+        key: z.number(),
+        answer: z.enum(["higher", "lower"]),
     }),
     z.object({
         type: z.literal("answer-question"),

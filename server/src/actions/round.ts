@@ -10,9 +10,10 @@ import {
     requireRound,
     requireHiderOf,
 } from "../game-helpers.ts";
-import { rulesForSize, sizesOf } from "../content.ts";
+import { applyExpert, deckCards, rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
+    rollRandomBonuses,
     percentBonusMinutes,
     trapBonusMinutes,
     pausedMs,
@@ -77,17 +78,19 @@ export const roundAction = (
             if (sizes.length && (!game.size || !sizes.includes(game.size))) {
                 throw new GameError("Kies eerst de spelgrootte");
             }
-            // Alleen het basisspel en de uitbreidingen die aan staan.
-            const cards = content.cards.filter(
-                (card) =>
-                    !card.expansion ||
-                    !game.disabledExpansions.includes(card.expansion),
+            // Het basisspel en de uitbreidingen die aan staan (Expert mode
+            // haalt ook basiskaarten weg).
+            const { cards, expert } = deckCards(
+                content.cards,
+                content.expansions,
+                game.disabledExpansions,
+                game.size,
             );
             if (!cards.length) {
                 throw new GameError("Er zitten geen kaarten in het deck");
             }
             const rules = rulesForSize(
-                content.rules,
+                expert ? applyExpert(content.rules) : content.rules,
                 sizes.length ? game.size : null,
             );
             const hidingZone = game.options.hidingZone ?? rules.hidingZone;
@@ -95,6 +98,7 @@ export const roundAction = (
                 // De straal uit de lobby gaat voor op die van de spelgrootte.
                 rules: hidingZone ? { ...rules, hidingZone } : rules,
                 cards,
+                ...(expert ? { expert } : {}),
             };
             return touch({
                 ...game,
@@ -158,8 +162,14 @@ export const roundAction = (
                 0,
                 claim.at - round.hidingEndsAt - paused,
             );
+            const rolls = rollRandomBonuses(
+                game.content!,
+                round.hand,
+                game.size,
+            );
             const bonus =
                 bonusMinutes(game.content!, round.hand, game.size) +
+                rolls.reduce((sum, r) => sum + r.minutes, 0) +
                 percentBonusMinutes(
                     game.content!,
                     round.hand,
@@ -181,6 +191,7 @@ export const roundAction = (
                 seekingMs,
                 pausedMs: paused,
                 bonusMinutes: bonus,
+                ...(rolls.length ? { bonusRolls: rolls } : {}),
                 finalHand: round.hand,
                 scoreMs: seekingMs + bonus * 60_000,
                 asked: round.asked,

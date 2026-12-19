@@ -56,7 +56,11 @@ const playCard = (
     const card = content.cards.find((c) => c.id === cardIdOf(action.card));
     if (!card) throw new GameError("Onbekende kaart");
     const effect = card.effect;
-    if (effect.kind === "time-bonus" || effect.kind === "time-bonus-percent") {
+    if (
+        effect.kind === "time-bonus" ||
+        effect.kind === "time-bonus-percent" ||
+        effect.kind === "time-bonus-random"
+    ) {
         throw new GameError(
             "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit",
         );
@@ -235,6 +239,11 @@ const playCard = (
     const pending = round.asked.find((q) => q.key === round.pendingKey);
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
         throw new GameError("Er staat geen vraag open");
+    }
+    if (effect.kind === "randomize" && pending!.category === "weather") {
+        throw new GameError(
+            "Een weer-vraag kan niet willekeurig vervangen worden",
+        );
     }
     // Foto-vraag: een andere, nog niet gestelde vaste foto-vraag (vooraf
     // kiezen, zodat een mislukte keuze geen kaarten kost).

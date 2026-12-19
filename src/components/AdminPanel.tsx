@@ -17,6 +17,7 @@ const request = adminRequest;
 const EFFECTS = {
     "time-bonus": t("Time bonus"),
     "time-bonus-percent": t("Time bonus (percentage)"),
+    "time-bonus-random": t("Time bonus (random, dice)"),
     veto: t("Veto question"),
     randomize: t("Randomize question"),
     duplicate: t("Duplicate a card"),
@@ -59,7 +60,9 @@ const bonusPerSize = (minutes: unknown): PerSize =>
         : ((minutes as PerSize | undefined) ?? {});
 
 const typeOf = (kind: EffectKind) =>
-    kind === "time-bonus" || kind === "time-bonus-percent"
+    kind === "time-bonus" ||
+    kind === "time-bonus-percent" ||
+    kind === "time-bonus-random"
         ? "time-bonus"
         : kind === "curse"
           ? "curse"
@@ -96,6 +99,13 @@ const defaultEffect = (kind: EffectKind): CardForm["effect"] => {
             return { kind, minutes: { small: 1, medium: 1, large: 1 } };
         case "time-bonus-percent":
             return { kind, percent: 10 };
+        case "time-bonus-random":
+            return {
+                kind,
+                minutesPerPip: { small: 1, medium: 1, large: 1 },
+                dice: 1,
+                sides: 6,
+            };
         case "time-trap":
             return {
                 kind,
@@ -619,6 +629,51 @@ const CardEditor = ({
                     </div>
                 </fieldset>
             )}
+            {kind === "time-bonus-random" && (
+                <fieldset className="flex flex-col gap-1">
+                    <legend className="text-sm">
+                        {t(
+                            "Minutes per rolled pip, per game size (dice are rolled when the round ends)",
+                        )}
+                    </legend>
+                    <div className="grid grid-cols-3 gap-2">
+                        {(["small", "medium", "large"] as const).map((size) => (
+                            <NumberField
+                                key={size}
+                                label={SIZE_LABELS[size]}
+                                step={0.5}
+                                value={
+                                    bonusPerSize(card.effect.minutesPerPip)[
+                                        size
+                                    ]
+                                }
+                                onChange={(value) =>
+                                    setEffect({
+                                        minutesPerPip: {
+                                            ...bonusPerSize(
+                                                card.effect.minutesPerPip,
+                                            ),
+                                            [size]: value,
+                                        },
+                                    })
+                                }
+                            />
+                        ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                        <NumberField
+                            label={t("Number of dice")}
+                            value={Number(card.effect.dice ?? 1)}
+                            onChange={(dice) => setEffect({ dice })}
+                        />
+                        <NumberField
+                            label={t("Sides per die")}
+                            value={Number(card.effect.sides ?? 6)}
+                            onChange={(sides) => setEffect({ sides })}
+                        />
+                    </div>
+                </fieldset>
+            )}
             {kind === "time-bonus-percent" && (
                 <NumberField
                     label={t("Percent of the total hiding time")}
@@ -758,15 +813,17 @@ const CardEditor = ({
                     )}
                 </>
             )}
-            {kind !== "time-bonus" && kind !== "time-bonus-percent" && (
-                <NumberField
-                    label={t("Cost: cards to discard first")}
-                    value={card.cost?.discard ?? 0}
-                    onChange={(discard) =>
-                        set({ cost: discard ? { discard } : undefined })
-                    }
-                />
-            )}
+            {kind !== "time-bonus" &&
+                kind !== "time-bonus-percent" &&
+                kind !== "time-bonus-random" && (
+                    <NumberField
+                        label={t("Cost: cards to discard first")}
+                        value={card.cost?.discard ?? 0}
+                        onChange={(discard) =>
+                            set({ cost: discard ? { discard } : undefined })
+                        }
+                    />
+                )}
             {kind === "curse" && (
                 <CastingCostEditor
                     cost={card.castingCost}
@@ -822,6 +879,8 @@ const effectSummary = (card: CardForm) => {
         }
         case "time-bonus-percent":
             return `+${plainNumber(e.percent)}%`;
+        case "time-bonus-random":
+            return `${Number(e.dice ?? 1)}d${Number(e.sides ?? 6)} × ${plainNumber(e.minutesPerPip)} min`;
         case "time-trap":
             return e.growMinutes
                 ? t("+{min} min, +{grow} per {every} min", {
