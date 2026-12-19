@@ -1412,7 +1412,6 @@
     "Weather question": "Weer-vraag",
     "Answer the weather question": "Beantwoord de weer-vraag",
     "The hiders say whether their value is higher or lower than yours.": "De verstoppers zeggen of hun waarde hoger of lager is dan die van jullie.",
-    "Is your {metric} higher or lower than the seekers'? If they are equal, you choose.": "Is jullie {metric} hoger of lager dan die van de zoekers? Bij gelijke waarden kiezen jullie zelf.",
     "Temperature": "Temperatuur",
     "Wind speed": "Windsnelheid",
     "Air quality (AQI)": "Luchtkwaliteit (AQI)",
@@ -1466,5 +1465,9 @@
     "Question menu in Expert mode (replaces the general menu)": "Vragenmenu in Expert mode (vervangt het algemene menu)",
     "Same format as the question menu above, plus weather: [{ metric, sizes }]. Empty object = use the general menu.": "Zelfde opbouw als het vragenmenu hierboven, plus weather: [{ metric, sizes }]. Leeg object = algemeen menu.",
     "Differences per game size in Expert mode": "Afwijkingen per spelgrootte in Expert mode",
-    "Same format as the game sizes below (hidingMinutes, handLimit, categories). Empty object = none.": "Zelfde opbouw als de spelgroottes hieronder (hidingMinutes, handLimit, categories). Leeg object = geen."
+    "Same format as the game sizes below (hidingMinutes, handLimit, categories). Empty object = none.": "Zelfde opbouw als de spelgroottes hieronder (hidingMinutes, handLimit, categories). Leeg object = geen.",
+    "Seekers: {value}. You: {mine}.": "Zoekers: {value}. Jullie: {mine}.",
+    "Send: higher": "Versturen: hoger",
+    "Send: lower": "Versturen: lager",
+    "No two values to compare (or they are equal): you choose. Is your {metric} higher or lower than the seekers'?": "Geen twee waarden om te vergelijken (of ze zijn gelijk): jullie kiezen. Is jullie {metric} hoger of lager dan die van de zoekers?"
 }

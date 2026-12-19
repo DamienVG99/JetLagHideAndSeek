@@ -89,6 +89,9 @@ export type AskedQuestion = {
     metric?: string;
     /** Endgame (Expert mode): de verstoppers konden de vraag niet beantwoorden. */
     cannotAnswer?: boolean;
+    /** Weer-vraag: waarden op de plek van de zoekers en van de verstoppers. */
+    seekerValues?: Record<string, number>;
+    hiderValues?: Record<string, number>;
     /** Weer-vraag: het antwoord van de verstoppers. */
     weather?: "higher" | "lower";
 };

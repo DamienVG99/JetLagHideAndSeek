@@ -36,6 +36,7 @@ const cards = cardsFileSchema.parse({
     cards: [
         card("veto", "powerup", { kind: "veto" }),
         card("move", "powerup", { kind: "move" }, { count: 6 }),
+        card("rand", "powerup", { kind: "randomize" }),
         card("b5", "time-bonus", { kind: "time-bonus", minutes: 5 }),
         card("b9", "time-bonus", { kind: "time-bonus", minutes: 9 }),
         card("c-gewoon", "curse", { kind: "curse", untilEndOfRound: true }),
@@ -426,4 +427,80 @@ test("expert-endgame: kan niet beantwoorden telt als antwoord en geeft kaarten",
             ),
         /alleen in de endgame/,
     );
+});
+
+test("weer-vraag met waarden: de server bepaalt hoger of lager", () => {
+    const s = start(true);
+    s.act(
+        s.anna,
+        {
+            type: "ask-weather",
+            metric: "temperature",
+            values: { temperature: 12.5 },
+        },
+        31,
+    );
+    assert.equal(s.game.round!.asked[0].seekerValues!.temperature, 12.5);
+    // Het gekozen antwoord telt niet als de waarden verschillen.
+    s.act(
+        s.bram,
+        {
+            type: "answer-weather",
+            key: -1,
+            answer: "lower",
+            values: { temperature: 15 },
+        },
+        33,
+    );
+    assert.equal(s.game.round!.asked[0].weather, "higher");
+    assert.equal(s.game.round!.asked[0].hiderValues!.temperature, 15);
+});
+
+test("weer-vraag met gelijke waarden: de verstopper kiest", () => {
+    const s = start(true);
+    s.act(
+        s.anna,
+        { type: "ask-weather", metric: "wind", values: { wind: 10 } },
+        31,
+    );
+    fails(
+        () =>
+            s.act(
+                s.bram,
+                { type: "answer-weather", key: -1, values: { wind: 10 } },
+                33,
+            ),
+        /hoger of lager/,
+    );
+    s.act(
+        s.bram,
+        {
+            type: "answer-weather",
+            key: -1,
+            answer: "lower",
+            values: { wind: 10 },
+        },
+        34,
+    );
+    assert.equal(s.game.round!.asked[0].weather, "lower");
+});
+
+test("random-kaart op een weer-vraag kiest een andere soort", () => {
+    const s = start(true);
+    s.act(s.anna, { type: "ask-weather", metric: "wind" }, 31);
+    const withCard = {
+        ...s.game,
+        round: { ...s.game.round!, hand: ["rand#1"] },
+    };
+    const done = applyAction(
+        withCard,
+        s.bram,
+        { type: "play-card", card: "rand#1" },
+        { content, now: T0 + 32 * MIN },
+    );
+    const q = done.round!.asked[0];
+    assert.equal(q.randomized, true);
+    assert.notEqual(q.metric, "wind");
+    assert.equal(q.subject, `weather:${q.metric}`);
+    assert.equal(q.deadline, T0 + 37 * MIN);
 });

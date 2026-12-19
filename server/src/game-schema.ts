@@ -9,6 +9,7 @@ const point = z.object({
     lng: z.number().min(-180).max(180),
 });
 
+const weatherValues = z.record(z.enum(WEATHER_METRICS), z.number().finite());
 const name = z.string().trim().min(1).max(40);
 const MAX_JSON_BYTES = 1_000_000;
 const json = z
@@ -63,12 +64,17 @@ export const actionSchema = z.discriminatedUnion("type", [
     z.object({
         type: z.literal("ask-weather"),
         metric: z.enum(WEATHER_METRICS),
+        /** Weerwaarden op de plek van de zoekers (automatisch opgehaald). */
+        values: weatherValues.optional(),
     }),
     z.object({ type: z.literal("cannot-answer"), key: z.number() }),
     z.object({
         type: z.literal("answer-weather"),
         key: z.number(),
-        answer: z.enum(["higher", "lower"]),
+        /** Alleen nodig als de waarden ontbreken of gelijk zijn. */
+        answer: z.enum(["higher", "lower"]).optional(),
+        /** Weerwaarden op de plek van de verstoppers (automatisch opgehaald). */
+        values: weatherValues.optional(),
     }),
     z.object({
         type: z.literal("answer-question"),

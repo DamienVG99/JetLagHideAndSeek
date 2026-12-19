@@ -469,6 +469,7 @@ export const GameHud = () => {
                                 category={pending.category}
                                 text={pending.text}
                                 metric={pending.metric}
+                                seekerValues={pending.seekerValues}
                                 // Na het antwoord opent het kaartenscherm al.
                                 close={() =>
                                     setDialog((d) =>
@@ -525,12 +526,14 @@ const AnswerDialog = ({
     category,
     text,
     metric,
+    seekerValues,
     close,
 }: {
     questionKey: number;
     category: string;
     text?: string;
     metric?: string;
+    seekerValues?: Record<string, number>;
     close: () => void;
 }) => {
     if (category === "weather") {
@@ -544,6 +547,7 @@ const AnswerDialog = ({
                 <WeatherAnswer
                     questionKey={questionKey}
                     metric={metric}
+                    seekerValues={seekerValues}
                     close={close}
                 />
             </>

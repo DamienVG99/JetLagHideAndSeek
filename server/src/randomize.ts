@@ -2,7 +2,7 @@
 // waar de varianten niet in de app vastliggen (radius en thermometer).
 import { randomInt } from "node:crypto";
 
-import type { Rules } from "./content.ts";
+import { WEATHER_METRICS, type Rules } from "./content.ts";
 import { questionSubject, type Round } from "./round.ts";
 
 /** Categorieën waarvoor de server de vervangende vraag kiest. */
@@ -81,5 +81,25 @@ export const pickRandomQuestion = (
                 return s !== own && !askedSubjects.has(s);
             });
     }
+    return candidates.length ? candidates[randomInt(candidates.length)] : null;
+};
+
+/**
+ * Een andere weer-vraag (soort) die deze ronde nog niet gesteld is, of null.
+ * Zonder weer-menu in de regels komen alle soorten in aanmerking.
+ */
+export const pickWeatherMetric = (
+    rules: Rules,
+    round: Round,
+    own: string | null,
+) => {
+    const asked = new Set(round.asked.map((q) => q.subject));
+    const menu = rules.questionMenu?.weather ?? [];
+    const metrics: string[] = menu.length
+        ? menu.map((q) => q.metric)
+        : [...WEATHER_METRICS];
+    const candidates = metrics.filter(
+        (m) => `weather:${m}` !== own && !asked.has(`weather:${m}`),
+    );
     return candidates.length ? candidates[randomInt(candidates.length)] : null;
 };

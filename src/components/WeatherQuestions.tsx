@@ -2,14 +2,19 @@
 // antwoorden "hoger" of "lager" dan de zoekers. Bij gelijke waarden kiest de
 // verstopper zelf.
 import { useStore } from "@nanostores/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
-import { sendAction } from "@/lib/game";
+import { currentPosition, sendAction } from "@/lib/game";
 import { gameState, serverNow } from "@/lib/game-core";
 import type { GameState } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
+import {
+    fetchWeather,
+    formatWeatherValue,
+    type WeatherValues,
+} from "@/lib/weather";
 
 import { cannotAskReason } from "./PhotoQuestions";
 
@@ -73,9 +78,12 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
                         disabled={!!reason || busy}
                         onClick={async () => {
                             setBusy(true);
+                            // Het weer op jullie plek gaat automatisch mee.
+                            const values = await weatherHere();
                             const ok = await sendAction({
                                 type: "ask-weather",
                                 metric,
+                                ...(values ? { values } : {}),
                             });
                             setBusy(false);
                             if (ok === true) onAsked();
@@ -99,23 +107,61 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
     );
 };
 
+/** Het weer op de plek van dit toestel (GPS + Open-Meteo), of null. */
+export const weatherHere = async (): Promise<WeatherValues | null> => {
+    const position = await currentPosition();
+    if (!position) return null;
+    try {
+        return await fetchWeather(position.latitude, position.longitude);
+    } catch {
+        return null;
+    }
+};
+
 /** Verstoppers: is jullie waarde hoger of lager dan die van de zoekers? */
 export const WeatherAnswer = ({
     questionKey,
     metric,
+    seekerValues,
     close,
 }: {
     questionKey: number;
     metric?: string;
+    seekerValues?: WeatherValues;
     close: () => void;
 }) => {
     const [busy, setBusy] = useState(false);
-    const answer = async (value: "higher" | "lower") => {
+    const [mine, setMine] = useState<WeatherValues | null | "loading">(
+        "loading",
+    );
+    useEffect(() => {
+        let cancelled = false;
+        weatherHere().then((values) => !cancelled && setMine(values));
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+    const theirs = metric
+        ? seekerValues?.[metric as keyof WeatherValues]
+        : undefined;
+    const ours =
+        metric && mine && mine !== "loading"
+            ? mine[metric as keyof WeatherValues]
+            : undefined;
+    // Met waarden van beide kanten (en een verschil) weet de app het antwoord.
+    const automatic =
+        theirs !== undefined && ours !== undefined && theirs !== ours
+            ? ours > theirs
+                ? "higher"
+                : "lower"
+            : null;
+    const answer = async (value?: "higher" | "lower") => {
         setBusy(true);
         const ok = await sendAction({
             type: "answer-weather",
             key: questionKey,
-            answer: value,
+            ...(value ? { answer: value } : {}),
+            ...(mine && mine !== "loading" ? { values: mine } : {}),
         });
         setBusy(false);
         if (ok === true) close();
@@ -123,23 +169,51 @@ export const WeatherAnswer = ({
     return (
         <div className="flex flex-col gap-2">
             <p className="text-sm">
-                {t(
-                    "Is your {metric} higher or lower than the seekers'? If they are equal, you choose.",
-                    { metric: weatherLabel(metric).toLowerCase() },
-                )}
+                {t("Seekers: {value}. You: {mine}.", {
+                    value: formatWeatherValue(metric ?? "", theirs),
+                    mine:
+                        mine === "loading"
+                            ? t("Loading…")
+                            : formatWeatherValue(metric ?? "", ours),
+                })}
             </p>
-            <div className="flex gap-2">
-                <Button disabled={busy} onClick={() => answer("higher")}>
-                    {t("Higher")}
+            {automatic ? (
+                <Button disabled={busy} onClick={() => answer()}>
+                    {automatic === "higher"
+                        ? t("Send: higher")
+                        : t("Send: lower")}
                 </Button>
-                <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => answer("lower")}
-                >
-                    {t("Lower")}
-                </Button>
-            </div>
+            ) : (
+                <>
+                    <p className="text-sm">
+                        {mine === "loading"
+                            ? ""
+                            : t(
+                                  "No two values to compare (or they are equal): you choose. Is your {metric} higher or lower than the seekers'?",
+                                  {
+                                      metric: weatherLabel(
+                                          metric,
+                                      ).toLowerCase(),
+                                  },
+                              )}
+                    </p>
+                    <div className="flex gap-2">
+                        <Button
+                            disabled={busy || mine === "loading"}
+                            onClick={() => answer("higher")}
+                        >
+                            {t("Higher")}
+                        </Button>
+                        <Button
+                            variant="outline"
+                            disabled={busy || mine === "loading"}
+                            onClick={() => answer("lower")}
+                        >
+                            {t("Lower")}
+                        </Button>
+                    </div>
+                </>
+            )}
         </div>
     );
 };

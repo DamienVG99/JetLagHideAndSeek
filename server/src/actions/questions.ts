@@ -28,7 +28,7 @@ import {
     type AskedQuestion,
     type Round,
 } from "../round.ts";
-import { type Rules, valueForSize } from "../content.ts";
+import { type Rules, type WeatherMetric, valueForSize } from "../content.ts";
 import { GameError } from "../errors.ts";
 
 /**
@@ -416,6 +416,7 @@ export const questionAction = (
                 category: "weather",
                 subject,
                 metric: action.metric,
+                ...(action.values ? { seekerValues: action.values } : {}),
                 askedBy: me.id,
                 askedAt: now,
                 deadline: now + categoryRules.answerMinutes * 60_000,
@@ -461,9 +462,24 @@ export const questionAction = (
             if (asked.category !== "weather") {
                 throw new GameError("Dit is geen weer-vraag");
             }
-            // Bij gelijke waarden kiest de verstopper zelf hoger of lager.
+            // Met waarden van beide kanten bepaalt de server het antwoord;
+            // bij gelijke of ontbrekende waarden kiest de verstopper zelf.
+            const seekers = asked.seekerValues?.[asked.metric!];
+            const hiders = action.values?.[asked.metric as WeatherMetric];
+            let weather = action.answer;
+            if (
+                seekers !== undefined &&
+                hiders !== undefined &&
+                seekers !== hiders
+            ) {
+                weather = hiders > seekers ? "higher" : "lower";
+            }
+            if (!weather) {
+                throw new GameError("Kies hoger of lager");
+            }
             return finishAnswer(game, me, asked, now, null, undefined, {
-                weather: action.answer,
+                weather,
+                ...(action.values ? { hiderValues: action.values } : {}),
             });
         }
     }

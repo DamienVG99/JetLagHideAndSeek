@@ -112,8 +112,9 @@ export const EN: Record<string, string> = {
         "This weather question is not in the menu",
     "Deze vraag is al gesteld en mag niet opnieuw":
         "This question has already been asked and cannot be asked again",
-    "Een weer-vraag kan niet willekeurig vervangen worden":
-        "A weather question cannot be replaced by a random one",
+    "Er is geen andere, nog niet gestelde weer-vraag":
+        "There is no other weather question that has not been asked yet",
+    "Kies hoger of lager": "Choose higher or lower",
     "noDraw en noKeep horen bij elkaar": "noDraw and noKeep belong together",
     "noKeep mag niet groter zijn dan noDraw":
         "noKeep must not be larger than noDraw",
