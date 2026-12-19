@@ -29,6 +29,10 @@ import {
 } from "@/lib/question-menu";
 
 import { PhotoQuestionPicker, photoQuestionsEnabled } from "./PhotoQuestions";
+import {
+    WeatherQuestionPicker,
+    weatherQuestionsEnabled,
+} from "./WeatherQuestions";
 
 const CATEGORY_TITLE: Record<string, string> = {
     radius: "Radius",
@@ -65,6 +69,10 @@ export const AddQuestionDialog = ({
         $game?.status === "playing" &&
         $game.role === "seeker" &&
         photoQuestionsEnabled($game);
+    const showWeather =
+        $game?.status === "playing" &&
+        $game.role === "seeker" &&
+        weatherQuestionsEnabled($game);
 
     const runAddRadius = async () => {
         const map = leafletMapContext.get();
@@ -234,7 +242,16 @@ export const AddQuestionDialog = ({
                     </div>
                 )}
 
-                {(presetGroups.length > 0 || showPhoto) && (
+                {showWeather && (
+                    <div className="flex flex-col gap-1">
+                        <div className="text-sm font-semibold">
+                            {t("Weather")}
+                        </div>
+                        <WeatherQuestionPicker onAsked={() => setOpen(false)} />
+                    </div>
+                )}
+
+                {(presetGroups.length > 0 || showPhoto || showWeather) && (
                     <div className="text-sm font-semibold">
                         {t("Other question")}
                     </div>

@@ -461,6 +461,7 @@ export const questionAction = (
                 subject,
                 metric: action.metric,
                 ...(action.values ? { seekerValues: action.values } : {}),
+                ...(action.grid ? { weatherGrid: action.grid } : {}),
                 askedBy: me.id,
                 askedAt: now,
                 deadline: now + categoryRules.answerMinutes * 60_000,

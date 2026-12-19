@@ -127,3 +127,27 @@ export const request = async (
     }
     return data;
 };
+
+/** Beantwoorde weer-vragen met een momentopname: wat de kaart moet tekenen. */
+export const weatherOnMap = (game: GameState | null) =>
+    (game?.round?.asked ?? []).flatMap((q) => {
+        const value = q.metric ? q.seekerValues?.[q.metric] : undefined;
+        if (
+            q.category !== "weather" ||
+            !q.weather ||
+            !q.weatherGrid ||
+            value === undefined ||
+            q.vetoed ||
+            q.expired
+        ) {
+            return [];
+        }
+        return [
+            {
+                key: q.key,
+                grid: q.weatherGrid,
+                value,
+                higher: q.weather === "higher",
+            },
+        ];
+    });

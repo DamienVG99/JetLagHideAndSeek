@@ -2,17 +2,21 @@
 // antwoorden "hoger" of "lager" dan de zoekers. Bij gelijke waarden kiest de
 // verstopper zelf.
 import { useStore } from "@nanostores/react";
+import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
+import { mapGeoJSON } from "@/lib/context";
 import { currentPosition, sendAction } from "@/lib/game";
 import { gameState, serverNow } from "@/lib/game-core";
 import type { GameState } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
 import {
     fetchWeather,
+    fetchWeatherGrid,
     formatWeatherValue,
+    type WeatherMetricId,
     type WeatherValues,
 } from "@/lib/weather";
 
@@ -79,11 +83,15 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
                         onClick={async () => {
                             setBusy(true);
                             // Het weer op jullie plek gaat automatisch mee.
-                            const values = await weatherHere();
+                            const [values, grid] = await Promise.all([
+                                weatherHere(),
+                                weatherSnapshot(metric),
+                            ]);
                             const ok = await sendAction({
                                 type: "ask-weather",
                                 metric,
                                 ...(values ? { values } : {}),
+                                ...(grid ? { grid } : {}),
                             });
                             setBusy(false);
                             if (ok === true) onAsked();
@@ -105,6 +113,13 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
             })}
         </div>
     );
+};
+
+/** Momentopname van het weer over het speelgebied, voor de kaart. */
+const weatherSnapshot = async (metric: string) => {
+    const zone = mapGeoJSON.get();
+    if (!zone) return null;
+    return fetchWeatherGrid(metric as WeatherMetricId, turf.bbox(zone));
 };
 
 /** Het weer op de plek van dit toestel (GPS + Open-Meteo), of null. */

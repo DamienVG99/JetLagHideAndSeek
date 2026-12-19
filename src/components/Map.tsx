@@ -32,7 +32,12 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
 } from "@/lib/context";
-import { gameState, vetoedQuestionKeys, withoutVetoed } from "@/lib/game-core";
+import {
+    gameState,
+    vetoedQuestionKeys,
+    weatherOnMap,
+    withoutVetoed,
+} from "@/lib/game-core";
 import { whenIdle } from "@/lib/loading";
 import {
     activeSimulation,
@@ -43,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
 import { clearCache, determineMapBoundaries } from "@/maps/api";
+import { adjustPerWeather } from "@/maps/questions/weather";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
@@ -143,6 +149,11 @@ export const Map = ({ className }: { className?: string }) => {
     const $polyGeoJSON = useStore(polyGeoJSON);
     const $questions = useStore(questions);
     const $vetoed = useStore(vetoedQuestionKeys);
+    const $game = useStore(gameState);
+    // Verandert alleen als er een weer-antwoord bij komt of wegvalt.
+    const weatherKey = weatherOnMap($game)
+        .map((q) => `${q.key}:${q.higher}`)
+        .join(",");
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
@@ -263,6 +274,32 @@ export const Map = ({ className }: { className?: string }) => {
                     geoJSONPlane.addTo(map);
                 },
             );
+
+            // Weer-vragen: de zone waar het weer hoger of lager is dan bij de
+            // zoekers, volgens de momentopname van het moment van vragen.
+            // Zoekers rekenen er niet mee in hider mode (de verstopper weet
+            // zelf waar hij zit).
+            for (const q of weatherOnMap(gameState.get())) {
+                try {
+                    const next = await adjustPerWeather(
+                        q.grid,
+                        q.value,
+                        q.higher,
+                        mapGeoData,
+                    );
+                    if (next) {
+                        mapGeoData =
+                            next.type === "FeatureCollection"
+                                ? next
+                                : {
+                                      type: "FeatureCollection",
+                                      features: [next],
+                                  };
+                    }
+                } catch {
+                    // Zonder bruikbare momentopname blijft de kaart zoals hij was.
+                }
+            }
 
             mapGeoData = {
                 type: "FeatureCollection",
@@ -479,6 +516,7 @@ export const Map = ({ className }: { className?: string }) => {
     }, [
         $questions,
         $vetoed,
+        weatherKey,
         map,
         $hiderMode,
         $mapGeoLocation,

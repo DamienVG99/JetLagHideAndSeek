@@ -560,3 +560,32 @@ test("foto-vraag die een video vraagt weigert een foto", () => {
         /video/,
     );
 });
+
+test("weer-vraag bewaart de momentopname voor de kaart", () => {
+    const s = start(true);
+    const grid = [
+        [52, 5, 10],
+        [52, 6, 12],
+        [53, 5, 11],
+        [53, 6, 14],
+    ];
+    s.act(
+        s.anna,
+        {
+            type: "ask-weather",
+            metric: "temperature",
+            values: { temperature: 12 },
+            grid,
+        },
+        31,
+    );
+    assert.deepEqual(s.game.round!.asked[0].weatherGrid, grid);
+    // Te weinig punten: geweigerd door het schema
+    assert.throws(() =>
+        s.act(
+            s.anna,
+            { type: "ask-weather", metric: "wind", grid: [[1, 2, 3]] },
+            40,
+        ),
+    );
+});
