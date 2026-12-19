@@ -16,6 +16,23 @@ import { Button } from "./ui/button";
 /** Onder dit zoomniveau zijn het te veel voertuigen om iets te zien. */
 const MIN_ZOOM = 10;
 const REFRESH_MS = 10_000;
+/** Zo dichtbij (meter) moet je bij een voertuig zijn om in te stappen. */
+const BOARD_RADIUS_M = 150;
+
+const distanceM = (a: [number, number], b: [number, number]) =>
+    L.latLng(a).distanceTo(L.latLng(b));
+
+/** Huidige locatie (echt of gesimuleerd); null als die niet bekend is. */
+const whereAmI = () =>
+    new Promise<[number, number] | null>((resolve) => {
+        if (typeof navigator === "undefined" || !navigator.geolocation)
+            return resolve(null);
+        navigator.geolocation.getCurrentPosition(
+            (p) => resolve([p.coords.latitude, p.coords.longitude]),
+            () => resolve(null),
+            { enableHighAccuracy: true, maximumAge: 10_000, timeout: 8000 },
+        );
+    });
 
 const COLORS = ["#ea580c", "#9333ea", "#2563eb", "#16a34a", "#0891b2"];
 const kindName = (kind: number | null) =>
@@ -79,7 +96,28 @@ export const VehicleLayer = () => {
                         button.className =
                             "rounded bg-primary px-2 py-1 text-primary-foreground";
                         button.textContent = t("Ride along");
-                        button.onclick = () => {
+                        button.onclick = async () => {
+                            const here = await whereAmI();
+                            if (!here) {
+                                toast.warn(
+                                    t(
+                                        "Your location is not known, so you cannot board.",
+                                    ),
+                                );
+                                return;
+                            }
+                            const away = Math.round(
+                                distanceM(here, [v.lat, v.lon]),
+                            );
+                            if (away > BOARD_RADIUS_M) {
+                                toast.warn(
+                                    t(
+                                        "You are {meters} m from this vehicle. Get within {max} m to ride along.",
+                                        { meters: away, max: BOARD_RADIUS_M },
+                                    ),
+                                );
+                                return;
+                            }
                             ride.set({
                                 id: v.id,
                                 label,
