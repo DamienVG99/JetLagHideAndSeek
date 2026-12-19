@@ -42,6 +42,7 @@ export const both = (message: string, params?: Params): Localized => ({
 });
 
 export const EN: Record<string, string> = {
+    "Onbekend voertuig": "Unknown vehicle",
     "Ongeldig kaartgebied": "Invalid map area",
     "Kies precies 1 kaart als casting cost":
         "Choose exactly 1 card as casting cost",

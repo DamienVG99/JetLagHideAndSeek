@@ -26,7 +26,19 @@ export type SimulatedVehicle = {
     kind: number;
     line: string | null;
     next: string | null;
+    /** Waarmee de route van dit voertuig op te vragen is (`?trip=`), of null. */
+    trip: string | null;
+    /** Eindhalte van de rit. */
+    end: string | null;
     atStop: boolean;
+};
+
+export type TripDetail = {
+    line: string | null;
+    kind: number;
+    /** Haltes met aankomst en vertrek (minuten sinds middernacht). */
+    stops: { name: string; arr: number; dep: number }[];
+    path: [number, number][];
 };
 
 const DAY_TIMEZONE = process.env.GTFS_TIMEZONE || "Europe/Amsterdam";
@@ -160,6 +172,10 @@ export const createGtfs = ({
     const dbFile = (code: string) => join(dir, `${code}.sqlite`);
     const routeFile = (code: string, day: DayType) =>
         join(dir, `${code}.sqlite.route-${day}.gz`);
+    const sideFile = (code: string, day: DayType, kind: "shapes" | "trips") =>
+        join(dir, `${code}.sqlite.route-${day}.${kind}.gz`);
+    const shapesFile = (code: string, day: DayType) =>
+        sideFile(code, day, "shapes");
     const availableDays = async (code: string) => {
         const days: { day: DayType; bytes: number }[] = [];
         for (const day of DAYS) {
@@ -326,6 +342,18 @@ export const createGtfs = ({
                 } catch {
                     await rm(routeFile(feed.code, day), { force: true });
                 }
+                for (const extra of ["shapes", "trips"] as const) {
+                    try {
+                        await rename(
+                            `${tmpDb}.route-${day}.${extra}.gz`,
+                            sideFile(feed.code, day, extra),
+                        );
+                    } catch {
+                        await rm(sideFile(feed.code, day, extra), {
+                            force: true,
+                        });
+                    }
+                }
             }
             await rename(tmpDb, dbFile(feed.code));
             stopWorker(); // laadt bij de volgende vraag de nieuwe gegevens
@@ -339,8 +367,11 @@ export const createGtfs = ({
         } finally {
             await rm(zip, { force: true });
             await rm(tmpDb, { force: true });
-            for (const day of DAYS)
+            for (const day of DAYS) {
                 await rm(`${tmpDb}.route-${day}.gz`, { force: true });
+                await rm(`${tmpDb}.route-${day}.shapes.gz`, { force: true });
+                await rm(`${tmpDb}.route-${day}.trips.gz`, { force: true });
+            }
             running = null;
         }
     };
@@ -365,7 +396,11 @@ export const createGtfs = ({
         if (running === code)
             throw new GameError("Er loopt een import voor deze feed", 409);
         await rm(dbFile(code), { force: true });
-        for (const day of DAYS) await rm(routeFile(code, day), { force: true });
+        for (const day of DAYS) {
+            await rm(routeFile(code, day), { force: true });
+            await rm(shapesFile(code, day), { force: true });
+            await rm(sideFile(code, day, "trips"), { force: true });
+        }
         stopWorker();
         jobs.delete(code);
     };
@@ -648,9 +683,33 @@ export const createGtfs = ({
         return call({
             op: "vehicles",
             ttFile: file,
+            shapesFile: shapesFile(code, day),
             dbFile: dbFile(code),
             vehicles: { time: minutes, bounds, limit },
         }) as Promise<SimulatedVehicle[]>;
+    };
+    /** Route van één rit: "sim-<nummer>" (gesimuleerd) of "live:<trip_id>" (live voertuig). */
+    const trip = async (code: string, id: string, now = new Date()) => {
+        feedOf(code);
+        const m = /^sim-(\d{1,9})$/.exec(id);
+        const live = id.startsWith("live:") ? id.slice(5, 200) : null;
+        if (!m && !live) throw new GameError("Onbekend voertuig", 404);
+        const { day } = localDay(now);
+        const file = routeFile(code, day);
+        try {
+            await stat(file);
+        } catch {
+            return null;
+        }
+        return call({
+            op: "trip",
+            ttFile: file,
+            shapesFile: shapesFile(code, day),
+            tripIdsFile: sideFile(code, day, "trips"),
+            dbFile: dbFile(code),
+            trip: m ? Number(m[1]) : undefined,
+            tripKey: live ?? undefined,
+        }) as Promise<TripDetail | null>;
     };
     /** Eerste feed met reisplanner-gegevens voor vandaag. */
     const simulationFeed = async (now = new Date()) => {
@@ -675,6 +734,7 @@ export const createGtfs = ({
         reach,
         route,
         vehicles,
+        trip,
         simulationFeed,
         stopWorker,
     };

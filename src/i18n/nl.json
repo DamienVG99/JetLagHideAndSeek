@@ -1493,5 +1493,10 @@
     "Ride along": "Meerijden",
     "Riding along: {vehicle}": "Je rijdt mee: {vehicle}",
     "Get off": "Uitstappen",
-    "The vehicle you were riding is no longer running.": "Het voertuig waarmee je meereed rijdt niet meer."
+    "The vehicle you were riding is no longer running.": "Het voertuig waarmee je meereed rijdt niet meer.",
+    "Your location is not known, so you cannot board.": "Je locatie is niet bekend, dus je kunt niet instappen.",
+    "You are {meters} m from this vehicle. Get within {max} m to ride along.": "Je bent {meters} m van dit voertuig. Kom binnen {max} m om mee te rijden.",
+    "next: {stop}": "volgende: {stop}",
+    "terminus: {stop}": "eindpunt: {stop}",
+    "Loading route...": "Route laden..."
 }

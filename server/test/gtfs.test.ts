@@ -28,8 +28,12 @@ const FILES: Record<string, string> = {
     "calendar_dates.txt":
         "service_id,date,exception_type\n" + "WE,20300112,2\n",
     "trips.txt":
-        "route_id,service_id,trip_id\n" +
-        "R1,WK,T1\nR1,WK,T2\nR1,WE,T3\nR2,WK,T4\n",
+        "route_id,service_id,trip_id,shape_id\n" +
+        "R1,WK,T1,SH1\nR1,WK,T2,SH1\nR1,WE,T3,\nR2,WK,T4,\n",
+    // Omweg via (52.015, 5.000): een rechte lijn zou er ver naast liggen
+    "shapes.txt":
+        "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n" +
+        "SH1,52.0100,5.0100,1\nSH1,52.0150,5.0000,2\nSH1,52.0200,5.0200,3\n",
     "stops.txt":
         "stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station\n" +
         "S1,Teststraat,52.0100,5.0100,0,\n" +
@@ -225,6 +229,47 @@ test("importFeed telt vertrekken per halte, lijn en dagsoort", async () => {
     );
 });
 
+test("lijnvorm: gesimuleerde voertuigen volgen de vorm en de route is op te vragen", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { parseShapeFile } = await import("../src/gtfs-shapes.ts");
+    const { parseTripIds } = await import("../src/gtfs-timetable.ts");
+    const { simulateVehicles, tripRoute } = await import(
+        "../src/gtfs-vehicles.ts"
+    );
+    const tt = buildTimetable(
+        parseTimetable(await readFile(join(dir, "nl.sqlite.route-weekday.gz"))),
+        [
+            { lat: 52.01, lon: 5.01 },
+            { lat: 52.02, lon: 5.02 },
+            { lat: 52.03, lon: 5.03 },
+            { lat: 53.5, lon: 6.5 },
+        ],
+        [3, 0],
+    );
+    const shapes = parseShapeFile(
+        await readFile(join(dir, "nl.sqlite.route-weekday.shapes.gz")),
+    );
+    const world = { south: 51, west: 4, north: 53, east: 6 };
+    // 08:05 is halverwege T1: met vorm op de omweg, zonder vorm op de rechte lijn
+    const [straight] = simulateVehicles(tt, 8 * 60 + 5, world, 10);
+    assert.ok(Math.abs(straight.lon - 5.015) < 1e-6);
+    const [shaped] = simulateVehicles(tt, 8 * 60 + 5, world, 10, shapes);
+    assert.ok(shaped.lon < 5.01, `volgt de omweg (lon ${shaped.lon})`);
+    // Route van de rit: haltes met tijden en een lijn langs het hoekpunt
+    const route = tripRoute(tt, 0, shapes)!;
+    assert.deepEqual(
+        route.stops.map((s) => s.stop),
+        [0, 1],
+    );
+    assert.ok(route.path.some(([, lon]) => lon === 5));
+    // trip_id's om live voertuigen te koppelen
+    const ids = parseTripIds(
+        await readFile(join(dir, "nl.sqlite.route-weekday.trips.gz")),
+    );
+    assert.ok(ids.has("T1") && ids.has("T2"));
+    assert.equal(tripRoute(tt, 99, shapes), null);
+});
+
 test("reisplanner: OV en lopen binnen een tijdsbudget", async () => {
     const { readFile } = await import("node:fs/promises");
     const raw = parseTimetable(
@@ -373,6 +418,8 @@ test("GTFS-routes: wachtwoord, import, toetsen, verwijderen", async () => {
     assert.deepEqual((await readdir(join(serverDir, "gtfs"))).sort(), [
         "nl.sqlite",
         "nl.sqlite.route-weekday.gz",
+        "nl.sqlite.route-weekday.shapes.gz",
+        "nl.sqlite.route-weekday.trips.gz",
     ]);
 
     const res = await api("/api/admin/gtfs/nl/analyze", {

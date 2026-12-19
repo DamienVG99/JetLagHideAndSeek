@@ -29,12 +29,24 @@ export class TimetableBuilder {
     private tripProfile: number[] = [];
     private tripStart: number[] = [];
     private tripLine: number[] = [];
+    /** Vorm (shapes.txt) per patroon: de eerste rit die er een heeft; -1 = geen. */
+    private patternShape: number[] = [];
+    /** trip_id per rit, in dezelfde volgorde als de ritten in het bestand. */
+    private tripIds: string[] = [];
 
     get trips() {
         return this.tripProfile.length;
     }
 
-    add(stops: RouteStop[], line: number) {
+    /** Per patroon de vorm en de haltes (zonder vlagbits), in de volgorde van het bestand. */
+    patternShapes() {
+        return this.patterns.map((coded, i) => ({
+            shape: this.patternShape[i],
+            stops: coded.map((c) => c >> 2),
+        }));
+    }
+
+    add(stops: RouteStop[], line: number, shape = -1, tripId = "") {
         if (stops.length < 2) return;
         const coded = stops.map(
             (s) =>
@@ -48,7 +60,10 @@ export class TimetableBuilder {
             pattern = this.patterns.length;
             this.patternIndex.set(patternKey, pattern);
             this.patterns.push(coded);
+            this.patternShape.push(-1);
         }
+        if (shape >= 0 && this.patternShape[pattern] < 0)
+            this.patternShape[pattern] = shape;
         const base = stops[0].arr;
         const deltas: number[] = [];
         for (const s of stops) deltas.push(s.arr - base, s.dep - base);
@@ -63,6 +78,13 @@ export class TimetableBuilder {
         this.tripProfile.push(profile);
         this.tripStart.push(base);
         this.tripLine.push(line);
+        this.tripIds.push(tripId);
+    }
+
+    /** trip_id's (voor het koppelen van live voertuigen); null als er geen zijn. */
+    serializeTripIds(): Buffer | null {
+        if (!this.tripIds.some(Boolean)) return null;
+        return gzipSync(this.tripIds.join("\n"), { level: 6 });
     }
 
     /** Gzip-bestand met alles; leeg als er geen ritten zijn. */
@@ -151,4 +173,16 @@ export const parseTimetable = (gz: Buffer): RawTimetable => {
         tripStart: take(Uint16Array, nTrips, 2),
         tripLine: take(Uint32Array, nTrips, 4),
     };
+};
+
+/** trip_id naar ritnummer, uit het bestand van `serializeTripIds`. */
+export const parseTripIds = (gz: Buffer): Map<string, number> => {
+    const map = new Map<string, number>();
+    gunzipSync(gz)
+        .toString("utf8")
+        .split("\n")
+        .forEach((id, i) => {
+            if (id) map.set(id, i);
+        });
+    return map;
 };
