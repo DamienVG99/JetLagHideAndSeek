@@ -27,6 +27,7 @@ import { distanceMeters, zoneMeters } from "../endgame.ts";
 import { LOCK_GPS_SLACK_M } from "./round.ts";
 import {
     pickPhotoQuestion,
+    pickWeatherMetric,
     pickThermometerDistanceKm,
     pickRandomQuestion,
     serverPicks,
@@ -353,10 +354,17 @@ const playCard = (
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
         throw new GameError("Er staat geen vraag open");
     }
+    // Weer-vraag: een andere, nog niet gestelde soort (vooraf kiezen).
+    const weatherPick =
+        effect.kind === "randomize" && pending!.category === "weather"
+            ? pickWeatherMetric(content.rules, round, pending!.subject)
+            : null;
     if (effect.kind === "randomize" && pending!.category === "weather") {
-        throw new GameError(
-            "Een weer-vraag kan niet willekeurig vervangen worden",
-        );
+        if (!weatherPick) {
+            throw new GameError(
+                "Er is geen andere, nog niet gestelde weer-vraag",
+            );
+        }
     }
     // Foto-vraag: een andere, nog niet gestelde vaste foto-vraag (vooraf
     // kiezen, zodat een mislukte keuze geen kaarten kost).
@@ -501,6 +509,36 @@ const playCard = (
                         pendingKey: null,
                         asked: round.asked.filter(
                             (q) => q.key !== pending!.key,
+                        ),
+                    },
+                    {
+                        at: now,
+                        by: me.id,
+                        kind: "randomize",
+                        questionKey: pending!.key,
+                    },
+                );
+                break;
+            }
+            if (weatherPick) {
+                round = log(
+                    {
+                        ...round,
+                        asked: round.asked.map((q) =>
+                            q.key === pending!.key
+                                ? {
+                                      ...q,
+                                      randomized: true,
+                                      subject: `weather:${weatherPick}`,
+                                      metric: weatherPick,
+                                      askedAt: now,
+                                      deadline:
+                                          now +
+                                          content.rules.categories.weather!
+                                              .answerMinutes *
+                                              60_000,
+                                  }
+                                : q,
                         ),
                     },
                     {

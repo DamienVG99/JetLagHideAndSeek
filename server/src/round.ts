@@ -37,6 +37,9 @@ export type AskedQuestion = {
     text?: string;
     /** Weer-vraag: waarover (temperatuur, wind, ...). */
     metric?: string;
+    /** Weer-vraag: waarden op de plek van de zoekers en van de verstoppers (alle soorten). */
+    seekerValues?: Record<string, number>;
+    hiderValues?: Record<string, number>;
     /** Weer-vraag: is de waarde van de verstoppers hoger of lager dan die van de zoekers? */
     weather?: "higher" | "lower";
     /** Telt niet mee voor "niet opnieuw" (een misser tijdens een radar-curse). */
