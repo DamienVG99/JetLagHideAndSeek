@@ -11,7 +11,7 @@ import {
     requireCurse,
     updateCurse,
 } from "../game-helpers.ts";
-import { curseActive, log, type Curse } from "../round.ts";
+import { curseActive, log, type Curse, type Round } from "../round.ts";
 import { GameError } from "../errors.ts";
 import type { Proof } from "../content.ts";
 
@@ -20,6 +20,8 @@ export type CurseAction = Extract<
     {
         type:
             | "curse-pay"
+            | "curse-resolve"
+            | "curse-station"
             | "curse-done"
             | "confirm-curse"
             | "reject-curse"
@@ -178,6 +180,85 @@ export const curseAction = (
     switch (action.type) {
         case "curse-pay":
             return payCurse(game, me.id, action.curseId, {}, now);
+
+        case "curse-resolve": {
+            // Voorwaardelijke curse: de verstoppers melden of het de zoekers gelukt is.
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const curse = requireCurse(round, action.curseId);
+            if (!curse.resolution || curse.resolved) {
+                throw new GameError("Deze curse heeft niets af te handelen");
+            }
+            if (round.offer) {
+                throw new GameError(
+                    "Kies eerst welke kaarten je houdt van de vorige vraag",
+                );
+            }
+            const fail = action.success ? null : curse.resolution;
+            const drawn = fail?.failDraw
+                ? round.deck.slice(0, fail.failDraw)
+                : [];
+            let next: Round = {
+                ...updateCurse(round, curse.id, {
+                    resolved: true,
+                    completedAt: now,
+                }),
+                banUntil: fail?.failBanMinutes
+                    ? now + fail.failBanMinutes * 60_000
+                    : round.banUntil,
+                deck: round.deck.slice(drawn.length),
+                offer: drawn.length
+                    ? {
+                          cards: drawn,
+                          keep: Math.min(fail?.failKeep ?? 0, drawn.length),
+                          questionKey: 0,
+                      }
+                    : null,
+            };
+            next = log(next, { at: now, by: me.id, kind: "curse-done" });
+            if (drawn.length) {
+                next = log(next, {
+                    at: now,
+                    by: me.id,
+                    kind: "draw",
+                    cards: drawn,
+                });
+            }
+            return touch({ ...game, round: next });
+        }
+
+        case "curse-station": {
+            // Trekken en houden per halte (zolang de zoekers onderweg zijn).
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const curse = requireCurse(round, action.curseId);
+            if (!curse.perStation || !curseActive(curse, now)) {
+                throw new GameError("Deze curse loopt niet");
+            }
+            if (round.offer) {
+                throw new GameError(
+                    "Kies eerst welke kaarten je houdt van de vorige vraag",
+                );
+            }
+            const drawn = round.deck.slice(0, curse.perStation.draw);
+            if (!drawn.length) throw new GameError("Het deck is leeg");
+            let next: Round = {
+                ...round,
+                deck: round.deck.slice(drawn.length),
+                offer: {
+                    cards: drawn,
+                    keep: Math.min(curse.perStation.keep, drawn.length),
+                    questionKey: 0,
+                },
+            };
+            next = log(next, {
+                at: now,
+                by: me.id,
+                kind: "draw",
+                cards: drawn,
+            });
+            return touch({ ...game, round: next });
+        }
 
         case "curse-done":
             return claimCurseDone(game, me.id, action.curseId, undefined, now);

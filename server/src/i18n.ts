@@ -84,6 +84,25 @@ export const EN: Record<string, string> = {
     "Dit is geen foto-vraag": "This is not a photo question",
     "'Kan niet beantwoorden' kan alleen in de endgame van Expert mode":
         "'Cannot answer' only works in the endgame of Expert mode",
+    "Er loopt een vragenstop: vragen stellen kan nu niet":
+        "A question ban is running: you cannot ask questions now",
+    "Door een curse mag nu alleen een bepaalde vraag":
+        "Because of a curse, only certain questions are allowed now",
+    "Kies tijdbonussen die samen minstens {minutes} minuten waard zijn":
+        "Choose time bonuses worth at least {minutes} minutes together",
+    "Je hebt te weinig kaarten om weg te gooien":
+        "You do not have enough cards to discard",
+    "Er moeten eerst {min} vragen beantwoord zijn (nu {answered})":
+        "{min} questions must be answered first (now {answered})",
+    "Kies een vraagcategorie": "Choose a question category",
+    "Kies een geheime vraag": "Choose a secret question",
+    "Die vraag is al gesteld": "That question has already been asked",
+    "Kies een kaart uit het deck": "Choose a card from the deck",
+    "Er valt niets te dobbelen": "There is nothing to roll for",
+    "Deze curse heeft niets af te handelen":
+        "This curse has nothing to resolve",
+    "Deze curse loopt niet": "This curse is not running",
+    "Het deck is leeg": "The deck is empty",
     "Dit is geen weer-vraag": "This is not a weather question",
     "Een weer-vraag beantwoord je met 'answer-weather'":
         "A weather question is answered with 'answer-weather'",

@@ -886,14 +886,24 @@ const OfferDialog = ({
 }) => {
     const offer = round.offer!;
     const [chosen, setChosen] = useState<string[]>([]);
+    const isBonus = (instance: string) =>
+        offer.cards!.find((c) => c.instance === instance)?.type ===
+        "time-bonus";
     const toggle = (instance: string) =>
         setChosen((current) =>
             current.includes(instance)
                 ? current.filter((c) => c !== instance)
-                : offer.keep === 1
-                  ? [instance]
-                  : [...current, instance].slice(-offer.keep),
+                : offer.unlimitedBonus
+                  ? [...current, instance]
+                  : offer.keep === 1
+                    ? [instance]
+                    : [...current, instance].slice(-offer.keep),
         );
+    // Onbeperkt tijdbonussen houden telt samen als één gehouden kaart.
+    const effective = offer.unlimitedBonus
+        ? chosen.filter((c) => !isBonus(c)).length +
+          (chosen.some(isBonus) ? 1 : 0)
+        : chosen.length;
     const room = (round.handLimit ?? Infinity) - (round.handCount ?? 0);
     return (
         <>
@@ -921,9 +931,38 @@ const OfferDialog = ({
                     />
                 ))}
             </div>
+            {offer.unlimitedBonus && (
+                <p className="text-xs text-muted-foreground">
+                    {t(
+                        "You may keep as many time bonuses as you like; together they count as one card.",
+                    )}
+                </p>
+            )}
+            {offer.gamble && offer.gamble.rolled === undefined && (
+                <Button
+                    variant="outline"
+                    onClick={async () => {
+                        if (
+                            (await sendAction({ type: "gamble-roll" })) === true
+                        ) {
+                            setChosen([]);
+                        }
+                    }}
+                >
+                    {t(
+                        "Roll the die: {threshold} or higher doubles the cards, lower means nothing",
+                        { threshold: offer.gamble.threshold },
+                    )}
+                </Button>
+            )}
+            {offer.gamble?.rolled !== undefined && (
+                <p className="text-sm">
+                    {t("You rolled {n}.", { n: offer.gamble.rolled })}
+                </p>
+            )}
             {room < offer.keep && <HandList round={round} />}
             <Button
-                disabled={chosen.length !== offer.keep}
+                disabled={effective !== offer.keep}
                 onClick={async () => {
                     if (
                         (await sendAction({
@@ -935,7 +974,7 @@ const OfferDialog = ({
                     }
                 }}
             >
-                {t("Keep")} {chosen.length}/{offer.keep}
+                {t("Keep")} {effective}/{offer.keep}
             </Button>
         </>
     );
@@ -1054,6 +1093,39 @@ const EFFECT_HELP: Record<string, string> = {
 };
 
 /** Een kaart spelen: kosten kiezen, doelkaart, en dan naar de server. */
+/** De vragen uit het menu als (onderwerp, naam), voor een geheime vraag. */
+const secretChoices = (menu: any) => {
+    const out: { subject: string; label: string }[] = [];
+    for (const q of (menu?.radius ?? []) as any[]) {
+        if (q.radius) {
+            out.push({
+                subject: `radius:${q.radius}${q.unit}`,
+                label: `${t("Radius")} ${q.radius} ${q.unit}`,
+            });
+        }
+    }
+    for (const q of (menu?.matching ?? []) as any[]) {
+        const subject =
+            q.adminLevel !== undefined
+                ? `matching:${q.type}:${q.adminLevel}`
+                : `matching:${q.type}`;
+        out.push({ subject, label: `${t("Matching")} ${q.type}` });
+    }
+    for (const q of (menu?.photo ?? []) as any[]) {
+        out.push({
+            subject: `photo:${q.id}`,
+            label: `${t("Photo")}: ${q.text}`,
+        });
+    }
+    for (const q of (menu?.weather ?? []) as any[]) {
+        out.push({
+            subject: `weather:${q.metric}`,
+            label: `${t("Weather")}: ${weatherLabel(q.metric)}`,
+        });
+    }
+    return out;
+};
+
 const PlayCard = ({
     round,
     card,
@@ -1064,6 +1136,7 @@ const PlayCard = ({
     back: () => void;
 }) => {
     const $questions = useStore(questions);
+    const game = useStore(gameState);
     const effect = card.effect ?? { kind: "unknown" };
     const others = (round.hand ?? []).filter(
         (c) => c.instance !== card.instance,
@@ -1076,6 +1149,13 @@ const PlayCard = ({
     const [excluded, setExcluded] = useState<string[]>([]);
     const excludeCount = Number(effect.excludeQuestions ?? 0);
     const casting = useCastingCost(card, others, discard);
+    // Expert-curses: een categorie, geheime vraag of kaart uit het deck kiezen.
+    const mods = (effect.rewardMods as { chooseCategory?: boolean }[]) ?? [];
+    const needsCategory = mods.some((m) => m.chooseCategory);
+    const needsSecret = !!effect.secretQuestion;
+    const needsDeckCard = !!effect.searchDeck;
+    const [category, setCategory] = useState("");
+    const [secret, setSecret] = useState("");
     const pending = round.asked.find((q) => q.key === round.pendingKey);
 
     let blocked: string | null = null;
@@ -1104,6 +1184,9 @@ const PlayCard = ({
         discard.length === toDiscard &&
         casting.ready &&
         excluded.length === excludeCount &&
+        (!needsCategory || !!category) &&
+        (!needsSecret || !!secret) &&
+        (!needsDeckCard || target !== null) &&
         (effect.kind !== "duplicate" ||
             (target !== null && !discard.includes(target)));
 
@@ -1116,7 +1199,10 @@ const PlayCard = ({
             confirmed: casting.confirmed,
             excluded,
         };
-        if (effect.kind === "duplicate") action.target = target;
+        if (effect.kind === "duplicate" || needsDeckCard)
+            action.target = target;
+        if (needsCategory) action.category = category;
+        if (needsSecret) action.secret = secret;
         if (effect.kind === "time-trap") {
             const station = await stopForTimeTrap();
             if (!station) return;
@@ -1186,6 +1272,57 @@ const PlayCard = ({
                     selected={excluded}
                     onChange={setExcluded}
                 />
+            )}
+            {!blocked && needsCategory && (
+                <label className="flex flex-col gap-1 text-sm">
+                    {t("Choose a question category")}
+                    <select
+                        className="h-10 rounded-md border border-input bg-background px-2"
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                    >
+                        <option value="">{t("Choose…")}</option>
+                        {Object.keys(game?.rules?.categories ?? {}).map((c) => (
+                            <option key={c} value={c}>
+                                {CATEGORY_LABEL[c] ?? c}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {!blocked && needsSecret && (
+                <label className="flex flex-col gap-1 text-sm">
+                    {t(
+                        "Choose the secret question. The seekers do not see it until they ask it.",
+                    )}
+                    <select
+                        className="h-10 rounded-md border border-input bg-background px-2"
+                        value={secret}
+                        onChange={(e) => setSecret(e.target.value)}
+                    >
+                        <option value="">{t("Choose…")}</option>
+                        {secretChoices(game?.rules?.questionMenu).map((c) => (
+                            <option key={c.subject} value={c.subject}>
+                                {c.label}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
+            {!blocked && needsDeckCard && (
+                <>
+                    <p className="text-sm">
+                        {t("Choose a card from the deck:")}
+                    </p>
+                    {(round.searchableDeck ?? []).map((c) => (
+                        <CardView
+                            key={c.instance}
+                            card={c}
+                            selected={target === c.instance}
+                            onClick={() => setTarget(c.instance)}
+                        />
+                    ))}
+                </>
             )}
             {!blocked && effect.kind === "duplicate" && (
                 <>
@@ -1412,6 +1549,82 @@ const CurseList = ({
                         <p className="text-xs">
                             {t("No questions while it runs.")}
                         </p>
+                    )}
+                    {curse.banAfterNoMinutes && (
+                        <p className="text-xs">
+                            {t(
+                                "After every “no” the seekers cannot ask questions for {n} minutes.",
+                                { n: curse.banAfterNoMinutes },
+                            )}
+                        </p>
+                    )}
+                    {curse.onlyCategories && (
+                        <p className="text-xs">
+                            {t(
+                                "Only {categories} questions until a radius question is answered “yes”.",
+                                {
+                                    categories: curse.onlyCategories
+                                        .map((c) => CATEGORY_LABEL[c] ?? c)
+                                        .join(", "),
+                                },
+                            )}
+                        </p>
+                    )}
+                    {hider && curse.secret && (
+                        <p className="text-xs">
+                            {t("Secret question: {subject}", {
+                                subject: curse.secret,
+                            })}
+                        </p>
+                    )}
+                    {hider && curse.resolution && !curse.resolved && (
+                        <div className="flex gap-1 pt-1">
+                            <Button
+                                size="sm"
+                                onClick={() =>
+                                    sendAction({
+                                        type: "curse-resolve",
+                                        curseId: curse.id,
+                                        success: true,
+                                    })
+                                }
+                            >
+                                {t("Seekers succeeded")}
+                            </Button>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    sendAction({
+                                        type: "curse-resolve",
+                                        curseId: curse.id,
+                                        success: false,
+                                    })
+                                }
+                            >
+                                {t("Seekers failed")}
+                            </Button>
+                        </div>
+                    )}
+                    {hider && curse.perStation && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                sendAction({
+                                    type: "curse-station",
+                                    curseId: curse.id,
+                                })
+                            }
+                        >
+                            {t(
+                                "Seekers passed a station: draw {draw}, keep {keep}",
+                                {
+                                    draw: curse.perStation.draw,
+                                    keep: curse.perStation.keep,
+                                },
+                            )}
+                        </Button>
                     )}
                     {hider && !!curse.penaltyMinutes && !curse.penaltyAt && (
                         <Button

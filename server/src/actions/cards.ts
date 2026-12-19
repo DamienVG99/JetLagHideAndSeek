@@ -1,5 +1,7 @@
 // Kaarten: houden, weggooien en spelen.
 
+import { randomInt } from "node:crypto";
+
 import type { ActionEnv } from "../game-state.ts";
 import { type Game, type Player } from "../game-state.ts";
 import { type Action } from "../game-schema.ts";
@@ -163,11 +165,80 @@ const playCard = (
             pending: false,
             discarded: castingDiscard.length,
         };
+    } else if (castingCost?.kind === "discard-bonus-minutes") {
+        if (
+            castingDiscard.some(
+                (c) =>
+                    !round.hand.includes(c) ||
+                    c === action.card ||
+                    discard.includes(c),
+            )
+        ) {
+            throw new GameError("Je kunt alleen kaarten uit je hand weggooien");
+        }
+        const total = castingDiscard.reduce((sum, c) => {
+            const k = content.cards.find((x) => x.id === cardIdOf(c));
+            return (
+                sum +
+                (k?.effect.kind === "time-bonus"
+                    ? valueForSize(k.effect.minutes, game.size)
+                    : NaN)
+            );
+        }, 0);
+        if (!(total >= castingCost.minutes)) {
+            throw new GameError(
+                "Kies tijdbonussen die samen minstens {minutes} minuten waard zijn",
+                400,
+                { minutes: castingCost.minutes },
+            );
+        }
+        curseCost = {
+            kind: "discard",
+            pending: false,
+            discarded: castingDiscard.length,
+        };
     } else if (castingDiscard.length) {
         throw new GameError("Deze curse heeft geen kaarten als casting cost");
-    } else if (castingCost?.kind === "discard-hand") {
-        handDiscard = round.hand.filter(
+    } else if (castingCost?.kind === "discard-random") {
+        const pool = round.hand.filter(
             (c) => c !== action.card && !discard.includes(c),
+        );
+        if (pool.length < castingCost.count) {
+            throw new GameError("Je hebt te weinig kaarten om weg te gooien");
+        }
+        for (let i = pool.length - 1; i > 0; i--) {
+            const j = randomInt(i + 1);
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        handDiscard = pool.slice(0, castingCost.count);
+        curseCost = {
+            kind: "discard",
+            pending: false,
+            discarded: handDiscard.length,
+        };
+    } else if (castingCost?.kind === "reduce-hand") {
+        curseCost = { kind: "discard", pending: false, discarded: 0 };
+    } else if (castingCost?.kind === "questions-answered") {
+        const answered = round.asked.filter(
+            (q) => q.answeredAt !== null && !q.vetoed && !q.expired,
+        ).length;
+        if (answered < castingCost.min) {
+            throw new GameError(
+                "Er moeten eerst {min} vragen beantwoord zijn (nu {answered})",
+                400,
+                { min: castingCost.min, answered },
+            );
+        }
+        curseCost = { kind: "discard", pending: false, discarded: 0 };
+    } else if (castingCost?.kind === "discard-hand") {
+        const except = castingCost.except;
+        handDiscard = round.hand.filter(
+            (c) =>
+                c !== action.card &&
+                !discard.includes(c) &&
+                (!except ||
+                    content.cards.find((k) => k.id === cardIdOf(c))?.type !==
+                        except),
         );
         curseCost = {
             kind: "discard",
@@ -235,6 +306,48 @@ const playCard = (
         );
     }
     const allDiscard = [...discard, ...castingDiscard, ...handDiscard];
+
+    // Expert-curses: keuzes bij het spelen en of de hand daarna past.
+    const cursePlay = effect.kind === "curse" ? effect : null;
+    let chosenCategory: string | undefined;
+    if (cursePlay?.rewardMods?.some((m) => m.chooseCategory)) {
+        chosenCategory = action.category;
+        if (
+            !chosenCategory ||
+            !content.rules.categories[chosenCategory as "radius"]
+        ) {
+            throw new GameError("Kies een vraagcategorie");
+        }
+    }
+    if (cursePlay?.secretQuestion) {
+        if (!action.secret) throw new GameError("Kies een geheime vraag");
+        if (round.asked.some((q) => q.subject === action.secret)) {
+            throw new GameError("Die vraag is al gesteld");
+        }
+    }
+    if (cursePlay?.searchDeck) {
+        if (!action.target || !round.deck.includes(action.target)) {
+            throw new GameError("Kies een kaart uit het deck");
+        }
+    }
+    if (cursePlay) {
+        const reduceBy =
+            castingCost?.kind === "reduce-hand" ? castingCost.by : 0;
+        const bonusNow = (cursePlay.handBonus ?? 0) - reduceBy;
+        const handAfter =
+            round.hand.length -
+            1 -
+            allDiscard.length +
+            (cursePlay.searchDeck ? 1 : 0);
+        const limitAfter = handLimit(content, round) + bonusNow;
+        if (handAfter > limitAfter) {
+            throw new GameError(
+                "Daarna zou je hand te vol zijn (max {max}). Gooi eerst kaarten weg.",
+                400,
+                { max: limitAfter },
+            );
+        }
+    }
 
     const pending = round.asked.find((q) => q.key === round.pendingKey);
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
@@ -644,8 +757,41 @@ const playCard = (
         case "curse": {
             const curseMinutes = curseDurationMinutes(card, game.size);
             const penaltyMinutes = cursePenaltyMinutes(card, game.size);
+            const size = game.size;
+            const reduceBy =
+                castingCost?.kind === "reduce-hand" ? castingCost.by : 0;
+            const types = effect.deckOnly;
+            const typeOf = (c: string) =>
+                content.cards.find((k) => k.id === cardIdOf(c))?.type;
+            let deck = round.deck;
+            let hand = round.hand;
+            if (effect.searchDeck && action.target) {
+                hand = [...hand, action.target];
+                deck = deck.filter((c) => c !== action.target);
+            }
+            if (types) deck = deck.filter((c) => types.includes(typeOf(c)!));
+            const mods = (effect.rewardMods ?? []).map((m) => ({
+                categories: m.chooseCategory ? [chosenCategory!] : m.categories,
+                excludeCategories: m.excludeCategories,
+                extraDraw: m.extraDraw,
+                extraKeep: m.extraKeep,
+                unlimitedBonusKeep: m.unlimitedBonusKeep,
+                gamble: m.gamble,
+                freeCategories: m.freeCategories,
+            }));
+            const lasting =
+                effect.banAfterNo ||
+                mods.length ||
+                effect.onlyCategories ||
+                effect.perStation ||
+                effect.secretQuestion ||
+                effect.resolution;
             round = {
                 ...round,
+                deck,
+                hand,
+                handLimitBonus:
+                    round.handLimitBonus + (effect.handBonus ?? 0) - reduceBy,
                 freeQuestions:
                     round.freeQuestions + (effect.freeQuestions ?? 0),
                 extraDraw: effect.extraDraw
@@ -674,6 +820,7 @@ const playCard = (
                                 : null,
                         // Een curse die de hele ronde de vragen beperkt, blijft zichtbaar.
                         ...(effect.untilEndOfRound ||
+                        (lasting && !curseMinutes) ||
                         ((effect.randomDisabledCategory ||
                             effect.excludeQuestions) &&
                             !curseMinutes)
@@ -689,6 +836,51 @@ const playCard = (
                             : {}),
                         ...(penaltyMinutes
                             ? { penaltyMinutes, penaltyAt: null }
+                            : {}),
+                        ...(chosenCategory ? { chosenCategory } : {}),
+                        ...(effect.secretQuestion
+                            ? {
+                                  secret: action.secret,
+                                  secretMinutes: valueForSize(
+                                      effect.secretQuestion.minutes,
+                                      size,
+                                  ),
+                                  secretTriggeredAt: null,
+                              }
+                            : {}),
+                        ...(effect.banAfterNo
+                            ? {
+                                  banAfterNoMinutes: valueForSize(
+                                      effect.banAfterNo,
+                                      size,
+                                  ),
+                              }
+                            : {}),
+                        ...(effect.resolution
+                            ? {
+                                  resolution: {
+                                      failBanMinutes:
+                                          effect.resolution.failBanMinutes &&
+                                          valueForSize(
+                                              effect.resolution.failBanMinutes,
+                                              size,
+                                          ),
+                                      failDraw: effect.resolution.failDraw,
+                                      failKeep: effect.resolution.failKeep,
+                                  },
+                              }
+                            : {}),
+                        ...(effect.onlyCategories
+                            ? {
+                                  onlyCategories: effect.onlyCategories,
+                                  ...(effect.repeatReward
+                                      ? { repeatReward: effect.repeatReward }
+                                      : {}),
+                              }
+                            : {}),
+                        ...(mods.length ? { mods } : {}),
+                        ...(effect.perStation
+                            ? { perStation: effect.perStation }
                             : {}),
                         blocksQuestions: effect.blocksQuestions,
                         requiresCompletion: effect.requiresCompletion,
@@ -717,6 +909,7 @@ export type CardAction = Extract<
     {
         type:
             | "keep-cards"
+            | "gamble-roll"
             | "discard-card"
             | "play-card"
             | "time-trap-trigger"
@@ -742,7 +935,15 @@ export const cardAction = (
             if (!offer)
                 throw new GameError("Er zijn geen kaarten om te kiezen");
             const keep = [...new Set(action.cards)];
-            if (keep.length !== offer.keep) {
+            // Onbeperkt tijdbonussen houden telt samen als één gehouden kaart.
+            const isBonus = (c: string) =>
+                game.content!.cards.find((k) => k.id === cardIdOf(c))?.type ===
+                "time-bonus";
+            const effective = offer.unlimitedBonus
+                ? keep.filter((c) => !isBonus(c)).length +
+                  (keep.some(isBonus) ? 1 : 0)
+                : keep.length;
+            if (effective !== offer.keep) {
                 throw new GameError(
                     offer.keep === 1
                         ? "Kies precies 1 kaart"
@@ -784,6 +985,51 @@ export const cardAction = (
                 });
             }
             return touch({ ...game, round: next });
+        }
+
+        case "gamble-roll": {
+            // Expert-curse: na het antwoord mag er gedobbeld worden.
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const offer = round.offer;
+            if (!offer?.gamble || offer.gamble.rolled !== undefined) {
+                throw new GameError("Er valt niets te dobbelen");
+            }
+            const roll = randomInt(offer.gamble.sides) + 1;
+            const gamble = { ...offer.gamble, rolled: roll };
+            if (roll >= offer.gamble.threshold) {
+                // Dubbel: evenveel kaarten erbij, dubbel zoveel houden.
+                const more = round.deck.slice(0, offer.cards.length);
+                const cards = [...offer.cards, ...more];
+                return touch({
+                    ...game,
+                    round: log(
+                        {
+                            ...round,
+                            deck: round.deck.slice(more.length),
+                            offer: {
+                                ...offer,
+                                cards,
+                                keep: Math.min(offer.keep * 2, cards.length),
+                                gamble,
+                            },
+                        },
+                        { at: now, by: me.id, kind: "draw", cards: more },
+                    ),
+                });
+            }
+            // Niets: alles gaat naar de aflegstapel.
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...round,
+                        discard: [...round.discard, ...offer.cards],
+                        offer: null,
+                    },
+                    { at: now, by: me.id, kind: "discard", cards: offer.cards },
+                ),
+            });
         }
 
         case "discard-card": {

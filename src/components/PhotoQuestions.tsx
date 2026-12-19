@@ -36,6 +36,15 @@ export const cannotAskReason = (game: GameState, now: number) => {
     if (moves.length && now < moves[moves.length - 1].endsAt) {
         return t("The hiders are moving: wait until the clock runs out.");
     }
+    if (round.banUntil && now < round.banUntil) {
+        return t("A question ban is running: you cannot ask questions now.");
+    }
+    const only = round.curses.find(
+        (c) => c.onlyCategories && curseActive(c, now),
+    );
+    if (only) {
+        return t("A curse is active: only certain questions are allowed now.");
+    }
     if (round.curses.some((c) => c.blocksQuestions && curseActive(c, now))) {
         return t("A curse is active: you cannot ask questions now.");
     }

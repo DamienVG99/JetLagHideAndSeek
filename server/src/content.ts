@@ -32,6 +32,7 @@ export const WEATHER_METRICS = [
 export type WeatherMetric = (typeof WEATHER_METRICS)[number];
 export type Category = (typeof CATEGORIES)[number];
 
+const CARD_TYPES = ["time-bonus", "powerup", "curse"] as const;
 const variableName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/);
 const count = z.number().int().min(0);
 const positive = z.number().positive();
@@ -83,8 +84,41 @@ export const castingCostSchema = z.discriminatedUnion("kind", [
             cardType: z.enum(["time-bonus", "powerup", "curse"]).optional(),
         })
         .strict(),
-    /** Gooi je hele hand weg. */
-    z.object({ kind: z.literal("discard-hand") }).strict(),
+    /** Gooi je hele hand weg (eventueel behalve één soort kaarten, bijv. tijdbonussen). */
+    z
+        .object({
+            kind: z.literal("discard-hand"),
+            except: z.enum(["time-bonus", "powerup", "curse"]).optional(),
+        })
+        .strict(),
+    /** Gooi tijdbonussen weg met samen minstens zoveel minuten (Expert mode). */
+    z
+        .object({
+            kind: z.literal("discard-bonus-minutes"),
+            minutes: perSize(positive),
+        })
+        .strict(),
+    /** Gooi willekeurige kaarten uit je hand weg; de server kiest (Expert mode). */
+    z
+        .object({
+            kind: z.literal("discard-random"),
+            count: z.number().int().min(1).default(1),
+        })
+        .strict(),
+    /** Je handlimiet gaat voor de rest van de ronde omlaag (Expert mode). */
+    z
+        .object({
+            kind: z.literal("reduce-hand"),
+            by: z.number().int().min(1).default(1),
+        })
+        .strict(),
+    /** Er moeten minstens zoveel vragen beantwoord zijn deze ronde (Expert mode). */
+    z
+        .object({
+            kind: z.literal("questions-answered"),
+            min: z.number().int().min(1),
+        })
+        .strict(),
     /** Een opdracht van de verstoppers; de curse gaat pas in na het bewijs. */
     z
         .object({
@@ -241,6 +275,82 @@ export const effectSchema = z.discriminatedUnion("kind", [
              * verschillende categorieën die de zoekers niet meer mogen stellen.
              */
             excludeQuestions: z.number().int().min(1).optional(),
+            /** Na elk antwoord "nee" mogen de zoekers zoveel minuten geen vragen stellen (rest van de ronde). */
+            banAfterNo: perSize(positive).optional(),
+            /**
+             * Voorwaardelijke curse (bijv. een gok van de zoekers): de
+             * verstoppers melden of het gelukt is. Bij mislukken: een
+             * vragenstop en/of kaarten trekken en houden.
+             */
+            resolution: z
+                .object({
+                    failBanMinutes: perSize(positive).optional(),
+                    failDraw: count.optional(),
+                    failKeep: count.optional(),
+                })
+                .strict()
+                .optional(),
+            /**
+             * Geheime vraag: de verstoppers kiezen er één; stellen de zoekers
+             * hem, dan begint pas de curse (looptijd hieronder), anders niet.
+             */
+            secretQuestion: z
+                .object({ minutes: perSize(positive) })
+                .strict()
+                .optional(),
+            /**
+             * Tot een radar-hit mogen alleen deze categorieën gesteld worden;
+             * radarvragen mogen herhaald (met `repeatReward`), een misser telt
+             * niet mee. De curse eindigt bij het eerste antwoord "ja".
+             */
+            onlyCategories: z.array(z.enum(CATEGORIES)).min(1).optional(),
+            repeatReward: z
+                .object({ draw: count, keep: count })
+                .strict()
+                .optional(),
+            /** Wijzigingen in wat de verstoppers krijgen, zolang de curse loopt. */
+            rewardMods: z
+                .array(
+                    z
+                        .object({
+                            /** Alleen deze categorieën (leeg = alle). */
+                            categories: z.array(z.enum(CATEGORIES)).optional(),
+                            /** De verstoppers kiezen de categorie bij het spelen. */
+                            chooseCategory: z.boolean().default(false),
+                            excludeCategories: z
+                                .array(z.enum(CATEGORIES))
+                                .optional(),
+                            extraDraw: count.optional(),
+                            extraKeep: count.optional(),
+                            /** Tijdbonussen houden zonder limiet (samen één gehouden kaart). */
+                            unlimitedBonusKeep: z.boolean().default(false),
+                            /** Na het antwoord mag er gedobbeld worden: dubbel bij `threshold` of hoger, anders niets. */
+                            gamble: z
+                                .object({
+                                    threshold: z.number().int().min(1),
+                                    sides: z.number().int().min(2).default(6),
+                                })
+                                .strict()
+                                .optional(),
+                            /** Vragen in deze categorieën zijn gratis. */
+                            freeCategories: z
+                                .array(z.enum(CATEGORIES))
+                                .optional(),
+                        })
+                        .strict(),
+                )
+                .default([]),
+            /** Handlimiet +n voor de rest van de ronde. */
+            handBonus: z.number().int().min(1).optional(),
+            /** Het deck bevat voor de rest van de ronde alleen deze soorten kaarten. */
+            deckOnly: z.array(z.enum(CARD_TYPES)).optional(),
+            /** De verstoppers kiezen een kaart uit het deck. */
+            searchDeck: z.boolean().default(false),
+            /** Zolang de curse loopt trekken en houden de verstoppers dit per halte (handmatig). */
+            perStation: z
+                .object({ draw: count, keep: count })
+                .strict()
+                .optional(),
             /** De curse blijft actief tot het einde van de ronde ("rest van je run"). */
             untilEndOfRound: z.boolean().default(false),
             /**
@@ -263,8 +373,6 @@ export const effectSchema = z.discriminatedUnion("kind", [
         .strict(),
 ]);
 export type Effect = z.infer<typeof effectSchema>;
-
-const CARD_TYPES = ["time-bonus", "powerup", "curse"] as const;
 
 export const cardSchema = z
     .object({
@@ -1197,17 +1305,19 @@ export const cursePenaltyMinutes = (card: Card, size: GameSize | null) => {
 export const resolveCastingCost = (cost: CastingCost, size: GameSize | null) =>
     cost.kind === "discard-cards"
         ? { ...cost, count: valueForSize(cost.count, size) }
-        : cost.kind === "seekers-condition"
-          ? {
-                ...cost,
-                minDistanceKm:
-                    cost.minDistanceKm === undefined
-                        ? undefined
-                        : valueForSize(cost.minDistanceKm, size),
-                maxDistanceKm:
-                    cost.maxDistanceKm === undefined
-                        ? undefined
-                        : valueForSize(cost.maxDistanceKm, size),
-            }
-          : cost;
+        : cost.kind === "discard-bonus-minutes"
+          ? { ...cost, minutes: valueForSize(cost.minutes, size) }
+          : cost.kind === "seekers-condition"
+            ? {
+                  ...cost,
+                  minDistanceKm:
+                      cost.minDistanceKm === undefined
+                          ? undefined
+                          : valueForSize(cost.minDistanceKm, size),
+                  maxDistanceKm:
+                      cost.maxDistanceKm === undefined
+                          ? undefined
+                          : valueForSize(cost.maxDistanceKm, size),
+              }
+            : cost;
 export type ResolvedCastingCost = ReturnType<typeof resolveCastingCost>;
