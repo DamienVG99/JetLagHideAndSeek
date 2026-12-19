@@ -1,5 +1,5 @@
 // Wat een speler van het spel te zien krijgt.
-import { cardText, resolveCastingCost } from "./content.ts";
+import { cardText, resolveCastingCost, valueForSize } from "./content.ts";
 import { type Game } from "./game-state.ts";
 import {
     cardIdOf,
@@ -20,6 +20,11 @@ const cardView = (game: Game, instance: string) => {
               title: card.title,
               text: cardText(card, game.size),
               effect: card.effect,
+              /** Vaste tijdbonus in minuten voor deze spelgrootte. */
+              bonusMinutes:
+                  card.effect.kind === "time-bonus"
+                      ? valueForSize(card.effect.minutes, game.size)
+                      : undefined,
               cost: card.cost ?? null,
               castingCost: card.castingCost
                   ? resolveCastingCost(card.castingCost, game.size)
@@ -107,9 +112,16 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             handLimit: content && !hideHand ? handLimit(content, round) : null,
             // Zoekers zien een curse pas als de casting cost betaald is.
             curses: round.curses
-                .filter((curse) => !hideHand || !curse.cost?.pending)
+                .filter(
+                    (curse) =>
+                        !hideHand ||
+                        (!curse.cost?.pending &&
+                            !(curse.secret && !curse.secretTriggeredAt)),
+                )
                 .map((curse) => ({
                     ...curse,
+                    // De geheime vraag kennen alleen de verstoppers.
+                    secret: hider ? curse.secret : undefined,
                     cost:
                         hideHand && curse.cost
                             ? { ...curse.cost, discarded: undefined }
@@ -128,6 +140,18 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             // Verborgen voor zoekers tot de ronde voorbij is.
             hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
+            // Alleen met een "kaart uit het deck"-curse in de hand zien de verstoppers het deck.
+            searchableDeck:
+                hider &&
+                round.hand.some((c) => {
+                    const e = content?.cards.find(
+                        (k) => k.id === cardIdOf(c),
+                    )?.effect;
+                    return e?.kind === "curse" && e.searchDeck;
+                })
+                    ? round.deck.map((c) => cardView(game, c))
+                    : null,
+            banUntil: round.banUntil,
             offer:
                 !round.offer || hideHand
                     ? null
@@ -135,6 +159,8 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
                           keep: round.offer.keep,
                           count: round.offer.cards.length,
                           questionKey: round.offer.questionKey,
+                          unlimitedBonus: round.offer.unlimitedBonus ?? false,
+                          gamble: round.offer.gamble ?? null,
                           cards: hider
                               ? round.offer.cards.map((c) => cardView(game, c))
                               : null,

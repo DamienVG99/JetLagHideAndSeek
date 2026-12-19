@@ -335,6 +335,17 @@ In `rules.json` (alleen wat afwijkt):
 
 Willekeurige tijdbonus: een kaart met effect `{ "kind": "time-bonus-random", "minutesPerPip": { "small": 1, "medium": 1, "large": 1 }, "dice": 1, "sides": 6 }`. Aan het eind van de ronde gooit de server de dobbelstenen voor elke zo'n kaart in de hand; de som maal `minutesPerPip` telt als tijdbonus. Vaste tijdbonussen blijven gewoon `time-bonus`.
 
+Expert-curses gebruiken extra velden in het `effect` van een curse (zet ze in de ruwe JSON; het kaartformulier laat ze ongemoeid):
+
+- `banAfterNo`: minuten vragenstop na elk antwoord "nee", rest van de ronde (per spelgrootte mogelijk).
+- `resolution`: `{ failBanMinutes, failDraw, failKeep }`. De verstoppers melden of de zoekers slaagden; bij mislukken volgt een vragenstop en/of trekken en houden.
+- `secretQuestion`: `{ minutes }`. De verstoppers kiezen een geheime vraag; stellen de zoekers hem, dan gaat de curse pas in en loopt `minutes` minuten.
+- `onlyCategories` met `repeatReward`: tot een radar-hit alleen die categorieën; een misser telt niet mee en de curse eindigt bij het eerste "ja".
+- `rewardMods`: lijst met `categories`, `chooseCategory`, `excludeCategories`, `extraDraw`, `extraKeep`, `unlimitedBonusKeep`, `gamble` (`threshold`, `sides`) en `freeCategories`; ze gelden zolang de curse loopt.
+- `handBonus`, `deckOnly` (alleen deze kaartsoorten blijven in het deck), `searchDeck` (kaart uit het deck kiezen) en `perStation` (`{ draw, keep }`, de verstoppers trekken per halte met een knop).
+
+Extra casting costs (`castingCost.kind`): `discard-bonus-minutes` (`minutes`), `discard-random` (`count`), `reduce-hand` (`by`), `questions-answered` (`min`), en `discard-hand` met `except` (bijv. `"time-bonus"`). Twee kosten tegelijk (bijv. zoekers off-transit en twee kaarten weggooien) combineer je met `castingCost` (voorwaarde) plus `cost: { "discard": 2 }` op de kaart.
+
 ## Foto-vragen
 
 Zoekers kunnen een foto-vraag stellen (uit het vragenmenu of vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit. Op de beheerpagina staat `photo` als optionele categorie onder "Per vraagcategorie".

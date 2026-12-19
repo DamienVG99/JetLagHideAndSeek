@@ -145,8 +145,20 @@ export const actionSchema = z.discriminatedUnion("type", [
             .optional(),
         /** Nieuwe vraag bij "willekeurige vraag". */
         question: json.optional(),
+        /** Expert-curse: de gekozen vraagcategorie (beloningswijziging). */
+        category: z.string().max(40).optional(),
+        /** Expert-curse met een geheime vraag: de gekozen vraag (onderwerp). */
+        secret: z.string().max(100).optional(),
     }),
     /** Casting cost zonder bewijs: de verstoppers melden dat de opdracht gedaan is. */
+    /** Expert-curses: dobbelen na een antwoord, voorwaarde afhandelen, trekken per halte. */
+    z.object({ type: z.literal("gamble-roll") }),
+    z.object({
+        type: z.literal("curse-resolve"),
+        curseId: z.string(),
+        success: z.boolean(),
+    }),
+    z.object({ type: z.literal("curse-station"), curseId: z.string() }),
     z.object({ type: z.literal("curse-pay"), curseId: z.string() }),
     z.object({ type: z.literal("curse-done"), curseId: z.string() }),
     z.object({ type: z.literal("confirm-curse"), curseId: z.string() }),

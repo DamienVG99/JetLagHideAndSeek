@@ -135,6 +135,7 @@ export const applyAction = (
             return questionAction(game, me, action, env);
 
         case "keep-cards":
+        case "gamble-roll":
         case "discard-card":
         case "play-card":
         case "time-trap-trigger":
@@ -144,6 +145,8 @@ export const applyAction = (
             return cardAction(game, me, action, env);
 
         case "curse-pay":
+        case "curse-resolve":
+        case "curse-station":
         case "curse-done":
         case "confirm-curse":
         case "reject-curse":

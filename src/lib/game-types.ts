@@ -10,6 +10,8 @@ export type GameCard = {
     title: string;
     text?: string;
     effect?: { kind: string; [key: string]: unknown };
+    /** Vaste tijdbonus in minuten (voor deze spelgrootte). */
+    bonusMinutes?: number;
     cost?: { discard: number } | null;
     /** Curse: wat het kost om te spelen, met de getallen voor deze spelgrootte. */
     castingCost?: CastingCost | null;
@@ -21,7 +23,11 @@ export type CastingCost =
           count: number;
           cardType?: "time-bonus" | "powerup" | "curse";
       }
-    | { kind: "discard-hand" }
+    | { kind: "discard-hand"; except?: "time-bonus" | "powerup" | "curse" }
+    | { kind: "discard-bonus-minutes"; minutes: number }
+    | { kind: "discard-random"; count: number }
+    | { kind: "reduce-hand"; by: number }
+    | { kind: "questions-answered"; min: number }
     | { kind: "task"; proof: ProofKind }
     | { kind: "dice"; sides: number; noEffect: "even" | "odd" }
     | {
@@ -88,6 +94,20 @@ export type AskedQuestion = {
 };
 export type GameCurse = {
     id: string;
+    /** Expert mode. */
+    chosenCategory?: string;
+    /** Alleen voor het verstopteam. */
+    secret?: string;
+    secretTriggeredAt?: number | null;
+    banAfterNoMinutes?: number;
+    resolution?: {
+        failBanMinutes?: number;
+        failDraw?: number;
+        failKeep?: number;
+    };
+    resolved?: boolean;
+    onlyCategories?: string[];
+    perStation?: { draw: number; keep: number };
     card: GameCard;
     playedBy: string;
     playedAt: number;
@@ -210,7 +230,15 @@ export type GameRound = {
         count: number;
         questionKey: number;
         cards: GameCard[] | null;
+        /** Tijdbonussen houden zonder limiet (telt samen als één kaart). */
+        unlimitedBonus?: boolean;
+        /** Na het antwoord mag er gedobbeld worden. */
+        gamble?: { threshold: number; sides: number; rolled?: number } | null;
     } | null;
+    /** Tot dit tijdstip mogen de zoekers geen vragen stellen. */
+    banUntil?: number | null;
+    /** Het deck, alleen met een "kaart uit het deck"-curse in de hand. */
+    searchableDeck?: GameCard[] | null;
     log: LogEntry[];
 };
 export type RoundResult = {

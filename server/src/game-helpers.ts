@@ -72,6 +72,11 @@ export const requireCanAsk = (
             "De verstoppers hebben na hun move nog geen nieuwe halte vastgezet",
         );
     }
+    if (round.banUntil !== null && now < round.banUntil) {
+        throw new GameError(
+            "Er loopt een vragenstop: vragen stellen kan nu niet",
+        );
+    }
     if (round.curses.some((c) => c.blocksQuestions && curseActive(c, now))) {
         throw new GameError("Er loopt een curse: vragen stellen kan nu niet");
     }

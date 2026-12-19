@@ -50,6 +50,7 @@ export const normalizeGame = (raw: any): Game => ({
               moves: raw.round.moves ?? [],
               timeTraps: raw.round.timeTraps ?? [],
               endgameAt: raw.round.endgameAt ?? null,
+              banUntil: raw.round.banUntil ?? null,
               endgameOutsideAt: raw.round.endgameOutsideAt ?? null,
               hiderStop: raw.round.hiderStop ?? null,
           }

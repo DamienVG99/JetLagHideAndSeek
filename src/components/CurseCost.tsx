@@ -110,7 +110,32 @@ export const castingCostText = (cost: CastingCost) => {
                       cards: cardCount(cost.count),
                   });
         case "discard-hand":
-            return t("Casting cost: discard your whole hand.");
+            return cost.except
+                ? t(
+                      "Casting cost: discard everything in your hand except {type}.",
+                      { type: TYPE_LABEL[cost.except] ?? cost.except },
+                  )
+                : t("Casting cost: discard your whole hand.");
+        case "discard-bonus-minutes":
+            return t(
+                "Casting cost: discard time bonuses worth at least {minutes} minutes.",
+                { minutes: cost.minutes },
+            );
+        case "discard-random":
+            return t(
+                "Casting cost: {cards} from your hand are discarded at random.",
+                { cards: cardCount(cost.count) },
+            );
+        case "reduce-hand":
+            return t(
+                "Casting cost: your hand limit goes down by {n} for the rest of the round.",
+                { n: cost.by },
+            );
+        case "questions-answered":
+            return t(
+                "Casting cost: at least {n} questions must have been answered this round.",
+                { n: cost.min },
+            );
         case "task":
             return t(
                 "Casting cost: do the task on the card and send {proof}. The curse starts after that.",
@@ -146,21 +171,51 @@ export const useCastingCost = (
                       (!cost.cardType || c.type === cost.cardType),
               )
             : [];
+    // Tijdbonussen met samen genoeg minuten weggooien.
+    const bonusEligible =
+        cost?.kind === "discard-bonus-minutes"
+            ? others.filter(
+                  (c) =>
+                      !alreadyDiscarding.includes(c.instance) &&
+                      c.bonusMinutes !== undefined,
+              )
+            : [];
+    const bonusPicked =
+        cost?.kind === "discard-bonus-minutes"
+            ? picked.filter((p) => bonusEligible.some((c) => c.instance === p))
+            : [];
+    const bonusTotal = bonusPicked.reduce(
+        (sum, p) =>
+            sum +
+            (bonusEligible.find((c) => c.instance === p)?.bonusMinutes ?? 0),
+        0,
+    );
     const castingDiscard =
         cost?.kind === "discard-cards"
             ? picked.filter((p) => eligible.some((c) => c.instance === p))
-            : [];
+            : cost?.kind === "discard-bonus-minutes"
+              ? bonusPicked
+              : [];
     const blocked =
         cost?.kind === "discard-cards" && eligible.length < cost.count
             ? t("You do not have the cards for the casting cost.")
-            : null;
+            : cost?.kind === "discard-bonus-minutes" &&
+                bonusEligible.reduce((n, c) => n + (c.bonusMinutes ?? 0), 0) <
+                    cost.minutes
+              ? t("You do not have the cards for the casting cost.")
+              : cost?.kind === "discard-random" &&
+                  others.length - alreadyDiscarding.length < cost.count
+                ? t("You do not have the cards for the casting cost.")
+                : null;
     const ready =
         !cost ||
         (cost.kind === "discard-cards"
             ? castingDiscard.length === cost.count
-            : cost.kind === "seekers-condition"
-              ? confirmed
-              : true);
+            : cost.kind === "discard-bonus-minutes"
+              ? bonusTotal >= cost.minutes
+              : cost.kind === "seekers-condition"
+                ? confirmed
+                : true);
 
     const view = cost && (
         <div className="flex flex-col gap-1 rounded-md border border-purple-500/50 p-2 text-sm">
@@ -189,6 +244,33 @@ export const useCastingCost = (
                         {c.title}
                     </button>
                 ))}
+            {cost.kind === "discard-bonus-minutes" &&
+                !blocked &&
+                bonusEligible.map((c) => (
+                    <button
+                        key={c.instance}
+                        type="button"
+                        className={cn(
+                            "rounded-md border p-2 text-left",
+                            picked.includes(c.instance) &&
+                                "border-green-500 bg-green-500/10",
+                        )}
+                        onClick={() =>
+                            setPicked((current) =>
+                                current.includes(c.instance)
+                                    ? current.filter((x) => x !== c.instance)
+                                    : [...current, c.instance],
+                            )
+                        }
+                    >
+                        {c.title} (+{c.bonusMinutes} min)
+                    </button>
+                ))}
+            {cost.kind === "discard-bonus-minutes" && !blocked && (
+                <p className="text-xs">
+                    {bonusTotal}/{cost.minutes} min
+                </p>
+            )}
             {cost.kind === "seekers-condition" && (
                 <label className="flex items-center gap-2">
                     <input

@@ -16,7 +16,11 @@ import {
     log,
     lateRules,
     mergeQuestions,
+    activeMods,
+    curseActive,
     isNoAnswer,
+    modApplies,
+    restrictingCurse,
     parseAnswer,
     questionSubject,
     requireQuestionAllowed,
@@ -48,11 +52,16 @@ const finishAnswer = (
         ]!;
     // Te laat: volgens de regels geen kaarten voor dit antwoord.
     // Gratis vraag (curse): ook geen kaarten.
-    const free = round.freeQuestions > 0;
+    const allMods = activeMods(round, now);
+    const modFree = allMods.some((m) =>
+        m.freeCategories?.includes(asked.category),
+    );
+    const free = round.freeQuestions > 0 || modFree;
     const noCards = free || (late && lateRules(game.content!.rules).noCards);
     // Een vraag die deze ronde al eerder gesteld is (zelfde soort en waarde)
     // levert dubbel zoveel kaarten op om te trekken en te houden.
     const repeated =
+        !game.content!.expert &&
         !!asked.subject &&
         round.asked
             .slice(
@@ -69,15 +78,51 @@ const finishAnswer = (
         !!extra.no &&
         categoryRules.noDraw !== undefined &&
         categoryRules.noKeep !== undefined;
-    const draw = noReward ? categoryRules.noDraw! : categoryRules.draw;
-    const keep = noReward ? categoryRules.noKeep! : categoryRules.keep;
+    let draw = noReward ? categoryRules.noDraw! : categoryRules.draw;
+    let keep = noReward ? categoryRules.noKeep! : categoryRules.keep;
+    // Radar-curse: radarvragen mogen herhaald met een eigen beloning.
+    const restricting = restrictingCurse(round, now);
+    if (restricting?.repeatReward && asked.category === "radius") {
+        draw = restricting.repeatReward.draw;
+        keep = restricting.repeatReward.keep;
+    }
+    // Beloningswijzigingen van curses (extra trekken/houden, dobbelen, ...).
+    const mods = allMods.filter((m) => modApplies(m, asked.category));
+    draw += mods.reduce((n, m) => n + (m.extraDraw ?? 0), 0);
+    keep += mods.reduce((n, m) => n + (m.extraKeep ?? 0), 0);
+    const gamble = mods.find((m) => m.gamble)?.gamble;
+    const unlimitedBonus = mods.some((m) => m.unlimitedBonusKeep);
+    // Een misser tijdens een radar-curse telt niet als gesteld; een hit beëindigt hem.
+    const radarMiss =
+        !!restricting && asked.category === "radius" && extra.no === true;
+    const radarHit =
+        !!restricting && asked.category === "radius" && extra.no === false;
+    // Vragenstop na elk "nee" (curse).
+    const banMinutes = extra.no
+        ? Math.max(
+              0,
+              ...round.curses
+                  .filter((c) => curseActive(c, now))
+                  .map((c) => c.banAfterNoMinutes ?? 0),
+          )
+        : 0;
     // Extra trekken (curse): meer getrokken, maar even veel te houden.
     const extraDraw = round.extraDraw?.left ? round.extraDraw.draw : 0;
     const drawn = noCards ? [] : round.deck.slice(0, draw * factor + extraDraw);
     let next: Round = {
         ...round,
         pendingKey: null,
-        freeQuestions: Math.max(0, round.freeQuestions - 1),
+        freeQuestions: modFree
+            ? round.freeQuestions
+            : Math.max(0, round.freeQuestions - 1),
+        banUntil: banMinutes ? now + banMinutes * 60_000 : round.banUntil,
+        curses: radarHit
+            ? round.curses.map((c) =>
+                  c.onlyCategories && curseActive(c, now)
+                      ? { ...c, completedAt: now }
+                      : c,
+              )
+            : round.curses,
         extraDraw:
             round.extraDraw && round.extraDraw.left > 1
                 ? { ...round.extraDraw, left: round.extraDraw.left - 1 }
@@ -89,6 +134,7 @@ const finishAnswer = (
                       answeredAt: now,
                       late,
                       ...(photo ? { photo } : {}),
+                      ...(radarMiss ? { uncounted: true } : {}),
                       ...extra,
                   }
                 : q,
@@ -99,6 +145,8 @@ const finishAnswer = (
                   cards: drawn,
                   keep: Math.min(keep * factor, drawn.length),
                   questionKey: asked.key,
+                  ...(unlimitedBonus ? { unlimitedBonus: true } : {}),
+                  ...(gamble ? { gamble } : {}),
               }
             : null,
     };
@@ -233,7 +281,7 @@ export const questionAction = (
                 ),
                 round: log(
                     {
-                        ...rerollCategories(round, content.rules, now),
+                        ...rerollCategories(round, content.rules, now, subject),
                         pendingKey: action.key,
                         asked: [...round.asked, asked],
                     },
@@ -302,7 +350,7 @@ export const questionAction = (
                 ...game,
                 round: log(
                     {
-                        ...rerollCategories(round, rules, now),
+                        ...rerollCategories(round, rules, now, subject),
                         pendingKey: key,
                         asked: [...round.asked, asked],
                     },
@@ -378,7 +426,7 @@ export const questionAction = (
                 ...game,
                 round: log(
                     {
-                        ...rerollCategories(round, content.rules, now),
+                        ...rerollCategories(round, content.rules, now, subject),
                         pendingKey: key,
                         asked: [...round.asked, asked],
                     },

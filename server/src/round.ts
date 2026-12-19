@@ -39,6 +39,8 @@ export type AskedQuestion = {
     metric?: string;
     /** Weer-vraag: is de waarde van de verstoppers hoger of lager dan die van de zoekers? */
     weather?: "higher" | "lower";
+    /** Telt niet mee voor "niet opnieuw" (een misser tijdens een radar-curse). */
+    uncounted?: boolean;
     /** Endgame (Expert mode): de verstoppers konden de vraag niet beantwoorden. */
     cannotAnswer?: boolean;
     /** Het antwoord was "nee" (Matching, Radar, Thermometer): bepaalt de beloning. */
@@ -102,8 +104,39 @@ export type TimeTrap = {
     pausedUntil?: number | null;
 };
 
+/** Een beloningswijziging van een curse, met de gekozen categorie al ingevuld. */
+export type RewardMod = {
+    categories?: string[];
+    excludeCategories?: string[];
+    extraDraw?: number;
+    extraKeep?: number;
+    unlimitedBonusKeep?: boolean;
+    gamble?: { threshold: number; sides: number };
+    freeCategories?: string[];
+};
+
 export type Curse = {
     id: string;
+    /** Expert mode: door de verstoppers gekozen categorie en geheime vraag. */
+    chosenCategory?: string;
+    secret?: string;
+    secretMinutes?: number;
+    secretTriggeredAt?: number | null;
+    /** Vragenstop na elk "nee" (minuten). */
+    banAfterNoMinutes?: number;
+    /** Voorwaardelijke curse: wat er bij mislukken gebeurt; `resolved` na de melding. */
+    resolution?: {
+        failBanMinutes?: number;
+        failDraw?: number;
+        failKeep?: number;
+    };
+    resolved?: boolean;
+    /** Tot een radar-hit mogen alleen deze categorieën gesteld worden. */
+    onlyCategories?: string[];
+    repeatReward?: { draw: number; keep: number };
+    mods?: RewardMod[];
+    /** Trekken en houden per halte. */
+    perStation?: { draw: number; keep: number };
     /** Gespeelde kaart-instantie. */
     card: string;
     playedBy: string;
@@ -188,7 +221,17 @@ export type Round = {
     discard: string[];
     hand: string[];
     /** Getrokken kaarten waaruit de verstoppers nog moeten kiezen. */
-    offer: { cards: string[]; keep: number; questionKey: number } | null;
+    offer: {
+        cards: string[];
+        keep: number;
+        questionKey: number;
+        /** Tijdbonussen houden zonder limiet (telt samen als één kaart). */
+        unlimitedBonus?: boolean;
+        /** Na het antwoord mag er gedobbeld worden (curse). */
+        gamble?: { threshold: number; sides: number; rolled?: number };
+    } | null;
+    /** Tot dit tijdstip mogen de zoekers geen vragen stellen (curse). */
+    banUntil: number | null;
     /** Extra handruimte door gespeelde kaarten. */
     handLimitBonus: number;
     /** Bonusminuten door overtredingen van curses (gemeld door de verstoppers). */
@@ -301,6 +344,7 @@ export const newRound = (
         hand: dealt.hand,
         offer: null,
         handLimitBonus: 0,
+        banUntil: null,
         penaltyMinutes: 0,
         freeQuestions: 0,
         extraDraw: null,
@@ -427,7 +471,10 @@ export const handLimit = (content: GameContent, round?: Round) =>
  * dobbelsteen)? Zoekers zien zo'n curse pas als de kosten betaald zijn.
  */
 export const curseHasSteps = (curse: Curse | undefined) =>
-    curse?.cost?.kind === "task" || curse?.cost?.kind === "dice";
+    curse?.cost?.kind === "task" ||
+    curse?.cost?.kind === "dice" ||
+    // Een geheime-vraagcurse is pas zichtbaar als de zoekers de vraag stelden.
+    (!!curse?.secret && !curse.secretTriggeredAt);
 
 /** Loopt deze curse nog? */
 export const curseActive = (curse: Curse, now: number) =>
@@ -458,6 +505,7 @@ export const requireQuestionAllowed = (
         subject &&
         content?.expert &&
         content.rules.expert?.noRepeat !== false &&
+        !restrictingCurse(round, now) &&
         repeatBlocked(round, category, subject, content.rules)
     ) {
         throw new GameError("Deze vraag is al gesteld en mag niet opnieuw");
@@ -469,10 +517,29 @@ export const requireQuestionAllowed = (
     ) {
         throw new GameError("Deze vraagcategorie staat uit door een curse");
     }
+    const only = restrictingCurse(round, now);
+    if (only && !only.onlyCategories!.includes(category)) {
+        throw new GameError("Door een curse mag nu alleen een bepaalde vraag");
+    }
     if (subject && round.excludedSubjects.includes(subject)) {
         throw new GameError("Deze vraag mag niet meer gesteld worden (curse)");
     }
 };
+
+/** Lopende curse die alleen bepaalde categorieën toestaat (tot een radar-hit). */
+export const restrictingCurse = (round: Round, now: number) =>
+    round.curses.find((c) => c.onlyCategories && curseActive(c, now));
+
+/** Beloningswijzigingen van lopende curses, met de curse erbij. */
+export const activeMods = (round: Round, now: number): RewardMod[] =>
+    round.curses
+        .filter((c) => curseActive(c, now))
+        .flatMap((c) => c.mods ?? []);
+
+/** Geldt een wijziging voor een vraag in deze categorie? */
+export const modApplies = (mod: RewardMod, category: string) =>
+    (!mod.categories?.length || mod.categories.includes(category)) &&
+    !mod.excludeCategories?.includes(category);
 
 /**
  * Expert mode: een vraag mag niet opnieuw, tot alle vragen van de categorie
@@ -491,7 +558,13 @@ export const repeatBlocked = (
     const total = menu?.filter((q) => !q.free).length ?? 0;
     let used = new Set<string>();
     for (const q of round.asked) {
-        if (q.category !== category || !q.subject || q.vetoed || q.expired) {
+        if (
+            q.category !== category ||
+            !q.subject ||
+            q.vetoed ||
+            q.expired ||
+            q.uncounted
+        ) {
             continue;
         }
         used.add(q.subject);
@@ -501,13 +574,32 @@ export const repeatBlocked = (
 };
 
 /** Na een gestelde vraag loten curses met een willekeurige categorie opnieuw. */
-export const rerollCategories = (round: Round, rules: Rules, now: number) => ({
+export const rerollCategories = (
+    round: Round,
+    rules: Rules,
+    now: number,
+    subject: string | null = null,
+) => ({
     ...round,
-    curses: round.curses.map((c) =>
-        c.randomCategory && curseActive(c, now)
+    curses: round.curses.map((c) => {
+        // Geheime vraag gesteld: de curse gaat nu in.
+        if (
+            c.secret &&
+            !c.secretTriggeredAt &&
+            subject === c.secret &&
+            curseActive(c, now)
+        ) {
+            return {
+                ...c,
+                secretTriggeredAt: now,
+                untilRoundEnd: false,
+                endsAt: now + (c.secretMinutes ?? 0) * 60_000,
+            };
+        }
+        return c.randomCategory && curseActive(c, now)
             ? { ...c, disabledCategory: rollDisabledCategory(rules) }
-            : c,
-    ),
+            : c;
+    }),
 });
 
 /** Regels voor te late antwoorden; oudere spellen hebben ze nog niet. */
