@@ -309,6 +309,8 @@ export const createServer = async ({
                         kind: null,
                         line: v.label,
                         next: null,
+                        trip: v.tripId ? `live:${v.tripId}` : null,
+                        end: null,
                         atStop: false,
                         at: v.timestamp,
                     }));
@@ -769,6 +771,16 @@ export const createServer = async ({
                 const game = loadGame(code);
                 authenticate(game, bearer(req));
                 const mode = game.options.vehicles;
+                const tripId = url.searchParams.get("trip");
+                if (tripId !== null) {
+                    // Route van één gesimuleerd voertuig
+                    const feed = await gtfs?.simulationFeed();
+                    if (mode === "off" || !gtfs || !feed)
+                        throw new GameError("Onbekend voertuig", 404);
+                    const detail = await gtfs.trip(feed, tripId);
+                    if (!detail) throw new GameError("Onbekend voertuig", 404);
+                    return send(res, 200, detail);
+                }
                 if (mode === "off")
                     return send(res, 200, { source: "off", vehicles: [] });
                 const parts = String(url.searchParams.get("bbox") ?? "")

@@ -8,7 +8,7 @@ import { toast } from "react-toastify";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
 import { gameSession, gameState, request } from "@/lib/game-core";
-import type { Vehicle, VehicleReply } from "@/lib/game-types";
+import type { Vehicle, VehicleReply, VehicleTrip } from "@/lib/game-types";
 import { ride } from "@/lib/test-mode";
 
 import { Button } from "./ui/button";
@@ -46,17 +46,41 @@ const ERRORS: Record<NonNullable<VehicleReply["error"]>, () => string> = {
     "no-timetable": () => t("No timetable imported for today (see /admin)"),
 };
 
-const labelOf = (v: Vehicle) =>
-    [
-        v.line ? `${kindName(v.kind)} ${v.line}` : kindName(v.kind),
+const labelOf = (v: Vehicle, trip?: VehicleTrip | null) => {
+    const kind = trip?.kind ?? v.kind;
+    const line = trip?.line ?? v.line;
+    const end = trip?.stops.at(-1)?.name ?? v.end;
+    return [
+        line ? `${kindName(kind)} ${line}` : kindName(kind),
         v.next
             ? v.atStop
                 ? t("at {stop}", { stop: v.next })
-                : t("towards {stop}", { stop: v.next })
+                : t("next: {stop}", { stop: v.next })
             : "",
+        end ? t("terminus: {stop}", { stop: end }) : "",
     ]
         .filter(Boolean)
         .join(" · ");
+};
+
+/** HH:MM in Nederlandse tijd van "minuten sinds middernacht" (na middernacht telt door). */
+const clock = (minutes: number) =>
+    `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(Math.floor(minutes) % 60).padStart(2, "0")}`;
+
+/** Minuten sinds middernacht, nu, in Nederlandse tijd. */
+const nowMinutes = () => {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Europe/Amsterdam",
+            hour: "2-digit",
+            minute: "2-digit",
+            hourCycle: "h23",
+        })
+            .formatToParts(new Date())
+            .map((p) => [p.type, p.value]),
+    );
+    return Number(parts.hour) * 60 + Number(parts.minute);
+};
 
 export const VehicleLayer = () => {
     const riding = useStore(ride);
@@ -75,62 +99,138 @@ export const VehicleLayer = () => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         let warned = false;
 
+        // Route van het aangeklikte voertuig: lijn op de kaart en de komende haltes
+        const routeLayer = L.layerGroup().addTo(map);
+        const trips = new Map<string, VehicleTrip | null>();
+        let selected: string | null = null;
+        const fetchTrip = async (v: Vehicle) => {
+            if (!v.trip) return null;
+            if (!trips.has(v.trip)) {
+                try {
+                    trips.set(
+                        v.trip,
+                        await request(
+                            `/games/${code}/vehicles?trip=${encodeURIComponent(v.trip)}`,
+                            undefined,
+                            token,
+                        ),
+                    );
+                } catch {
+                    trips.set(v.trip, null);
+                }
+                if (trips.size > 200) trips.delete(trips.keys().next().value!);
+            }
+            return trips.get(v.trip) ?? null;
+        };
+
+        const board = async (v: Vehicle, label: string) => {
+            const here = await whereAmI();
+            if (!here) {
+                toast.warn(
+                    t("Your location is not known, so you cannot board."),
+                );
+                return;
+            }
+            const away = Math.round(distanceM(here, [v.lat, v.lon]));
+            if (away > BOARD_RADIUS_M) {
+                toast.warn(
+                    t(
+                        "You are {meters} m from this vehicle. Get within {max} m to ride along.",
+                        { meters: away, max: BOARD_RADIUS_M },
+                    ),
+                );
+                return;
+            }
+            ride.set({ id: v.id, label, lat: v.lat, lng: v.lon });
+            map.closePopup();
+        };
+
+        const fillPopup = (
+            box: HTMLElement,
+            v: Vehicle,
+            trip: VehicleTrip | null,
+            color: string,
+        ) => {
+            const label = labelOf(v, trip);
+            box.replaceChildren();
+            const title = document.createElement("div");
+            title.className = "font-semibold";
+            title.textContent = label;
+            box.append(title);
+            if (trip) {
+                const now = nowMinutes();
+                const upcoming = trip.stops.filter((s) => s.arr + 1 >= now);
+                const list = document.createElement("ol");
+                list.className = "max-h-40 overflow-y-auto text-xs";
+                for (const s of upcoming.slice(0, 40)) {
+                    const li = document.createElement("li");
+                    li.textContent = `${clock(s.arr)} ${s.name}`;
+                    list.append(li);
+                }
+                if (upcoming.length) box.append(list);
+                routeLayer.clearLayers();
+                L.polyline(trip.path, {
+                    color,
+                    weight: 4,
+                    opacity: 0.8,
+                    interactive: false,
+                }).addTo(routeLayer);
+            } else if (v.trip) {
+                const wait = document.createElement("div");
+                wait.className = "text-xs";
+                wait.textContent = t("Loading route...");
+                box.append(wait);
+            }
+            const button = document.createElement("button");
+            button.className =
+                "rounded bg-primary px-2 py-1 text-primary-foreground";
+            button.textContent = t("Ride along");
+            button.onclick = () => void board(v, label);
+            box.append(button);
+        };
+
+        let redrawing = false;
         const draw = (vehicles: Vehicle[]) => {
+            redrawing = true;
             layer.clearLayers();
+            redrawing = false;
             for (const v of vehicles) {
                 const color = v.kind === null ? "#64748b" : COLORS[v.kind];
-                const label = labelOf(v);
-                L.circleMarker([v.lat, v.lon], {
+                const marker = L.circleMarker([v.lat, v.lon], {
                     radius: v.kind === 2 ? 6 : 4,
                     color: "#fff",
                     weight: 1.5,
                     fillColor: color,
                     fillOpacity: 0.95,
-                })
-                    .bindPopup(() => {
-                        const box = document.createElement("div");
-                        box.className = "flex flex-col gap-1";
-                        const text = document.createElement("span");
-                        text.textContent = label;
-                        const button = document.createElement("button");
-                        button.className =
-                            "rounded bg-primary px-2 py-1 text-primary-foreground";
-                        button.textContent = t("Ride along");
-                        button.onclick = async () => {
-                            const here = await whereAmI();
-                            if (!here) {
-                                toast.warn(
-                                    t(
-                                        "Your location is not known, so you cannot board.",
-                                    ),
-                                );
-                                return;
-                            }
-                            const away = Math.round(
-                                distanceM(here, [v.lat, v.lon]),
-                            );
-                            if (away > BOARD_RADIUS_M) {
-                                toast.warn(
-                                    t(
-                                        "You are {meters} m from this vehicle. Get within {max} m to ride along.",
-                                        { meters: away, max: BOARD_RADIUS_M },
-                                    ),
-                                );
-                                return;
-                            }
-                            ride.set({
-                                id: v.id,
-                                label,
-                                lat: v.lat,
-                                lng: v.lon,
-                            });
-                            map.closePopup();
-                        };
-                        box.append(text, button);
-                        return box;
+                });
+                const box = document.createElement("div");
+                box.className = "flex flex-col gap-1";
+                marker
+                    .bindPopup(box, { maxWidth: 260 })
+                    .bindTooltip(
+                        () => labelOf(v, v.trip ? trips.get(v.trip) : null),
+                        { direction: "top" },
+                    )
+                    .on("popupopen", async () => {
+                        selected = v.id;
+                        const cached = v.trip
+                            ? (trips.get(v.trip) ?? null)
+                            : null;
+                        fillPopup(box, v, cached, color);
+                        if (cached || !v.trip) return;
+                        const trip = await fetchTrip(v);
+                        if (trip && selected === v.id)
+                            fillPopup(box, v, trip, color);
                     })
-                    .bindTooltip(label, { direction: "top" })
+                    .on("popupclose", () => {
+                        if (!redrawing && selected === v.id) {
+                            selected = null;
+                            routeLayer.clearLayers();
+                        }
+                    })
                     .addTo(layer);
+                // Na een verversing de route van het gekozen voertuig open houden
+                if (selected === v.id) marker.openPopup();
             }
         };
 
@@ -216,6 +316,7 @@ export const VehicleLayer = () => {
             stopped = true;
             clearTimeout(timer);
             map.off("moveend", refresh);
+            routeLayer.remove();
             layer.remove();
         };
     }, [map, code, token, playing, mode]);

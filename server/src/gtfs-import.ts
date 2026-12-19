@@ -8,6 +8,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 import { csvRows, parseCsvLine, readZipEntries, zipLines } from "./gtfs-zip.ts";
+import { buildShapeFile, type Line, simplify } from "./gtfs-shapes.ts";
 import { type RouteStop, TimetableBuilder } from "./gtfs-timetable.ts";
 
 export const DAYS = ["weekday", "saturday", "sunday"] as const;
@@ -75,6 +76,9 @@ export const pickDates = (
     };
     return { weekday: find(2), saturday: find(6), sunday: find(0) };
 };
+
+/** Hoeveel meter een lijnvorm bij het vereenvoudigen mag afwijken. */
+const SHAPE_TOLERANCE_M = 10;
 
 export const importFeed = async (
     zipFile: string,
@@ -206,15 +210,27 @@ export const importFeed = async (
     // 3. Ritten: alleen die op een van de gekozen dagen rijden
     onProgress({ phase: "trips" });
     const trips = new Map<string, number>();
+    // Vorm per rit (alleen nodig voor de reisplanner), als nummer
+    const shapeIds = new Map<string, number>();
+    const tripShape = new Map<string, number>();
     for await (const r of csvRows(lines("trips.txt"), [
         "trip_id",
         "route_id",
         "service_id",
+        "shape_id",
     ])) {
         const mask = serviceMask.get(r.service_id) ?? 0;
         const line = routeLine.get(r.route_id);
         if (!mask || line === undefined) continue;
         trips.set(r.trip_id, mask | (line << 3));
+        if (r.shape_id && entries.has("shapes.txt")) {
+            let sid = shapeIds.get(r.shape_id);
+            if (sid === undefined) {
+                sid = shapeIds.size;
+                shapeIds.set(r.shape_id, sid);
+            }
+            tripShape.set(r.trip_id, sid);
+        }
     }
 
     // 4. Haltes, gegroepeerd per station (parent_station) als dat er is
@@ -308,7 +324,12 @@ export const importFeed = async (
             }
             for (const [bit, builder] of builders) {
                 if (currentTrip & (1 << bit))
-                    builder.add(current, currentTrip >> 3);
+                    builder.add(
+                        current,
+                        currentTrip >> 3,
+                        tripShape.get(currentId) ?? -1,
+                        currentId,
+                    );
             }
         }
         current = [];
@@ -399,11 +420,76 @@ export const importFeed = async (
     }
 
     flushTrip();
+
+    // 5b. Lijnvormen van de patronen die we nodig hebben
+    const shapes = new Map<number, Line>();
+    if (builders.size && tripShape.size) {
+        onProgress({ phase: "shapes" });
+        const wanted = new Set<number>();
+        for (const builder of builders.values())
+            for (const p of builder.patternShapes())
+                if (p.shape >= 0) wanted.add(p.shape);
+        let id = "";
+        let pts: { seq: number; lat: number; lon: number }[] = [];
+        const done = new Set<string>();
+        const flushShape = () => {
+            const sid = shapeIds.get(id);
+            if (sid !== undefined && wanted.has(sid) && pts.length >= 2) {
+                pts.sort((a, b) => a.seq - b.seq);
+                const flat = new Float64Array(pts.length * 2);
+                pts.forEach((p, i) => {
+                    flat[2 * i] = p.lat;
+                    flat[2 * i + 1] = p.lon;
+                });
+                shapes.set(sid, simplify(flat, SHAPE_TOLERANCE_M));
+            }
+            pts = [];
+        };
+        for await (const r of csvRows(lines("shapes.txt"), [
+            "shape_id",
+            "shape_pt_lat",
+            "shape_pt_lon",
+            "shape_pt_sequence",
+        ])) {
+            if (r.shape_id !== id) {
+                flushShape();
+                if (id) done.add(id);
+                id = r.shape_id;
+                // Een vorm die later nog eens opduikt (ongesorteerd bestand) negeren we
+                if (done.has(id)) continue;
+            }
+            const sid = shapeIds.get(id);
+            if (sid === undefined || !wanted.has(sid) || done.has(id)) continue;
+            const lat = Number(r.shape_pt_lat);
+            const lon = Number(r.shape_pt_lon);
+            if (Number.isFinite(lat) && Number.isFinite(lon))
+                pts.push({
+                    seq: Number(r.shape_pt_sequence) || pts.length,
+                    lat,
+                    lon,
+                });
+        }
+        flushShape();
+    }
     // 6. Opslaan
     onProgress({ phase: "save" });
     for (const [bit, builder] of builders) {
         const data = builder.serialize();
         if (data) await writeFile(`${outFile}.route-${DAYS[bit]}.gz`, data);
+        const tripIdData = builder.serializeTripIds();
+        if (tripIdData)
+            await writeFile(
+                `${outFile}.route-${DAYS[bit]}.trips.gz`,
+                tripIdData,
+            );
+        const shapeData = shapes.size
+            ? buildShapeFile(builder.patternShapes(), shapes, groups)
+            : null;
+        if (shapeData)
+            await writeFile(
+                `${outFile}.route-${DAYS[bit]}.shapes.gz`,
+                shapeData,
+            );
     }
     await rm(outFile, { force: true });
     const db = new DatabaseSync(outFile);

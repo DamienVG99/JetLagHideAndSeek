@@ -77,4 +77,13 @@ test("voertuigen: uit, live en gesimuleerd volgens de lobbykeuze", async () => {
     const sim = await call(url, token);
     assert.equal(sim.body.source, "simulated");
     assert.equal(sim.body.error, "no-timetable");
+    // Route van een voertuig zonder dienstregeling of met een onbekend id
+    assert.equal(
+        (await call(`/api/games/${code}/vehicles?trip=sim-1`, token)).status,
+        404,
+    );
+    assert.equal(
+        (await call(`/api/games/${code}/vehicles?trip=rommel`, token)).status,
+        404,
+    );
 });

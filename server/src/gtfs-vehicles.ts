@@ -2,6 +2,7 @@
 // dienstregeling. Zonder lijnvormen in de feed rijdt een voertuig in een
 // rechte lijn van halte naar halte (en staat het stil tijdens het oponthoud).
 import type { Timetable } from "./gtfs-route.ts";
+import { pointAt, type ShapeData } from "./gtfs-shapes.ts";
 
 export type Bounds = {
     south: number;
@@ -21,6 +22,8 @@ export type SimVehicle = {
     line: number;
     /** Volgende halte (index in de haltetabel), of de halte waar het staat. */
     nextStop: number;
+    /** Eindhalte van de rit. */
+    endStop: number;
     atStop: boolean;
 };
 
@@ -53,6 +56,29 @@ const bearingDeg = (lat1: number, lon1: number, lat2: number, lon2: number) => {
     return Math.round(((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360);
 };
 
+/** Plek langs de lijnvorm van een patroon, tussen halte i en i+1; null zonder bruikbare vorm. */
+export const alongShape = (
+    shapes: ShapeData,
+    tt: Timetable,
+    pattern: number,
+    i: number,
+    f: number,
+) => {
+    const shape = shapes.patShape[pattern];
+    if (shape === undefined || shape < 0) return null;
+    const base = tt.patOffsets[pattern] + i;
+    const a0 = shapes.along[base];
+    const a1 = shapes.along[base + 1];
+    if (!Number.isFinite(a0) || !Number.isFinite(a1) || a1 < a0) return null;
+    const from = shapes.offsets[shape];
+    const to = shapes.offsets[shape + 1];
+    return pointAt(
+        shapes.pts.subarray(from * 2, to * 2),
+        shapes.cum.subarray(from, to),
+        a0 + (a1 - a0) * f,
+    );
+};
+
 /**
  * Voertuigen die op `time` (minuten sinds middernacht van de dienstdag) onderweg
  * zijn binnen `bounds`. Stopt bij `limit`.
@@ -62,6 +88,7 @@ export const simulateVehicles = (
     time: number,
     bounds: Bounds,
     limit: number,
+    shapes: ShapeData | null = null,
 ): SimVehicle[] => {
     const out: SimVehicle[] = [];
     const nPat = tt.patOffsets.length - 1;
@@ -103,6 +130,7 @@ export const simulateVehicles = (
                             kind: tt.patternKind[p],
                             line: tt.tripLine[trip],
                             nextStop: stop,
+                            endStop: tt.patStops[tt.patOffsets[p + 1] - 1] >> 2,
                             atStop: true,
                         });
                     break;
@@ -114,24 +142,31 @@ export const simulateVehicles = (
                 ) {
                     const next = tt.patStops[tt.patOffsets[p] + i + 1] >> 2;
                     const f = (time - leave) / (tt.arr[base + i + 1] - leave);
-                    const lat =
-                        tt.lat[stop] + (tt.lat[next] - tt.lat[stop]) * f;
-                    const lon =
-                        tt.lon[stop] + (tt.lon[next] - tt.lon[stop]) * f;
+                    let lat = tt.lat[stop] + (tt.lat[next] - tt.lat[stop]) * f;
+                    let lon = tt.lon[stop] + (tt.lon[next] - tt.lon[stop]) * f;
+                    let heading: number | null = bearingDeg(
+                        tt.lat[stop],
+                        tt.lon[stop],
+                        tt.lat[next],
+                        tt.lon[next],
+                    );
+                    // Met lijnvorm: volg het echte spoor of de weg
+                    const on = shapes ? alongShape(shapes, tt, p, i, f) : null;
+                    if (on) {
+                        lat = on.lat;
+                        lon = on.lon;
+                        heading = on.bearing ?? heading;
+                    }
                     if (inside(lat, lon))
                         out.push({
                             trip,
                             lat,
                             lon,
-                            bearing: bearingDeg(
-                                tt.lat[stop],
-                                tt.lon[stop],
-                                tt.lat[next],
-                                tt.lon[next],
-                            ),
+                            bearing: heading,
                             kind: tt.patternKind[p],
                             line: tt.tripLine[trip],
                             nextStop: next,
+                            endStop: tt.patStops[tt.patOffsets[p + 1] - 1] >> 2,
                             atStop: false,
                         });
                     break;
@@ -140,4 +175,61 @@ export const simulateVehicles = (
         }
     }
     return out;
+};
+
+export type TripRoute = {
+    /** Haltes van de rit met tijden (minuten sinds middernacht). */
+    stops: { stop: number; arr: number; dep: number }[];
+    /** Lijn over het echte spoor of de weg (of rechte stukken zonder lijnvorm). */
+    path: [number, number][];
+};
+
+/** Hele route van een rit, voor de lijn op de kaart en de lijst met haltes. */
+export const tripRoute = (
+    tt: Timetable,
+    trip: number,
+    shapes: ShapeData | null,
+): TripRoute | null => {
+    if (!Number.isInteger(trip) || trip < 0 || trip >= tt.tripPattern.length)
+        return null;
+    const p = tt.tripPattern[trip];
+    const first = tt.patOffsets[p];
+    const len = tt.patOffsets[p + 1] - first;
+    const base = tt.tripBase[trip];
+    const stops = [];
+    const path: [number, number][] = [];
+    const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
+    for (let i = 0; i < len; i++) {
+        const stop = tt.patStops[first + i] >> 2;
+        stops.push({ stop, arr: tt.arr[base + i], dep: tt.dep[base + i] });
+        if (i === 0) path.push([r5(tt.lat[stop]), r5(tt.lon[stop])]);
+        if (i + 1 >= len) continue;
+        const next = tt.patStops[first + i + 1] >> 2;
+        // Tussenpunten van de lijnvorm tussen deze twee haltes
+        const shape = shapes?.patShape[p] ?? -1;
+        const a0 = shapes?.along[first + i];
+        const a1 = shapes?.along[first + i + 1];
+        if (
+            shapes &&
+            shape >= 0 &&
+            a0 !== undefined &&
+            a1 !== undefined &&
+            Number.isFinite(a0) &&
+            Number.isFinite(a1) &&
+            a1 > a0
+        ) {
+            const from = shapes.offsets[shape];
+            const to = shapes.offsets[shape + 1];
+            for (let k = from; k < to; k++) {
+                const d = shapes.cum[k];
+                if (d > a0 && d < a1)
+                    path.push([
+                        r5(shapes.pts[2 * k]),
+                        r5(shapes.pts[2 * k + 1]),
+                    ]);
+            }
+        }
+        path.push([r5(tt.lat[next]), r5(tt.lon[next])]);
+    }
+    return { stops, path };
 };

@@ -282,7 +282,19 @@ export type Vehicle = {
     kind: number | null;
     line: string | null;
     next: string | null;
+    /** Eindhalte van de rit (alleen gesimuleerd; live na het openen van de route). */
+    end?: string | null;
+    /** Waarmee de route op te vragen is, of null. */
+    trip?: string | null;
     atStop: boolean;
+};
+
+/** Route van één voertuig: haltes met tijden (minuten sinds middernacht) en de lijn op de kaart. */
+export type VehicleTrip = {
+    line: string | null;
+    kind: number;
+    stops: { name: string; arr: number; dep: number }[];
+    path: [number, number][];
 };
 
 export type VehicleReply = {

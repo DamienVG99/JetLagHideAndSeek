@@ -11,20 +11,28 @@ import {
     type ReachParams,
     type Timetable,
 } from "./gtfs-route.ts";
-import { parseTimetable } from "./gtfs-timetable.ts";
-import { type Bounds, simulateVehicles } from "./gtfs-vehicles.ts";
+import { parseTimetable, parseTripIds } from "./gtfs-timetable.ts";
+import { parseShapeFile, type ShapeData } from "./gtfs-shapes.ts";
+import { type Bounds, simulateVehicles, tripRoute } from "./gtfs-vehicles.ts";
 
 type Loaded = {
     key: string;
     tt: Timetable;
     names: string[];
+    shapes: ShapeData | null;
+    tripIds: Map<string, number> | null;
     lines: { name: string; kind: number }[];
 };
 let loaded: Loaded | null = null;
 const MAX_STOPS = 8000;
 
-const load = async (dbFile: string, ttFile: string): Promise<Loaded> => {
-    const key = `${dbFile}|${ttFile}`;
+const load = async (
+    dbFile: string,
+    ttFile: string,
+    shapesFile?: string,
+    tripIdsFile?: string,
+): Promise<Loaded> => {
+    const key = `${dbFile}|${ttFile}|${shapesFile ?? ""}|${tripIdsFile ?? ""}`;
     if (loaded?.key === key) return loaded;
     loaded = null; // oude eerst loslaten, zodat het geheugen vrijkomt
     const db = new DatabaseSync(dbFile, { readOnly: true });
@@ -40,7 +48,30 @@ const load = async (dbFile: string, ttFile: string): Promise<Loaded> => {
             rows,
             lines.map((l) => l.kind),
         );
-        loaded = { key, tt, names: rows.map((r) => r.name), lines };
+        let shapes: ShapeData | null = null;
+        if (shapesFile) {
+            try {
+                shapes = parseShapeFile(await readFile(shapesFile));
+            } catch {
+                // geen lijnvormen: rechte lijnen tussen haltes
+            }
+        }
+        let tripIds: Map<string, number> | null = null;
+        if (tripIdsFile) {
+            try {
+                tripIds = parseTripIds(await readFile(tripIdsFile));
+            } catch {
+                // zonder trip_id's geen route voor live voertuigen
+            }
+        }
+        loaded = {
+            key,
+            tt,
+            names: rows.map((r) => r.name),
+            shapes,
+            tripIds,
+            lines,
+        };
         return loaded;
     } finally {
         db.close();
@@ -49,30 +80,68 @@ const load = async (dbFile: string, ttFile: string): Promise<Loaded> => {
 
 type Request = {
     id: number;
-    op: "reach" | "route" | "vehicles";
+    op: "reach" | "route" | "vehicles" | "trip";
     dbFile: string;
     ttFile: string;
+    shapesFile?: string;
+    tripIdsFile?: string;
+    tripKey?: string;
     params: ReachParams;
     target?: number;
+    trip?: number;
     vehicles?: { time: number; bounds: Bounds; limit: number };
 };
 
 parentPort!.on("message", async (msg: Request) => {
     try {
-        const data = await load(msg.dbFile, msg.ttFile);
+        const data = await load(
+            msg.dbFile,
+            msg.ttFile,
+            msg.shapesFile,
+            msg.tripIdsFile,
+        );
+        if (msg.op === "trip") {
+            const trip =
+                msg.tripKey !== undefined
+                    ? (data.tripIds?.get(msg.tripKey) ?? -1)
+                    : Number(msg.trip);
+            const route = tripRoute(data.tt, trip, data.shapes);
+            parentPort!.postMessage({
+                id: msg.id,
+                ok: route && {
+                    line: data.lines[data.tt.tripLine[trip]]?.name ?? null,
+                    kind: data.tt.patternKind[data.tt.tripPattern[trip]],
+                    stops: route.stops.map((s) => ({
+                        name: data.names[s.stop],
+                        arr: s.arr,
+                        dep: s.dep,
+                    })),
+                    path: route.path,
+                },
+            });
+            return;
+        }
         if (msg.op === "vehicles") {
             const { time, bounds, limit } = msg.vehicles!;
-            const found = simulateVehicles(data.tt, time, bounds, limit);
+            const found = simulateVehicles(
+                data.tt,
+                time,
+                bounds,
+                limit,
+                data.shapes,
+            );
             parentPort!.postMessage({
                 id: msg.id,
                 ok: found.map((v) => ({
                     id: `sim-${v.trip}`,
+                    trip: `sim-${v.trip}`,
                     lat: Math.round(v.lat * 1e5) / 1e5,
                     lon: Math.round(v.lon * 1e5) / 1e5,
                     bearing: v.bearing,
                     kind: v.kind,
                     line: data.lines[v.line]?.name ?? null,
                     next: data.names[v.nextStop] ?? null,
+                    end: data.names[v.endStop] ?? null,
                     atStop: v.atStop,
                 })),
             });
