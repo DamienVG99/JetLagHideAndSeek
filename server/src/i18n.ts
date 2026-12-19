@@ -122,6 +122,10 @@ export const EN: Record<string, string> = {
     "Alleen jpeg, png of webp is toegestaan":
         "Only jpeg, png or webp is allowed",
     "Vraag ontbreekt": "The question is missing",
+    "Deze vraag vraagt om een foto, geen video":
+        "This question asks for a photo, not a video",
+    "Deze vraag vraagt om een video, geen foto":
+        "This question asks for a video, not a photo",
     "Dit is geen geldige foto": "This is not a valid photo",
     "Foto niet gevonden": "Photo not found",
     "Foto is al opgeruimd": "The photo has already been removed",

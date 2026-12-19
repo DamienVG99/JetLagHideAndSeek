@@ -85,6 +85,10 @@ export type AskedQuestion = {
     text?: string;
     /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
     photo?: { id: string; type: string };
+    /** Alle bestanden van het antwoord (meer dan één foto of een video). */
+    photos?: { id: string; type: string }[];
+    /** Foto-vraag met meerdere bestanden: zoveel zijn er al geüpload. */
+    photoGot?: number;
     /** Weer-vraag: waarover (temperature, wind, air-quality, rain-chance, humidity). */
     metric?: string;
     /** Endgame (Expert mode): de verstoppers konden de vraag niet beantwoorden. */

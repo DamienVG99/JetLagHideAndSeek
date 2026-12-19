@@ -99,7 +99,16 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             endedAt: round.endedAt,
             foundClaim: round.foundClaim,
             pendingKey: round.pendingKey,
-            asked: round.asked,
+            // Halve uploads (nog niet af) blijven bij de verstopper; de rest ziet alleen hoeveel.
+            asked: round.asked.map(({ photoParts, ...q }) =>
+                photoParts
+                    ? {
+                          ...q,
+                          photoGot: photoParts.length,
+                          ...(hider ? { photoParts } : {}),
+                      }
+                    : q,
+            ),
             // Deck en aflegstapel verraden de handgrootte, dus ook die niet.
             deckCount: hideHand ? null : round.deck.length,
             discardCount: hideHand ? null : round.discard.length,

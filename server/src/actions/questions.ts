@@ -189,7 +189,51 @@ export const answerPhoto = (
     if (asked.category !== "photo") {
         throw new GameError("Dit is geen foto-vraag");
     }
-    return finishAnswer(game, me, asked, now, null, photo);
+    const { proof, count } = photoRequirement(game, asked);
+    const video = photo.type.startsWith("video/");
+    if (video && proof === "photo") {
+        throw new GameError("Deze vraag vraagt om een foto, geen video");
+    }
+    if (!video && proof === "video") {
+        throw new GameError("Deze vraag vraagt om een video, geen foto");
+    }
+    const parts = [...(asked.photoParts ?? []), photo];
+    if (parts.length < count) {
+        return touch({
+            ...game,
+            round: {
+                ...round,
+                asked: round.asked.map((q) =>
+                    q.key === key ? { ...q, photoParts: parts } : q,
+                ),
+            },
+        });
+    }
+    const withParts: Game = {
+        ...game,
+        round: {
+            ...round,
+            asked: round.asked.map((q) => {
+                if (q.key !== key) return q;
+                const { photoParts: _parts, ...rest } = q;
+                return parts.length > 1 ? { ...rest, photos: parts } : rest;
+            }),
+        },
+    };
+    return finishAnswer(withParts, me, asked, now, null, parts[0]);
+};
+
+/** Soort en aantal bestanden dat een foto-vraag vraagt (menu-vraag, anders 1 foto). */
+export const photoRequirement = (game: Game, asked: AskedQuestion) => {
+    const preset = asked.subject?.startsWith("photo:")
+        ? game.content?.rules.questionMenu?.photo.find(
+              (q) => `photo:${q.id}` === asked.subject,
+          )
+        : undefined;
+    return {
+        proof: preset?.proof ?? "photo",
+        count: preset?.count ?? 1,
+    };
 };
 
 export type QuestionAction = Extract<

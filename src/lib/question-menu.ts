@@ -28,6 +28,8 @@ export type QuestionMenu = {
         id: string;
         text: string;
         answerMinutes?: number | Record<GameSize, number>;
+        proof?: "photo" | "video" | "photo-or-video";
+        count?: number;
     } & Sizes)[];
     customPhoto: boolean;
     /** Expert mode: leeg = alle soorten weer-vragen. */

@@ -58,7 +58,7 @@ import {
     unreadMessages,
     uploadPhoto,
 } from "@/lib/game";
-import { shrinkPhoto } from "@/lib/photo";
+import { MAX_VIDEO_BYTES, shrinkPhoto } from "@/lib/photo";
 import { questionLabel } from "@/lib/question-label";
 import { canRandomize, randomizeQuestion, serverPicks } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
@@ -708,19 +708,49 @@ const PhotoAnswer = ({
     text?: string;
     close: () => void;
 }) => {
+    const game = useStore(gameState);
     const [busy, setBusy] = useState(false);
+    const asked = game?.round?.asked.find((q) => q.key === questionKey);
+    const preset = asked?.subject?.startsWith("photo:")
+        ? game?.rules?.questionMenu?.photo.find(
+              (q: any) => `photo:${q.id}` === asked.subject,
+          )
+        : undefined;
+    const proof: string = (preset as any)?.proof ?? "photo";
+    const count: number = (preset as any)?.count ?? 1;
+    const got = asked?.photoGot ?? 0;
     const pick = async (file: File | undefined) => {
         if (!file) return;
         setBusy(true);
         try {
-            const photo = await shrinkPhoto(file);
-            if (await uploadPhoto(questionKey, photo)) close();
+            let blob: Blob = file;
+            if (file.type.startsWith("video/")) {
+                if (file.size > MAX_VIDEO_BYTES) {
+                    toast.error(
+                        t("This video is too large (max {mb} MB).", {
+                            mb: MAX_VIDEO_BYTES / 1024 / 1024,
+                        }),
+                    );
+                    return;
+                }
+            } else {
+                blob = await shrinkPhoto(file);
+            }
+            if ((await uploadPhoto(questionKey, blob)) && got + 1 >= count) {
+                close();
+            }
         } catch {
             toast.error(t("This photo could not be prepared. Try another."));
         } finally {
             setBusy(false);
         }
     };
+    const what =
+        proof === "video"
+            ? t("Record or choose a video")
+            : proof === "photo-or-video"
+              ? t("Take or choose a photo or video")
+              : t("Take or choose a photo");
     return (
         <>
             <DialogHeader>
@@ -731,6 +761,8 @@ const PhotoAnswer = ({
                     {t(
                         "The photo is shrunk and sent to everyone in the game. It is deleted after the game.",
                     )}
+                    {count > 1 &&
+                        ` · ${t("{got} of {count} sent", { got, count })}`}
                 </DialogDescription>
             </DialogHeader>
             <label
@@ -739,11 +771,17 @@ const PhotoAnswer = ({
                     busy && "opacity-50",
                 )}
             >
-                {busy ? t("Sending…") : t("Take or choose a photo")}
+                {busy ? t("Sending…") : what}
                 <input
                     type="file"
-                    accept="image/*"
-                    capture="environment"
+                    accept={
+                        proof === "video"
+                            ? "video/*"
+                            : proof === "photo-or-video"
+                              ? "image/*,video/*"
+                              : "image/*"
+                    }
+                    capture={proof === "video" ? "environment" : undefined}
                     className="hidden"
                     disabled={busy}
                     onChange={(e) => {
@@ -756,7 +794,15 @@ const PhotoAnswer = ({
     );
 };
 
-const PhotoImage = ({ id, alt }: { id: string; alt: string }) => {
+const PhotoImage = ({
+    id,
+    alt,
+    video = false,
+}: {
+    id: string;
+    alt: string;
+    video?: boolean;
+}) => {
     const [url, setUrl] = useState<string | null | "gone">(null);
     useEffect(() => {
         let cancelled = false;
@@ -775,6 +821,16 @@ const PhotoImage = ({ id, alt }: { id: string; alt: string }) => {
         );
     }
     if (!url) return <p className="text-xs">{t("Loading…")}</p>;
+    if (video) {
+        return (
+            <video
+                src={url}
+                controls
+                playsInline
+                className="w-full rounded-md"
+            />
+        );
+    }
     return <img src={url} alt={alt} className="w-full rounded-md" />;
 };
 
@@ -794,7 +850,14 @@ const PhotosDialog = ({ game }: { game: GameState }) => {
                     <p className="text-sm">
                         {t("Round")} {q.round}: {q.text}
                     </p>
-                    <PhotoImage id={q.photo!.id} alt={q.text ?? ""} />
+                    {(q.photos ?? [q.photo!]).map((file) => (
+                        <PhotoImage
+                            key={file.id}
+                            id={file.id}
+                            alt={q.text ?? ""}
+                            video={file.type.startsWith("video/")}
+                        />
+                    ))}
                 </div>
             ))}
         </>

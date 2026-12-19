@@ -50,6 +50,10 @@ export type AskedQuestion = {
     no?: boolean;
     /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
     photo?: { id: string; type: string };
+    /** Alle bestanden van het antwoord (bij meer dan één foto of een video). */
+    photos?: { id: string; type: string }[];
+    /** Al geüploade delen van een antwoord met meerdere bestanden (nog niet af). */
+    photoParts?: { id: string; type: string }[];
 };
 
 /** Hoe de casting cost van een curse ervoor staat (vastgelegd bij het spelen). */

@@ -727,6 +727,10 @@ export const photoQuestionSchema = z
         sizes: presetSizes,
         /** Eigen antwoordtijd; anders die van de categorie "photo". */
         answerMinutes: perSize(positive).optional(),
+        /** Soort bewijs: foto (standaard), video of een van beide. */
+        proof: z.enum(["photo", "video", "photo-or-video"]).default("photo"),
+        /** Aantal bestanden dat nodig is (bijv. drie bomen, elke halte). */
+        count: z.number().int().min(1).max(20).default(1),
     })
     .strict();
 export type PhotoQuestion = z.infer<typeof photoQuestionSchema>;
