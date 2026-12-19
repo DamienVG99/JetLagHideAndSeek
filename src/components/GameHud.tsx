@@ -283,6 +283,24 @@ export const GameHud = () => {
                         {t("Answer")}
                     </Button>
                 )}
+                {hider &&
+                    pending &&
+                    !ended &&
+                    round.endgameAt &&
+                    game.rules?.expert?.endgame?.cannotAnswer && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                                sendAction({
+                                    type: "cannot-answer",
+                                    key: pending.key,
+                                })
+                            }
+                        >
+                            {t("Cannot answer")}
+                        </Button>
+                    )}
                 {!hider &&
                     !ended &&
                     !hiding &&

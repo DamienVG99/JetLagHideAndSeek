@@ -82,6 +82,8 @@ export const EN: Record<string, string> = {
     "Een foto-vraag beantwoord je met een foto":
         "A photo question is answered with a photo",
     "Dit is geen foto-vraag": "This is not a photo question",
+    "'Kan niet beantwoorden' kan alleen in de endgame van Expert mode":
+        "'Cannot answer' only works in the endgame of Expert mode",
     "Dit is geen weer-vraag": "This is not a weather question",
     "Een weer-vraag beantwoord je met 'answer-weather'":
         "A weather question is answered with 'answer-weather'",

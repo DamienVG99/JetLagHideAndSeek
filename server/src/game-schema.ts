@@ -64,6 +64,7 @@ export const actionSchema = z.discriminatedUnion("type", [
         type: z.literal("ask-weather"),
         metric: z.enum(WEATHER_METRICS),
     }),
+    z.object({ type: z.literal("cannot-answer"), key: z.number() }),
     z.object({
         type: z.literal("answer-weather"),
         key: z.number(),

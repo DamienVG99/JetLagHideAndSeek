@@ -13,6 +13,7 @@ import {
 import { applyExpert, deckCards, rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
+    rollRandomBonuses,
     percentBonusMinutes,
     trapBonusMinutes,
     pausedMs,
@@ -161,8 +162,14 @@ export const roundAction = (
                 0,
                 claim.at - round.hidingEndsAt - paused,
             );
+            const rolls = rollRandomBonuses(
+                game.content!,
+                round.hand,
+                game.size,
+            );
             const bonus =
                 bonusMinutes(game.content!, round.hand, game.size) +
+                rolls.reduce((sum, r) => sum + r.minutes, 0) +
                 percentBonusMinutes(
                     game.content!,
                     round.hand,
@@ -184,6 +191,7 @@ export const roundAction = (
                 seekingMs,
                 pausedMs: paused,
                 bonusMinutes: bonus,
+                ...(rolls.length ? { bonusRolls: rolls } : {}),
                 finalHand: round.hand,
                 scoreMs: seekingMs + bonus * 60_000,
                 asked: round.asked,

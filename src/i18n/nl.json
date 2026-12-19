@@ -1417,5 +1417,10 @@
     "Wind speed": "Windsnelheid",
     "Air quality (AQI)": "Luchtkwaliteit (AQI)",
     "Chance of rain": "Kans op regen",
-    "Humidity": "Luchtvochtigheid"
+    "Humidity": "Luchtvochtigheid",
+    "Cannot answer": "Kan niet beantwoorden",
+    "Time bonus (random, dice)": "Tijdbonus (willekeurig, dobbelstenen)",
+    "Minutes per rolled pip, per game size (dice are rolled when the round ends)": "Minuten per gegooid oog, per spelgrootte (de dobbelstenen worden bij het einde van de ronde gegooid)",
+    "Number of dice": "Aantal dobbelstenen",
+    "Sides per die": "Zijden per dobbelsteen"
 }

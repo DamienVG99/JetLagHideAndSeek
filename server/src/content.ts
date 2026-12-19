@@ -132,6 +132,19 @@ export const effectSchema = z.discriminatedUnion("kind", [
         })
         .strict(),
     /**
+     * Willekeurige tijdbonus (Expert mode): bij het einde van de ronde gooit
+     * de server `dice` dobbelstenen; de som maal `minutesPerPip` is de bonus.
+     */
+    z
+        .object({
+            kind: z.literal("time-bonus-random"),
+            /** Minuten per gegooid oog; per spelgrootte of voor alle groottes. */
+            minutesPerPip: perSize(positive),
+            dice: z.number().int().min(1).max(10).default(1),
+            sides: z.number().int().min(2).max(100).default(6),
+        })
+        .strict(),
+    /**
      * Tijdbonus als percentage van de totale verstopttijd (zonder andere
      * bonussen). Telt aan het einde van de ronde; percentages stapelen niet:
      * alleen de hoogste in de hand telt.
@@ -293,7 +306,9 @@ export const cardSchema = z
     .superRefine((card, ctx) => {
         const kind = card.effect.kind;
         const expected =
-            kind === "time-bonus" || kind === "time-bonus-percent"
+            kind === "time-bonus" ||
+            kind === "time-bonus-percent" ||
+            kind === "time-bonus-random"
                 ? "time-bonus"
                 : kind === "curse"
                   ? "curse"
@@ -735,6 +750,18 @@ export const expertRulesSchema = z
         questionMenu: questionMenuSchema.optional(),
         /** Afwijkingen per spelgrootte, over die van de gewone regels heen. */
         sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
+        /**
+         * Endgame: de verstoppers mogen "kan niet beantwoorden" kiezen (en
+         * krijgen toch kaarten), en de endgame stopt pas als alle zoekers
+         * zoveel minuten buiten het verstopgebied zijn (zonder: meteen).
+         */
+        endgame: z
+            .object({
+                cannotAnswer: z.boolean().default(false),
+                leaveAfterMinutes: positive.optional(),
+            })
+            .strict()
+            .optional(),
         /** Vragen mogen niet opnieuw, tot alle vragen van de categorie gesteld zijn. */
         noRepeat: z.boolean().default(true),
         /**

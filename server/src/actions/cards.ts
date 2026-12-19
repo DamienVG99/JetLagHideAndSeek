@@ -56,7 +56,11 @@ const playCard = (
     const card = content.cards.find((c) => c.id === cardIdOf(action.card));
     if (!card) throw new GameError("Onbekende kaart");
     const effect = card.effect;
-    if (effect.kind === "time-bonus" || effect.kind === "time-bonus-percent") {
+    if (
+        effect.kind === "time-bonus" ||
+        effect.kind === "time-bonus-percent" ||
+        effect.kind === "time-bonus-random"
+    ) {
         throw new GameError(
             "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit",
         );

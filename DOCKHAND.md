@@ -330,7 +330,10 @@ In `rules.json` (alleen wat afwijkt):
 - `noDraw`/`noKeep`: wat de verstopper trekt en houdt bij het antwoord "nee" (Radar, Thermometer, Matching).
 - `weather`: nieuwe categorie; de zoekers kiezen een soort (temperatuur, wind, luchtkwaliteit, kans op regen, luchtvochtigheid) en de verstoppers antwoorden hoger of lager. Een lege `questionMenu.weather` betekent alle soorten.
 - `noRepeat`: een vraag mag niet opnieuw tot alle vragen van de categorie uit het menu gesteld zijn.
+- `endgame`: `{ "cannotAnswer": true, "leaveAfterMinutes": N }`. Met `cannotAnswer` kunnen de verstoppers in de endgame "Kan niet beantwoorden" kiezen en krijgen ze toch kaarten. Met `leaveAfterMinutes` stopt de endgame pas als alle zoekers N minuten buiten het verstopgebied zijn (zonder: meteen). Foto's moeten vers zijn: de app kan dat niet afdwingen, spreek het af.
 - `startingEffects`: de verstoppers beginnen elke ronde met een kaart met dit effect (de server haalt hem uit het deck).
+
+Willekeurige tijdbonus: een kaart met effect `{ "kind": "time-bonus-random", "minutesPerPip": { "small": 1, "medium": 1, "large": 1 }, "dice": 1, "sides": 6 }`. Aan het eind van de ronde gooit de server de dobbelstenen voor elke zo'n kaart in de hand; de som maal `minutesPerPip` telt als tijdbonus. Vaste tijdbonussen blijven gewoon `time-bonus`.
 
 ## Foto-vragen
 

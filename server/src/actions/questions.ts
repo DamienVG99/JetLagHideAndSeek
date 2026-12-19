@@ -153,7 +153,8 @@ export type QuestionAction = Extract<
             | "ask-photo"
             | "answer-question"
             | "ask-weather"
-            | "answer-weather";
+            | "answer-weather"
+            | "cannot-answer";
     }
 >;
 
@@ -383,6 +384,25 @@ export const questionAction = (
                     },
                     { at: now, by: me.id, kind: "ask", questionKey: key },
                 ),
+            });
+        }
+
+        case "cannot-answer": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const asked = requireOpenQuestion(round, action.key);
+            if (
+                round.endgameAt === null ||
+                !game.content!.rules.expert?.endgame?.cannotAnswer ||
+                !game.content!.expert
+            ) {
+                throw new GameError(
+                    "'Kan niet beantwoorden' kan alleen in de endgame van Expert mode",
+                );
+            }
+            // Telt als een geldig antwoord: de verstoppers krijgen gewoon kaarten.
+            return finishAnswer(game, me, asked, now, null, undefined, {
+                cannotAnswer: true,
             });
         }
 

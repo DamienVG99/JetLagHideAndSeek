@@ -39,6 +39,8 @@ export type AskedQuestion = {
     metric?: string;
     /** Weer-vraag: is de waarde van de verstoppers hoger of lager dan die van de zoekers? */
     weather?: "higher" | "lower";
+    /** Endgame (Expert mode): de verstoppers konden de vraag niet beantwoorden. */
+    cannotAnswer?: boolean;
     /** Het antwoord was "nee" (Matching, Radar, Thermometer): bepaalt de beloning. */
     no?: boolean;
     /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
@@ -204,6 +206,8 @@ export type Round = {
     timeTraps: TimeTrap[];
     /** Sinds wanneer een zoeker binnen het verstopgebied is (endgame); null = geen endgame. */
     endgameAt: number | null;
+    /** Expert mode: sinds wanneer alle zoekers buiten het verstopgebied zijn (de endgame loopt dan nog door). */
+    endgameOutsideAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
     hiderStop: HiderStop | null;
     log: LogEntry[];
@@ -223,6 +227,8 @@ export type RoundResult = {
     pausedMs: number;
     /** Tijdbonussen die bij het einde in de hand zaten. */
     bonusMinutes: number;
+    /** Worpen van willekeurige tijdbonussen (kaart-instantie, oogsom en minuten). */
+    bonusRolls?: { card: string; roll: number; minutes: number }[];
     /** Kaarten in de hand bij het einde (na de ronde zichtbaar voor iedereen). */
     finalHand: string[];
     /** Score = zoektijd + tijdbonussen. */
@@ -303,6 +309,7 @@ export const newRound = (
         moves: [],
         timeTraps: [],
         endgameAt: null,
+        endgameOutsideAt: null,
         hiderStop: null,
         log: [{ at: now, by: null, kind: "round-start" }],
     };
@@ -556,6 +563,30 @@ export const bonusMinutes = (
     ).length;
     return bonuses.reduce((sum, m) => sum + m, 0) + copies * highest;
 };
+
+/**
+ * Gooit de dobbelstenen van de willekeurige tijdbonussen in een hand (bij
+ * het einde van de ronde). De uitkomst wordt bewaard in het resultaat.
+ */
+export const rollRandomBonuses = (
+    content: GameContent,
+    hand: string[],
+    size: GameSize | null,
+) =>
+    hand.flatMap((instance) => {
+        const card = content.cards.find((c) => c.id === cardIdOf(instance));
+        if (card?.effect.kind !== "time-bonus-random") return [];
+        const { dice, sides, minutesPerPip } = card.effect;
+        let roll = 0;
+        for (let i = 0; i < dice; i++) roll += randomInt(sides) + 1;
+        return [
+            {
+                card: instance,
+                roll,
+                minutes: roll * valueForSize(minutesPerPip, size),
+            },
+        ];
+    });
 
 /**
  * Waarde van een time trap als hij op `at` afgaat: de basiswaarde plus een

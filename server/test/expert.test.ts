@@ -7,6 +7,7 @@ import {
     cardsFileSchema,
     rulesSchema,
 } from "../src/content.ts";
+import { updateEndgame, type Fix } from "../src/endgame.ts";
 import {
     addPlayer,
     applyAction,
@@ -45,6 +46,16 @@ const cards = cardsFileSchema.parse({
             { expansion: "pro" },
         ),
         card(
+            "b-rand",
+            "time-bonus",
+            {
+                kind: "time-bonus-random",
+                minutesPerPip: { small: 2, medium: 3, large: 4 },
+                dice: 2,
+            },
+            { expansion: "pro" },
+        ),
+        card(
             "b-pro",
             "time-bonus",
             { kind: "time-bonus", minutes: 3 },
@@ -55,6 +66,7 @@ const cards = cardsFileSchema.parse({
 const cat = { draw: 2, keep: 1, answerMinutes: 5 };
 const rules = rulesSchema.parse({
     hidingMinutes: 30,
+    hidingZone: { radius: 500, unit: "meters" },
     handLimit: 5,
     categories: {
         matching: cat,
@@ -79,6 +91,7 @@ const rules = rulesSchema.parse({
             weather: { draw: 2, keep: 1, answerMinutes: 5 },
         },
         startingEffects: ["veto"],
+        endgame: { cannotAnswer: true, leaveAfterMinutes: 20 },
     },
 });
 const content: Content = {
@@ -276,5 +289,141 @@ test("zonder expert zijn weer-vragen niet mogelijk", () => {
     fails(
         () => s.act(s.anna, { type: "ask-weather", metric: "wind" }, 31),
         /Weer-vragen staan niet/,
+    );
+});
+
+test("willekeurige tijdbonus: de server gooit bij het einde en bewaart de worpen", () => {
+    const s = start(true);
+    s.act(s.anna, { type: "claim-found" }, 31);
+    const game = s.act(s.bram, { type: "confirm-found" }, 32) as Game;
+    assert.equal(game.round!.endedAt !== null, true);
+    // Zonder de kaart in de hand geen worpen.
+    assert.equal(game.results[0].bonusRolls, undefined);
+
+    const t = start(true);
+    t.act(t.bram, { type: "end-hiding" }, 1);
+    const withCard = {
+        ...t.game,
+        round: { ...t.game.round!, hand: ["b-rand#1", "b9#1"] },
+    };
+    const done = applyAction(
+        applyAction(
+            withCard,
+            t.anna,
+            { type: "claim-found" },
+            {
+                content,
+                now: T0 + 5 * MIN,
+            },
+        ),
+        t.bram,
+        { type: "confirm-found" },
+        { content, now: T0 + 6 * MIN },
+    );
+    const result = done.results[0];
+    assert.equal(result.bonusRolls!.length, 1);
+    const [roll] = result.bonusRolls!;
+    assert.ok(roll.roll >= 2 && roll.roll <= 12);
+    // Medium: 3 minuten per oog; plus de vaste bonus van 9 minuten.
+    assert.equal(roll.minutes, roll.roll * 3);
+    assert.equal(result.bonusMinutes, 9 + roll.minutes);
+});
+
+test("een willekeurige tijdbonus speel je niet", () => {
+    const s = start(true);
+    const withCard = {
+        ...s.game,
+        round: { ...s.game.round!, hand: ["b-rand#1"] },
+    };
+    fails(
+        () =>
+            applyAction(
+                withCard,
+                s.bram,
+                { type: "play-card", card: "b-rand#1" },
+                { content, now: T0 + 31 * MIN },
+            ),
+        /tijdbonus speel je niet/,
+    );
+});
+
+/** Endgame: een zoeker binnen of buiten het verstopgebied rond de halte. */
+const endgameGame = () => {
+    const s = start(true);
+    s.act(s.bram, { type: "end-hiding" }, 1);
+    const game: Game = {
+        ...s.game,
+        round: {
+            ...s.game.round!,
+            hiderStop: { lat: 51, lng: 5, name: "Halte" },
+        },
+    };
+    return { s, game };
+};
+const at = (lat: number, minutes: number): Map<string, Fix> =>
+    new Map([["x", { lat, lng: 5, at: T0 + minutes * MIN }]]);
+
+test("expert-endgame stopt pas als de zoekers 20 minuten buiten zijn", () => {
+    const { s, game } = endgameGame();
+    const withSeeker = (g: Game, lat: number, minutes: number) =>
+        updateEndgame(
+            {
+                ...g,
+                players: g.players.map((p) =>
+                    p.id === s.anna ? { ...p, id: "x" } : p,
+                ),
+            },
+            at(lat, minutes),
+            T0 + minutes * MIN,
+        );
+    // Binnen het gebied: de endgame begint.
+    let g = withSeeker(game, 51.0001, 5)!;
+    assert.notEqual(g.round!.endgameAt, null);
+    // Buiten: de endgame loopt door, de klok voor "buiten" start.
+    g = withSeeker(g, 51.1, 6)!;
+    assert.notEqual(g.round!.endgameAt, null);
+    assert.equal(g.round!.endgameOutsideAt, T0 + 6 * MIN);
+    // Na 19 minuten nog niet voorbij.
+    assert.equal(withSeeker(g, 51.1, 25), null);
+    // Na 20 minuten buiten is de endgame voorbij.
+    g = withSeeker(g, 51.1, 26)!;
+    assert.equal(g.round!.endgameAt, null);
+    assert.equal(g.round!.endgameOutsideAt, null);
+});
+
+test("expert-endgame: kan niet beantwoorden telt als antwoord en geeft kaarten", () => {
+    const { s, game } = endgameGame();
+    const g = { ...game, round: { ...game.round!, endgameAt: T0 + 5 * MIN } };
+    const asked = applyAction(
+        applyAction(
+            g,
+            s.anna,
+            { type: "set-questions", questions: [radius(1, 1)] },
+            { content, now: T0 + 6 * MIN },
+        ),
+        s.anna,
+        { type: "ask-question", key: 1 },
+        { content, now: T0 + 7 * MIN },
+    );
+    const done = applyAction(
+        asked,
+        s.bram,
+        { type: "cannot-answer", key: 1 },
+        { content, now: T0 + 8 * MIN },
+    );
+    assert.equal(done.round!.asked[0].cannotAnswer, true);
+    assert.equal(done.round!.offer!.cards.length, 2);
+    // Buiten de endgame mag het niet.
+    fails(
+        () =>
+            applyAction(
+                asked.round!.endgameAt === null
+                    ? asked
+                    : { ...asked, round: { ...asked.round!, endgameAt: null } },
+                s.bram,
+                { type: "cannot-answer", key: 1 },
+                { content, now: T0 + 8 * MIN },
+            ),
+        /alleen in de endgame/,
     );
 });

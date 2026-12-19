@@ -94,11 +94,36 @@ export const updateEndgame = (
         return null;
     }
     const inside = seekerInZone(game, positions, now);
+    // Expert mode: de endgame stopt pas als de zoekers lang genoeg buiten zijn.
+    const leaveAfter = game.content?.expert
+        ? game.content.rules.expert?.endgame?.leaveAfterMinutes
+        : undefined;
+    if (leaveAfter && round.endgameAt !== null) {
+        if (inside) {
+            return round.endgameOutsideAt === null
+                ? null
+                : touch({
+                      ...game,
+                      round: { ...round, endgameOutsideAt: null },
+                  });
+        }
+        if (round.endgameOutsideAt === null) {
+            return touch({
+                ...game,
+                round: { ...round, endgameOutsideAt: now },
+            });
+        }
+        if (now - round.endgameOutsideAt < leaveAfter * 60_000) return null;
+    }
     if (inside === (round.endgameAt !== null)) return null;
     return touch({
         ...game,
         round: log(
-            { ...round, endgameAt: inside ? now : null },
+            {
+                ...round,
+                endgameAt: inside ? now : null,
+                endgameOutsideAt: null,
+            },
             { at: now, by: null, kind: inside ? "endgame" : "endgame-end" },
         ),
     });
