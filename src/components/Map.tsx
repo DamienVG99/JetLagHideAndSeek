@@ -285,6 +285,7 @@ export const Map = ({ className }: { className?: string }) => {
                         q.grid,
                         q.value,
                         q.higher,
+                        q.at,
                         mapGeoData,
                     );
                     if (next) {

@@ -19,6 +19,7 @@ import {
     type WeatherMetricId,
     type WeatherValues,
 } from "@/lib/weather";
+import { inWeatherZone } from "@/maps/questions/weather";
 
 import { cannotAskReason } from "./PhotoQuestions";
 
@@ -83,15 +84,19 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
                         onClick={async () => {
                             setBusy(true);
                             // Het weer op jullie plek gaat automatisch mee.
-                            const [values, grid] = await Promise.all([
+                            const [values, grid, here] = await Promise.all([
                                 weatherHere(),
                                 weatherSnapshot(metric),
+                                currentPosition(),
                             ]);
                             const ok = await sendAction({
                                 type: "ask-weather",
                                 metric,
                                 ...(values ? { values } : {}),
                                 ...(grid ? { grid } : {}),
+                                ...(grid && here
+                                    ? { at: [here.latitude, here.longitude] }
+                                    : {}),
                             });
                             setBusy(false);
                             if (ok === true) onAsked();
@@ -120,6 +125,29 @@ const weatherSnapshot = async (metric: string) => {
     const zone = mapGeoJSON.get();
     if (!zone) return null;
     return fetchWeatherGrid(metric as WeatherMetricId, turf.bbox(zone));
+};
+
+/** Ligt deze plek (de verstopper) binnen de zone die bij het antwoord hoort? */
+const zoneContainsMe = async (
+    key: number,
+    answer: "higher" | "lower" | undefined,
+): Promise<boolean | null> => {
+    const asked = gameState.get()?.round?.asked.find((q) => q.key === key);
+    const value = asked?.metric
+        ? asked.seekerValues?.[asked.metric]
+        : undefined;
+    const position = await currentPosition();
+    if (!asked?.weatherGrid || value === undefined || !answer || !position) {
+        return null;
+    }
+    return inWeatherZone(
+        asked.weatherGrid,
+        value,
+        answer === "higher",
+        asked.weatherAt,
+        position.latitude,
+        position.longitude,
+    );
 };
 
 /** Het weer op de plek van dit toestel (GPS + Open-Meteo), of null. */
@@ -172,10 +200,17 @@ export const WeatherAnswer = ({
             : null;
     const answer = async (value?: "higher" | "lower") => {
         setBusy(true);
+        // Past de zone van de momentopname bij jullie plek? Zo niet, dan
+        // tekenen we hem niet: een grove schatting mag nooit tegenspreken.
+        const zoneOk = await zoneContainsMe(
+            questionKey,
+            value ?? automatic ?? undefined,
+        );
         const ok = await sendAction({
             type: "answer-weather",
             key: questionKey,
             ...(value ? { answer: value } : {}),
+            ...(zoneOk === false ? { zoneOk } : {}),
             ...(mine && mine !== "loading" ? { values: mine } : {}),
         });
         setBusy(false);

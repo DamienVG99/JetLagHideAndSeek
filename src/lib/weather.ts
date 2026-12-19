@@ -88,7 +88,7 @@ export const fetchWeather = async (
 };
 
 /** Aantal rasterpunten per zijde van de momentopname over het speelgebied. */
-const GRID_SIDE = 8;
+const GRID_SIDE = 10;
 
 /**
  * Momentopname van één soort weer over het speelgebied (`bbox` = west, zuid,
