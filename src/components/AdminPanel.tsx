@@ -43,7 +43,14 @@ type CardForm = {
     /** Uitbreiding; leeg = basisspel. */
     expansion?: string;
 };
-type ExpansionForm = { id: string; name: string };
+type ExpansionForm = {
+    id: string;
+    name: string;
+    /** Expert mode: de regels uit `expert` in rules.json gelden. */
+    expert?: boolean;
+    /** Basiskaarten die uit het deck gaan zolang de uitbreiding aan staat. */
+    removeBase?: { type: string; minutes?: number }[];
+};
 
 const SIZE_LABELS = {
     small: t("Small game"),
@@ -182,6 +189,54 @@ const NumberField = ({
         />
     </label>
 );
+
+/** Geavanceerd: een stuk JSON bewerken (voor velden die het formulier niet kent). */
+const JsonField = ({
+    label,
+    help,
+    value,
+    onChange,
+}: {
+    label: string;
+    help?: string;
+    value: unknown;
+    onChange: (value: any) => void;
+}) => {
+    const [text, setText] = useState(JSON.stringify(value ?? {}, null, 2));
+    const [error, setError] = useState(false);
+    return (
+        <label className="flex flex-col gap-1 text-sm">
+            {label}
+            {help && (
+                <span className="text-xs text-muted-foreground">{help}</span>
+            )}
+            <textarea
+                className={cn(
+                    "min-h-24 rounded-md border border-input bg-background p-2 font-mono text-xs",
+                    error && "border-red-500",
+                )}
+                value={text}
+                spellCheck={false}
+                onChange={(e) => {
+                    setText(e.target.value);
+                    try {
+                        onChange(JSON.parse(e.target.value || "{}"));
+                        setError(false);
+                    } catch {
+                        setError(true);
+                    }
+                }}
+            />
+            {error && (
+                <span className="text-xs text-red-500">
+                    {t(
+                        "This is not valid JSON yet; the last valid version is kept.",
+                    )}
+                </span>
+            )}
+        </label>
+    );
+};
 
 const CheckField = ({
     label,
@@ -830,6 +885,41 @@ const CardEditor = ({
                     onChange={(castingCost) => set({ castingCost })}
                 />
             )}
+            {kind === "curse" && (
+                <details className="rounded-md border border-input p-2">
+                    <summary className="cursor-pointer text-sm font-semibold">
+                        {t("Expert mode and advanced fields (JSON)")}
+                    </summary>
+                    <div className="flex flex-col gap-2 pt-2">
+                        <JsonField
+                            label={t("Effect")}
+                            help={t(
+                                "Also holds the Expert fields: banAfterNo, resolution, secretQuestion, onlyCategories, repeatReward, rewardMods, handBonus, deckOnly, searchDeck, perStation.",
+                            )}
+                            value={card.effect}
+                            onChange={(effect) =>
+                                set({
+                                    effect: { ...effect, kind: "curse" },
+                                })
+                            }
+                        />
+                        <JsonField
+                            label={t("Casting cost")}
+                            help={t(
+                                "Also the Expert kinds: discard-bonus-minutes, discard-random, reduce-hand, questions-answered, and discard-hand with except. Empty object = none.",
+                            )}
+                            value={card.castingCost ?? {}}
+                            onChange={(castingCost) =>
+                                set({
+                                    castingCost: castingCost?.kind
+                                        ? castingCost
+                                        : undefined,
+                                })
+                            }
+                        />
+                    </div>
+                </details>
+            )}
             <VariablesEditor
                 variables={card.variables}
                 onChange={(variables) => set({ variables })}
@@ -1015,6 +1105,300 @@ const ZoneRadiusField = ({
     </div>
 );
 
+const EXPERT_CATEGORIES = [
+    "matching",
+    "measuring",
+    "radius",
+    "thermometer",
+    "tentacles",
+    "photo",
+    "weather",
+] as const;
+const CATEGORY_NAMES: Record<string, string> = {
+    matching: t("Matching"),
+    measuring: t("Measuring"),
+    radius: t("Radius"),
+    thermometer: t("Thermometer"),
+    tentacles: t("Tentacles"),
+    photo: t("Photo"),
+    weather: t("Weather"),
+};
+const STARTING_EFFECTS = [
+    "veto",
+    "randomize",
+    "duplicate",
+    "move",
+    "discard-draw",
+    "expand-hand",
+] as const;
+
+/** Regels voor Expert mode (de uitbreiding met "Expert mode" aangevinkt bij de kaarten). */
+const ExpertRulesEditor = ({
+    expert,
+    onChange,
+}: {
+    expert: any;
+    onChange: (expert: any) => void;
+}) => {
+    const e = expert ?? {};
+    const set = (changes: Record<string, unknown>) => {
+        const next = { ...e, ...changes };
+        for (const key of Object.keys(next)) {
+            if (next[key] === undefined) delete next[key];
+        }
+        onChange(Object.keys(next).length ? next : undefined);
+    };
+    const setCategory = (
+        category: string,
+        changes: Record<string, unknown>,
+    ) => {
+        const categories = {
+            ...e.categories,
+            [category]: { ...e.categories?.[category], ...changes },
+        };
+        const row = categories[category];
+        for (const key of Object.keys(row)) {
+            if (row[key] === undefined) delete row[key];
+        }
+        if (!Object.keys(row).length) delete categories[category];
+        set({
+            categories: Object.keys(categories).length ? categories : undefined,
+        });
+    };
+    const toggle = (list: string[] | undefined, value: string) =>
+        (list ?? []).includes(value)
+            ? (list ?? []).filter((v) => v !== value)
+            : [...(list ?? []), value];
+    return (
+        <details className="flex flex-col gap-2 rounded-md border border-input p-2">
+            <summary className="cursor-pointer font-semibold">
+                {t("Expert mode")}
+            </summary>
+            <div className="flex flex-col gap-3 pt-2">
+                <p className="text-xs text-muted-foreground">
+                    {t(
+                        "Only applies when an expansion with “Expert mode” ticked (on the Cards tab) is on in the lobby. Only fill in what differs from the general rules.",
+                    )}
+                </p>
+                <NumberField
+                    label={t("Hand limit in Expert mode")}
+                    optional
+                    value={e.handLimit}
+                    onChange={(handLimit) => set({ handLimit })}
+                />
+                <label className="flex items-center gap-2 text-sm">
+                    <input
+                        type="checkbox"
+                        checked={e.noRepeat ?? true}
+                        onChange={(ev) =>
+                            set({
+                                noRepeat: ev.target.checked ? undefined : false,
+                            })
+                        }
+                    />
+                    {t("Questions cannot be asked again until all are used")}
+                </label>
+                <fieldset className="flex flex-col gap-1 text-sm">
+                    <legend>
+                        {t("Categories that do not exist in Expert mode")}
+                    </legend>
+                    <div className="flex flex-wrap gap-3">
+                        {EXPERT_CATEGORIES.map((c) => (
+                            <label key={c} className="flex items-center gap-1">
+                                <input
+                                    type="checkbox"
+                                    checked={(
+                                        e.removeCategories ?? []
+                                    ).includes(c)}
+                                    onChange={() => {
+                                        const next = toggle(
+                                            e.removeCategories,
+                                            c,
+                                        );
+                                        set({
+                                            removeCategories: next.length
+                                                ? next
+                                                : undefined,
+                                        });
+                                    }}
+                                />
+                                {CATEGORY_NAMES[c]}
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1 text-sm">
+                    <legend>
+                        {t(
+                            "The hiders start every round with a card with this effect",
+                        )}
+                    </legend>
+                    <div className="flex flex-wrap gap-3">
+                        {STARTING_EFFECTS.map((c) => (
+                            <label key={c} className="flex items-center gap-1">
+                                <input
+                                    type="checkbox"
+                                    checked={(e.startingEffects ?? []).includes(
+                                        c,
+                                    )}
+                                    onChange={() => {
+                                        const next = toggle(
+                                            e.startingEffects,
+                                            c,
+                                        );
+                                        set({
+                                            startingEffects: next.length
+                                                ? next
+                                                : undefined,
+                                        });
+                                    }}
+                                />
+                                {EFFECTS[c as EffectKind] ?? c}
+                            </label>
+                        ))}
+                    </div>
+                </fieldset>
+                <fieldset className="flex flex-col gap-1 text-sm">
+                    <legend>{t("Endgame")}</legend>
+                    <label className="flex items-center gap-2">
+                        <input
+                            type="checkbox"
+                            checked={!!e.endgame?.cannotAnswer}
+                            onChange={(ev) =>
+                                set({
+                                    endgame: cleanObject({
+                                        ...e.endgame,
+                                        cannotAnswer:
+                                            ev.target.checked || undefined,
+                                    }),
+                                })
+                            }
+                        />
+                        {t("“Cannot answer” is valid and still gives cards")}
+                    </label>
+                    <NumberField
+                        label={t(
+                            "The endgame only ends after the seekers were outside for this many minutes (empty = right away)",
+                        )}
+                        optional
+                        value={e.endgame?.leaveAfterMinutes}
+                        onChange={(leaveAfterMinutes) =>
+                            set({
+                                endgame: cleanObject({
+                                    ...e.endgame,
+                                    leaveAfterMinutes,
+                                }),
+                            })
+                        }
+                    />
+                </fieldset>
+                <div className="flex flex-col gap-2">
+                    <h4 className="text-sm font-semibold">
+                        {t("Question categories in Expert mode")}
+                    </h4>
+                    <p className="text-xs text-muted-foreground">
+                        {t(
+                            "Empty fields use the general rules. Weather needs all three of draw, keep and answer time. “No” draw/keep is what the hiders get when the answer is no.",
+                        )}
+                    </p>
+                    {EXPERT_CATEGORIES.filter(
+                        (c) => !(e.removeCategories ?? []).includes(c),
+                    ).map((category) => {
+                        const c = e.categories?.[category] ?? {};
+                        return (
+                            <div key={category} className="flex flex-col gap-1">
+                                <span className="text-sm font-semibold">
+                                    {CATEGORY_NAMES[category]}
+                                </span>
+                                <div className="grid grid-cols-3 gap-2">
+                                    <NumberField
+                                        label={t("Draw")}
+                                        optional
+                                        value={c.draw}
+                                        onChange={(draw) =>
+                                            setCategory(category, { draw })
+                                        }
+                                    />
+                                    <NumberField
+                                        label={t("Keep")}
+                                        optional
+                                        value={c.keep}
+                                        onChange={(keep) =>
+                                            setCategory(category, { keep })
+                                        }
+                                    />
+                                    <NumberField
+                                        label={t("Answer time (min)")}
+                                        optional
+                                        value={c.answerMinutes}
+                                        onChange={(answerMinutes) =>
+                                            setCategory(category, {
+                                                answerMinutes,
+                                            })
+                                        }
+                                    />
+                                    <NumberField
+                                        label={t("Draw on “no”")}
+                                        optional
+                                        value={c.noDraw}
+                                        onChange={(noDraw) =>
+                                            setCategory(category, { noDraw })
+                                        }
+                                    />
+                                    <NumberField
+                                        label={t("Keep on “no”")}
+                                        optional
+                                        value={c.noKeep}
+                                        onChange={(noKeep) =>
+                                            setCategory(category, { noKeep })
+                                        }
+                                    />
+                                </div>
+                            </div>
+                        );
+                    })}
+                </div>
+                <JsonField
+                    label={t(
+                        "Question menu in Expert mode (replaces the general menu)",
+                    )}
+                    help={t(
+                        "Same format as the question menu above, plus weather: [{ metric, sizes }]. Empty object = use the general menu.",
+                    )}
+                    value={e.questionMenu ?? {}}
+                    onChange={(questionMenu) =>
+                        set({
+                            questionMenu: Object.keys(questionMenu ?? {}).length
+                                ? questionMenu
+                                : undefined,
+                        })
+                    }
+                />
+                <JsonField
+                    label={t("Differences per game size in Expert mode")}
+                    help={t(
+                        "Same format as the game sizes below (hidingMinutes, handLimit, categories). Empty object = none.",
+                    )}
+                    value={e.sizes ?? {}}
+                    onChange={(sizes) =>
+                        set({
+                            sizes: Object.keys(sizes ?? {}).length
+                                ? sizes
+                                : undefined,
+                        })
+                    }
+                />
+            </div>
+        </details>
+    );
+};
+
+/** Verwijdert lege velden; geeft undefined als er niets overblijft. */
+const cleanObject = (o: Record<string, unknown>) => {
+    const entries = Object.entries(o).filter(([, v]) => v !== undefined);
+    return entries.length ? Object.fromEntries(entries) : undefined;
+};
+
 const RulesEditor = ({
     rules,
     onChange,
@@ -1193,6 +1577,11 @@ const RulesEditor = ({
             <QuestionMenuEditor
                 value={rules.questionMenu}
                 onChange={(questionMenu) => set({ questionMenu })}
+            />
+
+            <ExpertRulesEditor
+                expert={rules.expert}
+                onChange={(expert) => set({ expert })}
             />
 
             <div className="flex flex-col gap-2">
@@ -1434,49 +1823,98 @@ const ExpansionsEditor = ({
                     .filter((c) => c.expansion === expansion.id)
                     .reduce((n, c) => n + (c.count || 0), 0);
                 return (
-                    <div key={expansion.id} className="flex items-center gap-2">
-                        <RawInput
-                            value={expansion.name}
-                            onChange={(e) =>
-                                setExpansions(
-                                    expansions.map((x, j) =>
-                                        j === i
-                                            ? { ...x, name: e.target.value }
-                                            : x,
-                                    ),
-                                )
-                            }
-                        />
-                        <span className="whitespace-nowrap text-xs text-muted-foreground">
-                            {count} cards
-                        </span>
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                                if (
-                                    confirm(
-                                        t(
-                                            'Remove "{name}"? Its cards move to the base game.',
-                                            { name: expansion.name },
+                    <div key={expansion.id} className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                            <RawInput
+                                value={expansion.name}
+                                onChange={(e) =>
+                                    setExpansions(
+                                        expansions.map((x, j) =>
+                                            j === i
+                                                ? { ...x, name: e.target.value }
+                                                : x,
                                         ),
                                     )
-                                ) {
-                                    setExpansions(
-                                        expansions.filter((_, j) => j !== i),
-                                    );
-                                    setCards(
-                                        cards.map((c) =>
-                                            c.expansion === expansion.id
-                                                ? { ...c, expansion: undefined }
-                                                : c,
-                                        ),
-                                    );
                                 }
-                            }}
-                        >
-                            ✕
-                        </Button>
+                            />
+                            <span className="whitespace-nowrap text-xs text-muted-foreground">
+                                {count} cards
+                            </span>
+                            <label className="flex items-center gap-1 whitespace-nowrap text-xs">
+                                <input
+                                    type="checkbox"
+                                    checked={!!expansion.expert}
+                                    onChange={(e) =>
+                                        setExpansions(
+                                            expansions.map((x, j) =>
+                                                j === i
+                                                    ? {
+                                                          ...x,
+                                                          expert:
+                                                              e.target
+                                                                  .checked ||
+                                                              undefined,
+                                                      }
+                                                    : x,
+                                            ),
+                                        )
+                                    }
+                                />
+                                {t("Expert mode")}
+                            </label>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    if (
+                                        confirm(
+                                            t(
+                                                'Remove "{name}"? Its cards move to the base game.',
+                                                { name: expansion.name },
+                                            ),
+                                        )
+                                    ) {
+                                        setExpansions(
+                                            expansions.filter(
+                                                (_, j) => j !== i,
+                                            ),
+                                        );
+                                        setCards(
+                                            cards.map((c) =>
+                                                c.expansion === expansion.id
+                                                    ? {
+                                                          ...c,
+                                                          expansion: undefined,
+                                                      }
+                                                    : c,
+                                            ),
+                                        );
+                                    }
+                                }}
+                            >
+                                ✕
+                            </Button>
+                        </div>
+                        {expansion.expert && (
+                            <RemoveBaseEditor
+                                rows={expansion.removeBase ?? []}
+                                onChange={(removeBase) =>
+                                    setExpansions(
+                                        expansions.map((x, j) =>
+                                            j === i
+                                                ? {
+                                                      ...x,
+                                                      removeBase:
+                                                          removeBase.length
+                                                              ? removeBase
+                                                              : undefined,
+                                                  }
+                                                : x,
+                                        ),
+                                    )
+                                }
+                            />
+                        )}
                     </div>
                 );
             })}
@@ -1505,6 +1943,78 @@ const ExpansionsEditor = ({
         </div>
     );
 };
+
+const RemoveBaseEditor = ({
+    rows,
+    onChange,
+}: {
+    rows: { type: string; minutes?: number }[];
+    onChange: (rows: { type: string; minutes?: number }[]) => void;
+}) => (
+    <div className="ml-2 flex flex-col gap-1 rounded-md border border-input p-2 text-xs">
+        <span className="font-semibold">
+            {t("Base cards removed from the deck in Expert mode")}
+        </span>
+        {rows.map((row, i) => (
+            <div key={i} className="flex items-center gap-2">
+                <select
+                    className="h-9 rounded-md border border-input bg-background px-2"
+                    value={row.type}
+                    onChange={(e) =>
+                        onChange(
+                            rows.map((r, j) =>
+                                j === i
+                                    ? {
+                                          type: e.target.value,
+                                          minutes:
+                                              e.target.value === "time-bonus"
+                                                  ? r.minutes
+                                                  : undefined,
+                                      }
+                                    : r,
+                            ),
+                        )
+                    }
+                >
+                    <option value="curse">{t("Curse")}</option>
+                    <option value="time-bonus">{t("Time bonus")}</option>
+                    <option value="powerup">{t("Powerup")}</option>
+                </select>
+                {row.type === "time-bonus" && (
+                    <NumberField
+                        label={t(
+                            "Only bonuses of this many minutes (empty = all)",
+                        )}
+                        optional
+                        step={0.5}
+                        value={row.minutes}
+                        onChange={(minutes) =>
+                            onChange(
+                                rows.map((r, j) =>
+                                    j === i ? { ...r, minutes } : r,
+                                ),
+                            )
+                        }
+                    />
+                )}
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                >
+                    ✕
+                </Button>
+            </div>
+        ))}
+        <Button
+            size="sm"
+            variant="outline"
+            onClick={() => onChange([...rows, { type: "curse" }])}
+        >
+            {t("Add")}
+        </Button>
+    </div>
+);
 
 const CardsTab = ({ password }: { password: string }) => {
     const file = useFile(password, "cards.json");
