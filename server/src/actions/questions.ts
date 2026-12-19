@@ -16,6 +16,7 @@ import {
     log,
     lateRules,
     mergeQuestions,
+    isNoAnswer,
     parseAnswer,
     questionSubject,
     requireQuestionAllowed,
@@ -37,6 +38,7 @@ const finishAnswer = (
     now: number,
     patch: ((question: any) => any) | null,
     photo?: AskedQuestion["photo"],
+    extra: Partial<AskedQuestion> = {},
 ): Game => {
     const round = game.round!;
     const late = now > asked.deadline;
@@ -60,12 +62,18 @@ const finishAnswer = (
             .some(
                 (q) => q.subject === asked.subject && !q.vetoed && !q.expired,
             );
+    // (In Expert mode kan dat niet: vragen mogen daar niet opnieuw.)
     const factor = repeated ? 2 : 1;
+    // Expert mode: een "nee" levert meer op (noDraw/noKeep).
+    const noReward =
+        !!extra.no &&
+        categoryRules.noDraw !== undefined &&
+        categoryRules.noKeep !== undefined;
+    const draw = noReward ? categoryRules.noDraw! : categoryRules.draw;
+    const keep = noReward ? categoryRules.noKeep! : categoryRules.keep;
     // Extra trekken (curse): meer getrokken, maar even veel te houden.
-    const extra = round.extraDraw?.left ? round.extraDraw.draw : 0;
-    const drawn = noCards
-        ? []
-        : round.deck.slice(0, categoryRules.draw * factor + extra);
+    const extraDraw = round.extraDraw?.left ? round.extraDraw.draw : 0;
+    const drawn = noCards ? [] : round.deck.slice(0, draw * factor + extraDraw);
     let next: Round = {
         ...round,
         pendingKey: null,
@@ -76,14 +84,20 @@ const finishAnswer = (
                 : null,
         asked: round.asked.map((q) =>
             q.key === asked.key
-                ? { ...q, answeredAt: now, late, ...(photo ? { photo } : {}) }
+                ? {
+                      ...q,
+                      answeredAt: now,
+                      late,
+                      ...(photo ? { photo } : {}),
+                      ...extra,
+                  }
                 : q,
         ),
         deck: round.deck.slice(drawn.length),
         offer: drawn.length
             ? {
                   cards: drawn,
-                  keep: Math.min(categoryRules.keep * factor, drawn.length),
+                  keep: Math.min(keep * factor, drawn.length),
                   questionKey: asked.key,
               }
             : null,
@@ -132,7 +146,15 @@ export const answerPhoto = (
 
 export type QuestionAction = Extract<
     Action,
-    { type: "set-questions" | "ask-question" | "ask-photo" | "answer-question" }
+    {
+        type:
+            | "set-questions"
+            | "ask-question"
+            | "ask-photo"
+            | "answer-question"
+            | "ask-weather"
+            | "answer-weather";
+    }
 >;
 
 /** Vragen stellen en beantwoorden. */
@@ -189,7 +211,7 @@ export const questionAction = (
             // Dezelfde vraag mag vaker: de verstopper krijgt dan gewoon opnieuw
             // kaarten. `subject` blijft bewaard voor het logboek en randomize.
             const subject = questionSubject(question);
-            requireQuestionAllowed(round, category, subject, now);
+            requireQuestionAllowed(round, category, subject, now, content);
             const asked = {
                 key: action.key,
                 category,
@@ -260,12 +282,10 @@ export const questionAction = (
                     "Zelf een foto-vraag typen staat uit: kies er een uit de lijst",
                 );
             }
-            requireQuestionAllowed(round, "photo", subject, now);
+            requireQuestionAllowed(round, "photo", subject, now, game.content!);
             // Foto-vragen staan niet in de kaart-app; ze krijgen een eigen
             // (negatieve) sleutel, zodat ze nooit botsen met kaartvragen.
-            const key = -(
-                round.asked.filter((q) => q.category === "photo").length + 1
-            );
+            const key = -(round.asked.filter((q) => q.key < 0).length + 1);
             const asked: AskedQuestion = {
                 key,
                 category: "photo",
@@ -299,11 +319,84 @@ export const questionAction = (
                     "Een foto-vraag beantwoord je met een foto",
                 );
             }
+            if (asked.category === "weather") {
+                throw new GameError(
+                    "Een weer-vraag beantwoord je met 'answer-weather'",
+                );
+            }
             const { field, value } = parseAnswer(asked.category, action.answer);
-            return finishAnswer(game, me, asked, now, (q) => ({
-                ...q,
-                data: { ...q.data, [field]: value, hidden: false, drag: false },
-            }));
+            return finishAnswer(
+                game,
+                me,
+                asked,
+                now,
+                (q) => ({
+                    ...q,
+                    data: {
+                        ...q.data,
+                        [field]: value,
+                        hidden: false,
+                        drag: false,
+                    },
+                }),
+                undefined,
+                { no: isNoAnswer(asked.category, value) },
+            );
+        }
+
+        case "ask-weather": {
+            const round = requireRound(game);
+            requireCanAsk(game, round, me, now);
+            const content = game.content!;
+            const categoryRules = content.rules.categories.weather;
+            if (!categoryRules) {
+                throw new GameError(
+                    "Weer-vragen staan niet in de regels van dit spel",
+                );
+            }
+            const menu = content.rules.questionMenu?.weather ?? [];
+            if (menu.length && !menu.some((q) => q.metric === action.metric)) {
+                throw new GameError("Deze weer-vraag staat niet in het menu");
+            }
+            const subject = `weather:${action.metric}`;
+            requireQuestionAllowed(round, "weather", subject, now, content);
+            // Net als foto-vragen: eigen (negatieve) sleutel, los van de kaart-app.
+            const key = -(round.asked.filter((q) => q.key < 0).length + 1);
+            const asked: AskedQuestion = {
+                key,
+                category: "weather",
+                subject,
+                metric: action.metric,
+                askedBy: me.id,
+                askedAt: now,
+                deadline: now + categoryRules.answerMinutes * 60_000,
+                answeredAt: null,
+                late: false,
+            };
+            return touch({
+                ...game,
+                round: log(
+                    {
+                        ...rerollCategories(round, content.rules, now),
+                        pendingKey: key,
+                        asked: [...round.asked, asked],
+                    },
+                    { at: now, by: me.id, kind: "ask", questionKey: key },
+                ),
+            });
+        }
+
+        case "answer-weather": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            const asked = requireOpenQuestion(round, action.key);
+            if (asked.category !== "weather") {
+                throw new GameError("Dit is geen weer-vraag");
+            }
+            // Bij gelijke waarden kiest de verstopper zelf hoger of lager.
+            return finishAnswer(game, me, asked, now, null, undefined, {
+                weather: action.answer,
+            });
         }
     }
 };

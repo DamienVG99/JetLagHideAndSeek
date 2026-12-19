@@ -291,6 +291,47 @@ Terugzetten (stop eerst de stack):
 docker run --rm -v jetlag_data:/data -v "$PWD":/backup alpine tar xzf /backup/jetlag-data.tgz -C /data
 ```
 
+## Expert mode
+
+Expert mode is een uitbreiding in `cards.json` met `"expert": true`. Staat die uitbreiding in de lobby aan, dan gelden de regels onder `expert` in `rules.json` en vervalt een deel van het basisdeck. De getallen en kaarten voer je zelf in (Cards en Rules op `/admin`, of in de ruwe JSON).
+
+In `cards.json`:
+
+```json
+"expansions": [
+    {
+        "id": "expert",
+        "name": "Expert",
+        "expert": true,
+        "removeBase": [{ "type": "curse" }, { "type": "time-bonus", "minutes": 5 }]
+    }
+]
+```
+
+`removeBase` haalt basiskaarten uit het deck zolang de uitbreiding aan staat (alle curses, of tijdbonussen van een bepaald aantal minuten). Kaarten van de uitbreiding zelf krijgen `"expansion": "expert"`.
+
+In `rules.json` (alleen wat afwijkt):
+
+```json
+"expert": {
+    "handLimit": 6,
+    "removeCategories": ["measuring", "tentacles"],
+    "categories": {
+        "radius": { "noDraw": 4, "noKeep": 2 },
+        "weather": { "draw": 2, "keep": 1, "answerMinutes": 5 }
+    },
+    "questionMenu": { "...": "vervangt het vragenmenu" },
+    "sizes": { "small": { "categories": {} } },
+    "noRepeat": true,
+    "startingEffects": ["veto"]
+}
+```
+
+- `noDraw`/`noKeep`: wat de verstopper trekt en houdt bij het antwoord "nee" (Radar, Thermometer, Matching).
+- `weather`: nieuwe categorie; de zoekers kiezen een soort (temperatuur, wind, luchtkwaliteit, kans op regen, luchtvochtigheid) en de verstoppers antwoorden hoger of lager. Een lege `questionMenu.weather` betekent alle soorten.
+- `noRepeat`: een vraag mag niet opnieuw tot alle vragen van de categorie uit het menu gesteld zijn.
+- `startingEffects`: de verstoppers beginnen elke ronde met een kaart met dit effect (de server haalt hem uit het deck).
+
 ## Foto-vragen
 
 Zoekers kunnen een foto-vraag stellen (uit het vragenmenu of vrije tekst); de verstoppers beantwoorden die met een foto (jpeg, png of webp, maximaal 5 MB; de app verkleint hem eerst). Zet daarvoor een categorie `photo` in `rules.json` met `draw`, `keep` en `answerMinutes`, net als bij de andere vragen. Zonder die categorie zijn foto-vragen uit. Op de beheerpagina staat `photo` als optionele categorie onder "Per vraagcategorie".

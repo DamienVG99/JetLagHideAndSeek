@@ -30,6 +30,8 @@ export type QuestionMenu = {
         answerMinutes?: number | Record<GameSize, number>;
     } & Sizes)[];
     customPhoto: boolean;
+    /** Expert mode: leeg = alle soorten weer-vragen. */
+    weather?: ({ metric: string } & Sizes)[];
 };
 
 /** Categorieën met kaartvragen in het menu (foto staat apart). */

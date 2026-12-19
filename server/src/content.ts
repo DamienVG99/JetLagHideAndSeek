@@ -19,7 +19,17 @@ export const APP_CATEGORIES = [
     "thermometer",
     "tentacles",
 ] as const;
-export const CATEGORIES = [...APP_CATEGORIES, "photo"] as const;
+/** Weer-vragen (alleen Expert mode) en foto-vragen staan niet in de kaart-app. */
+export const CATEGORIES = [...APP_CATEGORIES, "photo", "weather"] as const;
+/** Waar een weer-vraag over gaat; "hoger of lager" dan bij de zoekers. */
+export const WEATHER_METRICS = [
+    "temperature",
+    "wind",
+    "air-quality",
+    "rain-chance",
+    "humidity",
+] as const;
+export type WeatherMetric = (typeof WEATHER_METRICS)[number];
 export type Category = (typeof CATEGORIES)[number];
 
 const variableName = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_]*$/);
@@ -393,7 +403,32 @@ const slugId = z
 
 /** Uitbreiding van het spel: een eigen set kaarten die per spel aan/uit kan. */
 export const expansionSchema = z
-    .object({ id: slugId, name: z.string().trim().min(1) })
+    .object({
+        id: slugId,
+        name: z.string().trim().min(1),
+        /**
+         * Expert mode: als deze uitbreiding aan staat, gelden de regels uit
+         * `expert` in rules.json en vervalt het basisdeck zoals `removeBase`
+         * zegt.
+         */
+        expert: z.boolean().default(false),
+        /**
+         * Kaarten van het basisspel die uit het deck gaan zolang deze
+         * uitbreiding aan staat (bijv. alle curses, of tijdbonussen van een
+         * bepaald aantal minuten).
+         */
+        removeBase: z
+            .array(
+                z
+                    .object({
+                        type: z.enum(CARD_TYPES),
+                        /** Alleen tijdbonussen van dit aantal minuten (voor welke grootte dan ook). */
+                        minutes: positive.optional(),
+                    })
+                    .strict(),
+            )
+            .default([]),
+    })
     .strict();
 export type Expansion = z.infer<typeof expansionSchema>;
 
@@ -451,15 +486,40 @@ const categoryRulesObject = z
         keep: count,
         /** Tijd om te antwoorden. */
         answerMinutes: positive,
+        /**
+         * Bij het antwoord "nee" (Expert mode: Matching, Radar, Thermometer)
+         * trekt en houdt de verstopper dit in plaats van draw/keep.
+         */
+        noDraw: count.optional(),
+        noKeep: count.optional(),
     })
     .strict();
-const categoryRulesSchema = categoryRulesObject.refine(
-    (r) => r.keep <= r.draw,
-    {
-        message: "keep mag niet groter zijn dan draw",
-        path: ["keep"],
-    },
-);
+const categoryRulesSchema = categoryRulesObject.superRefine((r, ctx) => {
+    if (r.keep > r.draw) {
+        ctx.addIssue({
+            code: "custom",
+            message: "keep mag niet groter zijn dan draw",
+            path: ["keep"],
+        });
+    }
+    if ((r.noDraw === undefined) !== (r.noKeep === undefined)) {
+        ctx.addIssue({
+            code: "custom",
+            message: "noDraw en noKeep horen bij elkaar",
+            path: ["noDraw"],
+        });
+    } else if (
+        r.noDraw !== undefined &&
+        r.noKeep !== undefined &&
+        r.noKeep > r.noDraw
+    ) {
+        ctx.addIssue({
+            code: "custom",
+            message: "noKeep mag niet groter zijn dan noDraw",
+            path: ["noKeep"],
+        });
+    }
+});
 
 /** Straal van het verstopgebied rond een station of halte. */
 export const hidingZoneSchema = z
@@ -617,6 +677,18 @@ export const questionMenuSchema = z
             .max(100)
             .default([]),
         photo: z.array(photoQuestionSchema).max(200).default([]),
+        /** Weer-vragen; leeg = alle soorten (temperatuur, wind, ...) mogen. */
+        weather: z
+            .array(
+                z
+                    .object({
+                        metric: z.enum(WEATHER_METRICS),
+                        sizes: presetSizes,
+                    })
+                    .strict(),
+            )
+            .max(20)
+            .default([]),
         /** Zoekers mogen ook zelf een foto-vraag intypen. */
         customPhoto: z.boolean().default(true),
     })
@@ -642,7 +714,48 @@ const MENU_LISTS = [
     "matching",
     "measuring",
     "photo",
+    "weather",
 ] as const;
+
+/**
+ * Expert mode (uitbreiding met `expert: true` in cards.json): afwijkingen op
+ * de gewone regels. Alleen wat hier staat verandert; de getallen voert de
+ * beheerder zelf in.
+ */
+export const expertRulesSchema = z
+    .object({
+        handLimit: z.number().int().positive().optional(),
+        /** Per categorie alleen wat afwijkt; een nieuwe categorie (weer) moet volledig zijn. */
+        categories: z
+            .record(z.enum(CATEGORIES), categoryRulesObject.partial())
+            .optional(),
+        /** Categorieën die niet meer bestaan (bijv. measuring en tentacles). */
+        removeCategories: z.array(z.enum(CATEGORIES)).default([]),
+        /** Vervangt het vragenmenu (de lijsten per spelgrootte horen daar). */
+        questionMenu: questionMenuSchema.optional(),
+        /** Afwijkingen per spelgrootte, over die van de gewone regels heen. */
+        sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
+        /** Vragen mogen niet opnieuw, tot alle vragen van de categorie gesteld zijn. */
+        noRepeat: z.boolean().default(true),
+        /**
+         * Effecten van kaarten waarmee de verstoppers elke ronde beginnen
+         * (de server haalt er per effect één uit het deck), bijv. "veto".
+         */
+        startingEffects: z
+            .array(
+                z.enum([
+                    "veto",
+                    "randomize",
+                    "duplicate",
+                    "move",
+                    "discard-draw",
+                    "expand-hand",
+                ]),
+            )
+            .default([]),
+    })
+    .strict();
+export type ExpertRules = z.infer<typeof expertRulesSchema>;
 
 export const rulesSchema = z
     .object({
@@ -667,9 +780,26 @@ export const rulesSchema = z
         questionMenu: questionMenuSchema.optional(),
         /** Afwijkingen per spelgrootte; de spelleider kiest de grootte. */
         sizes: z.record(z.enum(GAME_SIZES), sizeRulesSchema).optional(),
+        /** Regels voor Expert mode (zie `expert` bij de uitbreidingen). */
+        expert: expertRulesSchema.optional(),
     })
     .strict()
     .superRefine((rules, ctx) => {
+        if (rules.expert) {
+            const merged = mergeCategories(rules, rules.expert);
+            for (const [name, value] of Object.entries(merged)) {
+                const parsed = categoryRulesSchema.safeParse(value);
+                if (!parsed.success) {
+                    for (const issue of parsed.error.issues) {
+                        ctx.addIssue({
+                            code: "custom",
+                            path: ["expert", "categories", name, ...issue.path],
+                            message: issue.message,
+                        });
+                    }
+                }
+            }
+        }
         for (const category of APP_CATEGORIES) {
             if (!rules.categories[category]) {
                 ctx.addIssue({
@@ -712,6 +842,86 @@ export const rulesSchema = z
         }
     });
 export type Rules = z.infer<typeof rulesSchema>;
+
+const mergeCategories = (
+    rules: Pick<Rules, "categories">,
+    expert: Pick<ExpertRules, "categories" | "removeCategories">,
+) => {
+    const merged: Record<string, unknown> = { ...rules.categories };
+    for (const [name, changes] of Object.entries(expert.categories ?? {})) {
+        merged[name] = { ...(merged[name] as object), ...changes };
+    }
+    for (const name of expert.removeCategories) delete merged[name];
+    return merged as Rules["categories"];
+};
+
+/**
+ * De regels van Expert mode: de gewone regels met `expert` erover. Het
+ * resultaat blijft `expert` bevatten (voor startkaarten en dergelijke).
+ */
+export const applyExpert = (rules: Rules): Rules => {
+    const expert = rules.expert;
+    if (!expert) return rules;
+    const categories = mergeCategories(rules, expert);
+    const sizes: Rules["sizes"] = { ...rules.sizes };
+    for (const [size, changes] of Object.entries(expert.sizes ?? {})) {
+        const base = sizes[size as GameSize] ?? {};
+        sizes[size as GameSize] = {
+            ...base,
+            ...changes,
+            categories: Object.fromEntries(
+                [
+                    ...Object.entries(base.categories ?? {}),
+                    ...Object.entries(changes.categories ?? {}),
+                ].filter(
+                    ([name]) =>
+                        !expert.removeCategories.includes(name as Category),
+                ),
+            ),
+        };
+    }
+    const menu = expert.questionMenu ?? rules.questionMenu;
+    return {
+        ...rules,
+        handLimit: expert.handLimit ?? rules.handLimit,
+        categories,
+        ...(menu
+            ? {
+                  questionMenu: {
+                      ...menu,
+                      ...Object.fromEntries(
+                          expert.removeCategories
+                              .filter((c) => c in menu)
+                              .map((c) => [c, []]),
+                      ),
+                  },
+              }
+            : {}),
+        ...(Object.keys(sizes).length ? { sizes } : {}),
+    };
+};
+
+/** Welke kaarten het basisspel en de uitbreidingen aan het deck geven (Expert mode haalt basiskaarten weg). */
+export const deckCards = (
+    cards: Card[],
+    expansions: Expansion[],
+    disabled: string[],
+    size: GameSize | null,
+) => {
+    const active = expansions.filter((e) => !disabled.includes(e.id));
+    const removals = active.flatMap((e) => e.removeBase);
+    const kept = cards.filter((card) => {
+        if (card.expansion) return !disabled.includes(card.expansion);
+        return !removals.some(
+            (r) =>
+                r.type === card.type &&
+                (r.minutes === undefined ||
+                    (card.effect.kind === "time-bonus" &&
+                        valueForSize(card.effect.minutes, size) === r.minutes)),
+        );
+    });
+    return { cards: kept, expert: active.some((e) => e.expert) };
+};
 
 /** Spelgroottes die in rules.json staan (leeg = geen keuze). */
 export const sizesOf = (rules: Rules) =>

@@ -82,6 +82,20 @@ export const EN: Record<string, string> = {
     "Een foto-vraag beantwoord je met een foto":
         "A photo question is answered with a photo",
     "Dit is geen foto-vraag": "This is not a photo question",
+    "Dit is geen weer-vraag": "This is not a weather question",
+    "Een weer-vraag beantwoord je met 'answer-weather'":
+        "A weather question is answered with 'answer-weather'",
+    "Weer-vragen staan niet in de regels van dit spel":
+        "Weather questions are not in the rules of this game",
+    "Deze weer-vraag staat niet in het menu":
+        "This weather question is not in the menu",
+    "Deze vraag is al gesteld en mag niet opnieuw":
+        "This question has already been asked and cannot be asked again",
+    "Een weer-vraag kan niet willekeurig vervangen worden":
+        "A weather question cannot be replaced by a random one",
+    "noDraw en noKeep horen bij elkaar": "noDraw and noKeep belong together",
+    "noKeep mag niet groter zijn dan noDraw":
+        "noKeep must not be larger than noDraw",
     "Foto is te groot (max 5 MB)": "The photo is too large (max 5 MB)",
     "Alleen jpeg, png of webp is toegestaan":
         "Only jpeg, png or webp is allowed",

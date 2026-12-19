@@ -10,7 +10,12 @@ import type { Card, Effect, GameSize, Proof, Rules } from "./content.ts";
 import { GameError } from "./errors.ts";
 
 /** Kaarten en regels zoals ze golden bij de start van het spel. */
-export type GameContent = { rules: Rules; cards: Card[] };
+export type GameContent = {
+    rules: Rules;
+    cards: Card[];
+    /** Expert mode (een uitbreiding met `expert: true` stond aan bij de start). */
+    expert?: boolean;
+};
 
 export type AskedQuestion = {
     key: number;
@@ -30,6 +35,12 @@ export type AskedQuestion = {
     expired?: boolean;
     /** Foto-vraag: waar de foto van moet zijn. */
     text?: string;
+    /** Weer-vraag: waarover (temperatuur, wind, ...). */
+    metric?: string;
+    /** Weer-vraag: is de waarde van de verstoppers hoger of lager dan die van de zoekers? */
+    weather?: "higher" | "lower";
+    /** Het antwoord was "nee" (Matching, Radar, Thermometer): bepaalt de beloning. */
+    no?: boolean;
     /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
     photo?: { id: string; type: string };
 };
@@ -244,36 +255,58 @@ export const buildDeck = (cards: Card[]) =>
         ),
     );
 
+/**
+ * Haalt per effect uit `startingEffects` (Expert mode) één kaart uit het
+ * deck, bijv. een veto-kaart: de verstoppers beginnen er elke ronde mee.
+ */
+const dealStartingCards = (deck: string[], content: GameContent) => {
+    const hand: string[] = [];
+    for (const kind of content.expert
+        ? (content.rules.expert?.startingEffects ?? [])
+        : []) {
+        const found = deck.find(
+            (instance) =>
+                content.cards.find((c) => c.id === cardIdOf(instance))?.effect
+                    .kind === kind,
+        );
+        if (found) hand.push(found);
+    }
+    return { hand, deck: deck.filter((c) => !hand.includes(c)) };
+};
+
 export const newRound = (
     number: number,
     hiderTeamId: string,
     content: GameContent,
     now: number,
-): Round => ({
-    number,
-    hiderTeamId,
-    startedAt: now,
-    hidingEndsAt: now + content.rules.hidingMinutes * MINUTE,
-    endedAt: null,
-    foundClaim: null,
-    pendingKey: null,
-    asked: [],
-    deck: buildDeck(content.cards),
-    discard: [],
-    hand: [],
-    offer: null,
-    handLimitBonus: 0,
-    penaltyMinutes: 0,
-    freeQuestions: 0,
-    extraDraw: null,
-    excludedSubjects: [],
-    curses: [],
-    moves: [],
-    timeTraps: [],
-    endgameAt: null,
-    hiderStop: null,
-    log: [{ at: now, by: null, kind: "round-start" }],
-});
+): Round => {
+    const dealt = dealStartingCards(buildDeck(content.cards), content);
+    return {
+        number,
+        hiderTeamId,
+        startedAt: now,
+        hidingEndsAt: now + content.rules.hidingMinutes * MINUTE,
+        endedAt: null,
+        foundClaim: null,
+        pendingKey: null,
+        asked: [],
+        deck: dealt.deck,
+        discard: [],
+        hand: dealt.hand,
+        offer: null,
+        handLimitBonus: 0,
+        penaltyMinutes: 0,
+        freeQuestions: 0,
+        extraDraw: null,
+        excludedSubjects: [],
+        curses: [],
+        moves: [],
+        timeTraps: [],
+        endgameAt: null,
+        hiderStop: null,
+        log: [{ at: now, by: null, kind: "round-start" }],
+    };
+};
 
 export const isSeeking = (round: Round, now: number) =>
     round.endedAt === null && now >= round.hidingEndsAt;
@@ -318,6 +351,13 @@ const tentacleAnswer = z.union([
         properties: z.object({ name: z.any() }).passthrough(),
     }),
 ]);
+
+/** Is dit het antwoord "nee" (Radar: buiten, Thermometer: kouder, Matching: niet gelijk)? */
+export const isNoAnswer = (category: string, value: unknown) =>
+    (category === "radius" ||
+        category === "thermometer" ||
+        category === "matching") &&
+    value === false;
 
 export const parseAnswer = (category: string, answer: unknown) => {
     const schema = category === "tentacles" ? tentacleAnswer : z.boolean();
@@ -405,7 +445,16 @@ export const requireQuestionAllowed = (
     category: string,
     subject: string | null,
     now: number,
+    content?: GameContent,
 ) => {
+    if (
+        subject &&
+        content?.expert &&
+        content.rules.expert?.noRepeat !== false &&
+        repeatBlocked(round, category, subject, content.rules)
+    ) {
+        throw new GameError("Deze vraag is al gesteld en mag niet opnieuw");
+    }
     if (
         round.curses.some(
             (c) => c.disabledCategory === category && curseActive(c, now),
@@ -416,6 +465,32 @@ export const requireQuestionAllowed = (
     if (subject && round.excludedSubjects.includes(subject)) {
         throw new GameError("Deze vraag mag niet meer gesteld worden (curse)");
     }
+};
+
+/**
+ * Expert mode: een vraag mag niet opnieuw, tot alle vragen van de categorie
+ * uit het menu gesteld zijn; dan begint de categorie weer van voren af aan.
+ * Geweigerde (veto) en vervallen vragen tellen niet mee.
+ */
+export const repeatBlocked = (
+    round: Round,
+    category: string,
+    subject: string,
+    rules: Rules,
+) => {
+    const menu = rules.questionMenu?.[category as "radius"] as
+        | { free?: boolean }[]
+        | undefined;
+    const total = menu?.filter((q) => !q.free).length ?? 0;
+    let used = new Set<string>();
+    for (const q of round.asked) {
+        if (q.category !== category || !q.subject || q.vetoed || q.expired) {
+            continue;
+        }
+        used.add(q.subject);
+        if (total > 0 && used.size >= total) used = new Set();
+    }
+    return used.has(subject);
 };
 
 /** Na een gestelde vraag loten curses met een willekeurige categorie opnieuw. */

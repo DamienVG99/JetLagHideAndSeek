@@ -10,7 +10,7 @@ import {
     requireRound,
     requireHiderOf,
 } from "../game-helpers.ts";
-import { rulesForSize, sizesOf } from "../content.ts";
+import { applyExpert, deckCards, rulesForSize, sizesOf } from "../content.ts";
 import {
     bonusMinutes,
     percentBonusMinutes,
@@ -77,17 +77,19 @@ export const roundAction = (
             if (sizes.length && (!game.size || !sizes.includes(game.size))) {
                 throw new GameError("Kies eerst de spelgrootte");
             }
-            // Alleen het basisspel en de uitbreidingen die aan staan.
-            const cards = content.cards.filter(
-                (card) =>
-                    !card.expansion ||
-                    !game.disabledExpansions.includes(card.expansion),
+            // Het basisspel en de uitbreidingen die aan staan (Expert mode
+            // haalt ook basiskaarten weg).
+            const { cards, expert } = deckCards(
+                content.cards,
+                content.expansions,
+                game.disabledExpansions,
+                game.size,
             );
             if (!cards.length) {
                 throw new GameError("Er zitten geen kaarten in het deck");
             }
             const rules = rulesForSize(
-                content.rules,
+                expert ? applyExpert(content.rules) : content.rules,
                 sizes.length ? game.size : null,
             );
             const hidingZone = game.options.hidingZone ?? rules.hidingZone;
@@ -95,6 +97,7 @@ export const roundAction = (
                 // De straal uit de lobby gaat voor op die van de spelgrootte.
                 rules: hidingZone ? { ...rules, hidingZone } : rules,
                 cards,
+                ...(expert ? { expert } : {}),
             };
             return touch({
                 ...game,

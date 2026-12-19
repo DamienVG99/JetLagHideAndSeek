@@ -26,6 +26,12 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
+import {
+    WeatherAnswer,
+    weatherLabel,
+    WeatherQuestionPicker,
+    weatherQuestionsEnabled,
+} from "@/components/WeatherQuestions";
 import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
 import {
@@ -65,6 +71,7 @@ const CATEGORY_LABEL: Record<string, string> = {
     matching: "Matching",
     measuring: "Measuring",
     photo: "Photo",
+    weather: "Weather",
 };
 
 /** Antwoordknoppen voor de ja/nee-vragen. */
@@ -98,6 +105,7 @@ export const GameHud = () => {
         | "scores"
         | "chat"
         | "ask-photo"
+        | "ask-weather"
         | "photos"
     >(null);
 
@@ -117,6 +125,9 @@ export const GameHud = () => {
     const pending = round.asked.find((q) => q.key === round.pendingKey);
     const pendingDetail = pending
         ? (pending.text ??
+          (pending.category === "weather"
+              ? weatherLabel(pending.metric)
+              : undefined) ??
           questionLabel(
               pending.category,
               $questions.find((q) => q.key === pending.key)?.data as any,
@@ -286,6 +297,20 @@ export const GameHud = () => {
                             {t("Photo question")}
                         </Button>
                     )}
+                {!hider &&
+                    !ended &&
+                    !hiding &&
+                    !pending &&
+                    !round.foundClaim &&
+                    weatherQuestionsEnabled(game) && (
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setDialog("ask-weather")}
+                        >
+                            {t("Weather question")}
+                        </Button>
+                    )}
                 {hasPhotos && (
                     <Button
                         size="sm"
@@ -425,6 +450,7 @@ export const GameHud = () => {
                                 questionKey={pending.key}
                                 category={pending.category}
                                 text={pending.text}
+                                metric={pending.metric}
                                 // Na het antwoord opent het kaartenscherm al.
                                 close={() =>
                                     setDialog((d) =>
@@ -435,6 +461,23 @@ export const GameHud = () => {
                         )}
                         {dialog === "ask-photo" && (
                             <AskPhotoDialog close={() => setDialog(null)} />
+                        )}
+                        {dialog === "ask-weather" && (
+                            <>
+                                <DialogHeader>
+                                    <DialogTitle>
+                                        {t("Weather question")}
+                                    </DialogTitle>
+                                    <DialogDescription>
+                                        {t(
+                                            "The hiders say whether their value is higher or lower than yours.",
+                                        )}
+                                    </DialogDescription>
+                                </DialogHeader>
+                                <WeatherQuestionPicker
+                                    onAsked={() => setDialog(null)}
+                                />
+                            </>
                         )}
                         {dialog === "photos" && <PhotosDialog game={game} />}
                         {dialog === "offer" && round.offer?.cards && (
@@ -463,13 +506,31 @@ const AnswerDialog = ({
     questionKey,
     category,
     text,
+    metric,
     close,
 }: {
     questionKey: number;
     category: string;
     text?: string;
+    metric?: string;
     close: () => void;
 }) => {
+    if (category === "weather") {
+        return (
+            <>
+                <DialogHeader>
+                    <DialogTitle>
+                        {t("Answer the weather question")}
+                    </DialogTitle>
+                </DialogHeader>
+                <WeatherAnswer
+                    questionKey={questionKey}
+                    metric={metric}
+                    close={close}
+                />
+            </>
+        );
+    }
     if (category === "photo") {
         return (
             <PhotoAnswer questionKey={questionKey} text={text} close={close} />

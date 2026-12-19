@@ -1,0 +1,280 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+    type Content,
+    applyExpert,
+    cardsFileSchema,
+    rulesSchema,
+} from "../src/content.ts";
+import {
+    addPlayer,
+    applyAction,
+    createGame,
+    type Game,
+    GameError,
+} from "../src/game.ts";
+
+// Verzonnen kaarten en getallen: geen officiële inhoud.
+const card = (id: string, type: string, effect: object, extra = {}) => ({
+    id,
+    type,
+    title: id,
+    effect,
+    ...extra,
+});
+const cards = cardsFileSchema.parse({
+    expansions: [
+        {
+            id: "pro",
+            name: "Pro",
+            expert: true,
+            removeBase: [{ type: "curse" }, { type: "time-bonus", minutes: 5 }],
+        },
+    ],
+    cards: [
+        card("veto", "powerup", { kind: "veto" }),
+        card("move", "powerup", { kind: "move" }, { count: 6 }),
+        card("b5", "time-bonus", { kind: "time-bonus", minutes: 5 }),
+        card("b9", "time-bonus", { kind: "time-bonus", minutes: 9 }),
+        card("c-gewoon", "curse", { kind: "curse", untilEndOfRound: true }),
+        card(
+            "c-pro",
+            "curse",
+            { kind: "curse", untilEndOfRound: true },
+            { expansion: "pro" },
+        ),
+        card(
+            "b-pro",
+            "time-bonus",
+            { kind: "time-bonus", minutes: 3 },
+            { expansion: "pro", count: 4 },
+        ),
+    ],
+});
+const cat = { draw: 2, keep: 1, answerMinutes: 5 };
+const rules = rulesSchema.parse({
+    hidingMinutes: 30,
+    handLimit: 5,
+    categories: {
+        matching: cat,
+        measuring: cat,
+        radius: cat,
+        thermometer: cat,
+        tentacles: cat,
+        photo: cat,
+    },
+    questionMenu: {
+        radius: [
+            { radius: 1, unit: "kilometers" },
+            { radius: 2, unit: "kilometers" },
+        ],
+        measuring: [{ type: "park" }],
+    },
+    expert: {
+        handLimit: 6,
+        removeCategories: ["measuring", "tentacles"],
+        categories: {
+            radius: { noDraw: 4, noKeep: 2 },
+            weather: { draw: 2, keep: 1, answerMinutes: 5 },
+        },
+        startingEffects: ["veto"],
+    },
+});
+const content: Content = {
+    ok: true,
+    cards: cards.cards,
+    expansions: cards.expansions,
+    rules,
+    errors: [],
+    loadedAt: 0,
+};
+
+const MIN = 60_000;
+const T0 = 1_000_000;
+const fails = (fn: () => unknown, message: RegExp) =>
+    assert.throws(
+        fn,
+        (e: unknown) => e instanceof GameError && message.test(e.message),
+    );
+const radius = (key: number, r: number, within = true) => ({
+    id: "radius",
+    key,
+    data: { lat: 51, lng: 5, radius: r, unit: "kilometers", within },
+});
+
+const start = (expertOn: boolean) => {
+    let { game, player: host } = createGame("Host");
+    const a = addPlayer(game, "Anna");
+    const b = addPlayer(a.game, "Bram");
+    game = b.game;
+    const act = (who: string, action: object, minutes = 0) =>
+        (game = applyAction(game, who, action, {
+            content,
+            now: T0 + minutes * MIN,
+        }));
+    act(host.id, { type: "create-team", name: "Rood" });
+    act(b.player.id, { type: "create-team", name: "Blauw" });
+    const [rood, blauw] = game.teams;
+    act(a.player.id, { type: "join-team", teamId: rood.id });
+    act(host.id, { type: "set-hider-team", teamId: blauw.id });
+    act(host.id, { type: "set-map", map: {} });
+    act(host.id, {
+        type: "set-expansion",
+        expansion: "pro",
+        enabled: expertOn,
+    });
+    act(host.id, { type: "start" });
+    return {
+        act,
+        anna: a.player.id,
+        bram: b.player.id,
+        get game(): Game {
+            return game;
+        },
+    };
+};
+
+test("applyExpert voegt categorieën samen en haalt er weg", () => {
+    const r = applyExpert(rules);
+    assert.equal(r.handLimit, 6);
+    assert.deepEqual(Object.keys(r.categories).sort(), [
+        "matching",
+        "photo",
+        "radius",
+        "thermometer",
+        "weather",
+    ]);
+    assert.equal(r.categories.radius!.noDraw, 4);
+    assert.equal(r.categories.radius!.draw, 2);
+});
+
+test("een nieuwe categorie in expert moet volledig zijn", () => {
+    const bad = rulesSchema.safeParse({
+        ...rules,
+        expert: { categories: { weather: { draw: 2 } } },
+    });
+    assert.equal(bad.success, false);
+});
+
+test("expert aan: basis-curses en 5-minutenbonussen weg, expert-kaarten erin, veto in de hand", () => {
+    const s = start(true);
+    const round = s.game.round!;
+    const all = [...round.deck, ...round.hand].map((c) => c.split("#")[0]);
+    assert.ok(!all.includes("c-gewoon"));
+    assert.ok(!all.includes("b5"));
+    assert.ok(all.includes("b9"));
+    assert.ok(all.includes("c-pro"));
+    assert.equal(all.filter((c) => c === "b-pro").length, 4);
+    assert.deepEqual(
+        round.hand.map((c) => c.split("#")[0]),
+        ["veto"],
+    );
+    assert.equal(s.game.content!.expert, true);
+    assert.equal(s.game.content!.rules.handLimit, 6);
+});
+
+test("expert uit: het basisdeck blijft zoals het was", () => {
+    const s = start(false);
+    const round = s.game.round!;
+    const all = [...round.deck, ...round.hand].map((c) => c.split("#")[0]);
+    assert.ok(all.includes("c-gewoon"));
+    assert.ok(all.includes("b5"));
+    assert.ok(!all.includes("c-pro"));
+    assert.deepEqual(round.hand, []);
+    assert.equal(s.game.content!.expert, undefined);
+});
+
+test("expert: measuring is weg, een nee op radar levert meer op", () => {
+    const s = start(true);
+    s.act(
+        s.anna,
+        {
+            type: "set-questions",
+            questions: [
+                radius(1, 1),
+                { id: "measuring", key: 2, data: { type: "park" } },
+            ],
+        },
+        31,
+    );
+    fails(
+        () => s.act(s.anna, { type: "ask-question", key: 2 }, 32),
+        /Geen regels/,
+    );
+    s.act(s.anna, { type: "ask-question", key: 1 }, 32);
+    s.act(s.bram, { type: "answer-question", key: 1, answer: false }, 33);
+    const offer = s.game.round!.offer!;
+    assert.equal(offer.cards.length, 4);
+    assert.equal(offer.keep, 2);
+});
+
+test("expert: een ja levert het gewone aantal op", () => {
+    const s = start(true);
+    s.act(s.anna, { type: "set-questions", questions: [radius(1, 1)] }, 31);
+    s.act(s.anna, { type: "ask-question", key: 1 }, 32);
+    s.act(s.bram, { type: "answer-question", key: 1, answer: true }, 33);
+    assert.equal(s.game.round!.offer!.cards.length, 2);
+    assert.equal(s.game.round!.offer!.keep, 1);
+});
+
+test("expert: dezelfde vraag mag niet opnieuw, tot alle vragen gesteld zijn", () => {
+    const s = start(true);
+    const answer = (key: number, minutes: number) => {
+        s.act(s.anna, { type: "ask-question", key }, minutes);
+        s.act(
+            s.bram,
+            { type: "answer-question", key, answer: true },
+            minutes + 1,
+        );
+        const offer = s.game.round!.offer!;
+        const keep = offer.cards.slice(0, offer.keep);
+        s.act(s.bram, { type: "keep-cards", cards: keep }, minutes + 1);
+    };
+    s.act(
+        s.anna,
+        {
+            type: "set-questions",
+            questions: [radius(1, 1), radius(2, 1), radius(3, 2), radius(4, 1)],
+        },
+        31,
+    );
+    answer(1, 32);
+    fails(
+        () => s.act(s.anna, { type: "ask-question", key: 2 }, 35),
+        /niet opnieuw/,
+    );
+    answer(3, 36);
+    // Alle twee de radius-vragen uit het menu zijn gesteld: opnieuw beginnen.
+    answer(4, 40);
+});
+
+test("expert: weer-vraag, antwoord hoger of lager en beloning", () => {
+    const s = start(true);
+    s.act(s.anna, { type: "ask-weather", metric: "wind" }, 31);
+    assert.equal(s.game.round!.asked[0].category, "weather");
+    fails(
+        () => s.act(s.anna, { type: "ask-weather", metric: "humidity" }, 32),
+        /nog een vraag open/,
+    );
+    s.act(s.bram, { type: "answer-weather", key: -1, answer: "higher" }, 33);
+    assert.equal(s.game.round!.asked[0].weather, "higher");
+    assert.equal(s.game.round!.offer!.cards.length, 2);
+    s.act(
+        s.bram,
+        { type: "keep-cards", cards: [s.game.round!.offer!.cards[0]] },
+        34,
+    );
+    fails(
+        () => s.act(s.anna, { type: "ask-weather", metric: "wind" }, 40),
+        /niet opnieuw/,
+    );
+});
+
+test("zonder expert zijn weer-vragen niet mogelijk", () => {
+    const s = start(false);
+    fails(
+        () => s.act(s.anna, { type: "ask-weather", metric: "wind" }, 31),
+        /Weer-vragen staan niet/,
+    );
+});

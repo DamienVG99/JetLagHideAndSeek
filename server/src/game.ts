@@ -128,6 +128,8 @@ export const applyAction = (
         case "set-questions":
         case "ask-question":
         case "ask-photo":
+        case "ask-weather":
+        case "answer-weather":
         case "answer-question":
             return questionAction(game, me, action, env);
 

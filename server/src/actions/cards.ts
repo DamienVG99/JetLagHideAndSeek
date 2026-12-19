@@ -236,6 +236,11 @@ const playCard = (
     if ((effect.kind === "veto" || effect.kind === "randomize") && !pending) {
         throw new GameError("Er staat geen vraag open");
     }
+    if (effect.kind === "randomize" && pending!.category === "weather") {
+        throw new GameError(
+            "Een weer-vraag kan niet willekeurig vervangen worden",
+        );
+    }
     // Foto-vraag: een andere, nog niet gestelde vaste foto-vraag (vooraf
     // kiezen, zodat een mislukte keuze geen kaarten kost).
     const photoPick =
