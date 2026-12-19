@@ -86,3 +86,73 @@ export const fetchWeather = async (
     }
     return Object.keys(values).length ? values : null;
 };
+
+/** Aantal rasterpunten per zijde van de momentopname over het speelgebied. */
+const GRID_SIDE = 8;
+
+/**
+ * Momentopname van één soort weer over het speelgebied (`bbox` = west, zuid,
+ * oost, noord): [lat, lng, waarde] op een grof raster. Null als het niet lukt.
+ */
+export const fetchWeatherGrid = async (
+    metric: WeatherMetricId,
+    bbox: number[],
+    fetcher: typeof fetch = fetch,
+): Promise<[number, number, number][] | null> => {
+    const [w, s, e, n] = bbox;
+    const points: [number, number][] = [];
+    for (let i = 0; i < GRID_SIDE; i++) {
+        for (let j = 0; j < GRID_SIDE; j++) {
+            points.push([
+                s + ((n - s) * (i + 0.5)) / GRID_SIDE,
+                w + ((e - w) * (j + 0.5)) / GRID_SIDE,
+            ]);
+        }
+    }
+    const place = `latitude=${points.map((p) => p[0].toFixed(3)).join(",")}&longitude=${points.map((p) => p[1].toFixed(3)).join(",")}`;
+    try {
+        let values: (number | undefined)[];
+        if (metric === "air-quality") {
+            const data = await get(
+                `${AIR_QUALITY}?${place}&current=us_aqi`,
+                fetcher,
+            );
+            values = []
+                .concat(data)
+                .map((d: any) => round(d?.current?.us_aqi, 0));
+        } else if (metric === "rain-chance") {
+            const data = await get(
+                `${FORECAST}?${place}&current=temperature_2m&hourly=precipitation_probability&forecast_days=2&timezone=auto`,
+                fetcher,
+            );
+            values = [].concat(data).map((d: any) => {
+                const hour = String(d?.current?.time ?? "").slice(0, 13);
+                const i = (d?.hourly?.time ?? []).findIndex(
+                    (x: string) => x.slice(0, 13) === hour,
+                );
+                return i >= 0
+                    ? round(d.hourly.precipitation_probability?.[i], 0)
+                    : undefined;
+            });
+        } else {
+            const field = {
+                temperature: "temperature_2m",
+                humidity: "relative_humidity_2m",
+                wind: "wind_speed_10m",
+            }[metric];
+            const data = await get(
+                `${FORECAST}?${place}&current=${field}&timezone=auto`,
+                fetcher,
+            );
+            values = []
+                .concat(data)
+                .map((d: any) => round(d?.current?.[field], 1));
+        }
+        const grid = points
+            .map(([lat, lng], i) => [lat, lng, values[i]] as const)
+            .filter((p): p is [number, number, number] => p[2] !== undefined);
+        return grid.length >= 4 ? grid : null;
+    } catch {
+        return null;
+    }
+};

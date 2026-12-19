@@ -9,6 +9,17 @@ const point = z.object({
     lng: z.number().min(-180).max(180),
 });
 
+/** Momentopname van het weer over het speelgebied: [lat, lng, waarde]. */
+const weatherGrid = z
+    .array(
+        z.tuple([
+            z.number().finite(),
+            z.number().finite(),
+            z.number().finite(),
+        ]),
+    )
+    .min(4)
+    .max(400);
 const weatherValues = z.record(z.enum(WEATHER_METRICS), z.number().finite());
 const name = z.string().trim().min(1).max(40);
 const MAX_JSON_BYTES = 1_000_000;
@@ -66,6 +77,7 @@ export const actionSchema = z.discriminatedUnion("type", [
         metric: z.enum(WEATHER_METRICS),
         /** Weerwaarden op de plek van de zoekers (automatisch opgehaald). */
         values: weatherValues.optional(),
+        grid: weatherGrid.optional(),
     }),
     z.object({ type: z.literal("cannot-answer"), key: z.number() }),
     z.object({
