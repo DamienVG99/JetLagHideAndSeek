@@ -12,6 +12,7 @@ import {
     type Timetable,
 } from "./gtfs-route.ts";
 import { parseTimetable } from "./gtfs-timetable.ts";
+import { type Bounds, simulateVehicles } from "./gtfs-vehicles.ts";
 
 type Loaded = {
     key: string;
@@ -48,16 +49,35 @@ const load = async (dbFile: string, ttFile: string): Promise<Loaded> => {
 
 type Request = {
     id: number;
-    op: "reach" | "route";
+    op: "reach" | "route" | "vehicles";
     dbFile: string;
     ttFile: string;
     params: ReachParams;
     target?: number;
+    vehicles?: { time: number; bounds: Bounds; limit: number };
 };
 
 parentPort!.on("message", async (msg: Request) => {
     try {
         const data = await load(msg.dbFile, msg.ttFile);
+        if (msg.op === "vehicles") {
+            const { time, bounds, limit } = msg.vehicles!;
+            const found = simulateVehicles(data.tt, time, bounds, limit);
+            parentPort!.postMessage({
+                id: msg.id,
+                ok: found.map((v) => ({
+                    id: `sim-${v.trip}`,
+                    lat: Math.round(v.lat * 1e5) / 1e5,
+                    lon: Math.round(v.lon * 1e5) / 1e5,
+                    bearing: v.bearing,
+                    kind: v.kind,
+                    line: data.lines[v.line]?.name ?? null,
+                    next: data.names[v.nextStop] ?? null,
+                    atStop: v.atStop,
+                })),
+            });
+            return;
+        }
         const result = reach(data.tt, msg.params);
         if (msg.op === "reach") {
             const stops: unknown[] = [];

@@ -33,6 +33,7 @@ import {
     sendAction,
     shareLink,
 } from "@/lib/game";
+import type { VehicleMode } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
 
 const NAME_KEY = "gamePlayerName";
@@ -498,7 +499,50 @@ const GameOptionsBlock = () => {
                     ),
                 )}
             {game.status === "lobby" && <StopFilters />}
+            {game.status === "lobby" && <VehicleSetting />}
             {game.status === "lobby" && <HidingZoneSetting />}
+        </div>
+    );
+};
+
+/** Voertuigen op de kaart: uit, live uit de realtime-feed of volgens de dienstregeling. */
+const VehicleSetting = () => {
+    const game = useStore(gameState)!;
+    const mode = game.options?.vehicles ?? "off";
+    const choices: [VehicleMode, string][] = [
+        ["off", t("Off")],
+        ["live", t("Live")],
+        ["simulated", t("Simulated times")],
+    ];
+    return (
+        <div className="flex flex-col gap-1 pt-1">
+            <span className="text-sm">{t("Vehicles on the map")}</span>
+            <div className="flex gap-1">
+                {choices.map(([value, label]) => (
+                    <Button
+                        key={value}
+                        size="sm"
+                        className="flex-1"
+                        variant={mode === value ? "default" : "outline"}
+                        onClick={() =>
+                            sendAction({ type: "set-vehicles", mode: value })
+                        }
+                    >
+                        {label}
+                    </Button>
+                ))}
+            </div>
+            <span className="text-xs text-muted-foreground">
+                {mode === "live"
+                    ? t(
+                          "Real positions of trains, buses and trams (Dutch open data).",
+                      )
+                    : mode === "simulated"
+                      ? t(
+                            "Vehicles ride straight between stops according to the timetable. Use this when live data is missing.",
+                        )
+                      : t("No vehicles are shown on the map.")}
+            </span>
         </div>
     );
 };

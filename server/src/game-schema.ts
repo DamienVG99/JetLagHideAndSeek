@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { GAME_SIZES, WEATHER_METRICS, hidingZoneSchema } from "./content.ts";
-import { STOP_FILTERS } from "./game-state.ts";
+import { STOP_FILTERS, VEHICLE_MODES } from "./game-state.ts";
 
 const point = z.object({
     lat: z.number().min(-90).max(90),
@@ -121,6 +121,10 @@ export const actionSchema = z.discriminatedUnion("type", [
         type: z.literal("set-option"),
         option: z.enum(["shareLocations", "chat", "thermometerKeepStart"]),
         value: z.boolean(),
+    }),
+    z.object({
+        type: z.literal("set-vehicles"),
+        mode: z.enum(VEHICLE_MODES),
     }),
     z.object({
         type: z.literal("set-stop-filters"),

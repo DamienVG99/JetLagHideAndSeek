@@ -107,6 +107,7 @@ export const applyAction = (
         case "back-to-lobby":
         case "set-expansion":
         case "set-option":
+        case "set-vehicles":
         case "set-stop-filters":
         case "set-hiding-zone":
         case "set-size":

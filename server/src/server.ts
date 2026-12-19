@@ -42,6 +42,8 @@ import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
 import { createGtfs, type Feed } from "./gtfs.ts";
+import type { Bounds } from "./gtfs-vehicles.ts";
+import { createLiveVehicles, type LiveVehicle } from "./gtfs-realtime.ts";
 import { type BackupData, scheduleBackups } from "./backup.ts";
 import { checkOverpass, createAlerter } from "./monitor.ts";
 import { createPush, gameEvents, type Note, timerEvents } from "./notify.ts";
@@ -113,6 +115,8 @@ export type ServerOptions = {
     gtfsMemoryMb?: number;
     /** Dagsoorten waarvoor de reisplanner-gegevens bewaard worden (leeg = geen). */
     gtfsRoutingDays?: ("weekday" | "saturday" | "sunday")[];
+    /** GTFS-realtime VehiclePositions (protobuf) voor live voertuigen; leeg = geen live posities. */
+    vehiclePositionsUrl?: string;
     /** Webhook voor meldingen bij nieuwe fouten van telefoons. */
     alertWebhookUrl?: string;
     /** Zet een back-up terug (sluit de server en start opnieuw); zonder dit is terugzetten uit. */
@@ -131,6 +135,7 @@ export const createServer = async ({
     gtfsFeeds,
     gtfsMemoryMb,
     gtfsRoutingDays,
+    vehiclePositionsUrl,
     alertWebhookUrl,
     onRestore,
 }: ServerOptions) => {
@@ -254,16 +259,95 @@ export const createServer = async ({
         }
     };
 
+    const gtfs = gtfsFeeds?.length
+        ? createGtfs({
+              dataDir,
+              feeds: gtfsFeeds,
+              importMemoryMb: gtfsMemoryMb,
+              routingDays: gtfsRoutingDays,
+          })
+        : undefined;
+    const liveVehicles = vehiclePositionsUrl
+        ? createLiveVehicles({ url: vehiclePositionsUrl })
+        : undefined;
+    // Gesimuleerde voertuigen even onthouden: alle telefoons vragen om de paar seconden
+    const simCache = new Map<string, { at: number; body: unknown }>();
+    const MAX_VEHICLES = 600;
+    const vehiclesFor = async (
+        mode: "live" | "simulated",
+        bounds: Bounds,
+    ): Promise<{
+        source: string;
+        vehicles: unknown[];
+        /** Code voor de app, die er zelf een tekst bij zoekt. */
+        error?: "live-unconfigured" | "live-failed" | "no-timetable";
+    }> => {
+        if (mode === "live") {
+            if (!liveVehicles)
+                return {
+                    source: "live",
+                    vehicles: [],
+                    error: "live-unconfigured",
+                };
+            try {
+                const all = await liveVehicles();
+                const vehicles = all
+                    .filter(
+                        (v: LiveVehicle) =>
+                            v.lat >= bounds.south &&
+                            v.lat <= bounds.north &&
+                            v.lon >= bounds.west &&
+                            v.lon <= bounds.east,
+                    )
+                    .slice(0, MAX_VEHICLES)
+                    .map((v) => ({
+                        id: v.id,
+                        lat: Math.round(v.lat * 1e5) / 1e5,
+                        lon: Math.round(v.lon * 1e5) / 1e5,
+                        bearing:
+                            v.bearing === null ? null : Math.round(v.bearing),
+                        kind: null,
+                        line: v.label,
+                        next: null,
+                        atStop: false,
+                        at: v.timestamp,
+                    }));
+                return { source: "live", vehicles };
+            } catch (e) {
+                console.error("Live voertuigposities:", e);
+                return {
+                    source: "live",
+                    vehicles: [],
+                    error: "live-failed",
+                };
+            }
+        }
+        const feed = await gtfs?.simulationFeed();
+        if (!gtfs || !feed)
+            return {
+                source: "simulated",
+                vehicles: [],
+                error: "no-timetable",
+            };
+        const r = (n: number) => Math.round(n * 100) / 100;
+        const key = [bounds.south, bounds.west, bounds.north, bounds.east]
+            .map(r)
+            .join(",");
+        const hit = simCache.get(key);
+        if (hit && Date.now() - hit.at < 5000)
+            return hit.body as { source: string; vehicles: unknown[] };
+        const vehicles =
+            (await gtfs.vehicles(feed, bounds, MAX_VEHICLES)) ?? [];
+        const body = { source: "simulated", vehicles };
+        simCache.set(key, { at: Date.now(), body });
+        while (simCache.size > 50)
+            simCache.delete(simCache.keys().next().value!);
+        return body;
+    };
+
     const admin = createAdmin({
         getOverpassStatus: () => checkOverpass(overpassUrl),
-        gtfs: gtfsFeeds?.length
-            ? createGtfs({
-                  dataDir,
-                  feeds: gtfsFeeds,
-                  importMemoryMb: gtfsMemoryMb,
-                  routingDays: gtfsRoutingDays,
-              })
-            : undefined,
+        gtfs,
         getClientErrors: () =>
             [...clientErrors.values()].sort((a, b) => b.last - a.last),
         dataDir,
@@ -485,7 +569,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|group|photos(?:\/[a-f0-9]+)?))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|vehicles|group|photos(?:\/[a-f0-9]+)?))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -680,6 +764,33 @@ export const createServer = async ({
                     lang === "nl" ? "nl" : "en",
                 );
                 return send(res, 200, { ok: true });
+            }
+            if (sub === "vehicles" && method === "GET") {
+                const game = loadGame(code);
+                authenticate(game, bearer(req));
+                const mode = game.options.vehicles;
+                if (mode === "off")
+                    return send(res, 200, { source: "off", vehicles: [] });
+                const parts = String(url.searchParams.get("bbox") ?? "")
+                    .split(",")
+                    .map(Number);
+                const [south, west, north, east] = parts;
+                if (
+                    parts.length !== 4 ||
+                    !parts.every(Number.isFinite) ||
+                    south >= north ||
+                    west >= east ||
+                    Math.abs(south) > 90 ||
+                    Math.abs(north) > 90 ||
+                    Math.abs(west) > 180 ||
+                    Math.abs(east) > 180
+                )
+                    throw new GameError("Ongeldig kaartgebied");
+                return send(
+                    res,
+                    200,
+                    await vehiclesFor(mode, { south, west, north, east }),
+                );
             }
             if (sub === "position" && method === "POST") {
                 const game = loadGame(code);

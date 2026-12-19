@@ -269,6 +269,27 @@ export type RoundResult = {
     hiderLocation?: { lat: number; lng: number } | null;
     log: LogEntry[];
 };
+export type VehicleMode = "off" | "live" | "simulated";
+
+/** Een voertuig op de kaart (live of gesimuleerd). */
+export type Vehicle = {
+    id: string;
+    lat: number;
+    lon: number;
+    bearing: number | null;
+    /** 0 tram, 1 metro, 2 trein, 3 bus, 4 veer; null = onbekend (live). */
+    kind: number | null;
+    line: string | null;
+    next: string | null;
+    atStop: boolean;
+};
+
+export type VehicleReply = {
+    source: "off" | "live" | "simulated";
+    vehicles: Vehicle[];
+    error?: "live-unconfigured" | "live-failed" | "no-timetable";
+};
+
 export type GameMessage = {
     id: string;
     at: number;
@@ -345,6 +366,8 @@ export type GameState = {
         stopFilters?: string[];
         /** Straal van het verstopgebied voor dit spel; null = standaard. */
         hidingZone?: HidingZone | null;
+        /** Voertuigen op de kaart: niet, live (realtime-feed) of volgens de dienstregeling. */
+        vehicles?: VehicleMode;
     };
     messages?: GameMessage[];
 };

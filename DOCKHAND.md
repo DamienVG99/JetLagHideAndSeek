@@ -138,13 +138,16 @@ Naast `/admin` staat op `/planner` een tweede pagina, achter hetzelfde wachtwoor
 
 **Landen.** Standaard staat alleen Nederland aan (de OVapi-feed `https://gtfs.ovapi.nl/nl/gtfs-nl.zip`). Zet `JLHS_GTFS_FEEDS` op een lijst `code=url`, gescheiden door spaties, om andere of meer feeds toe te voegen, bijvoorbeeld `nl=https://gtfs.ovapi.nl/nl/gtfs-nl.zip be=https://voorbeeld.example/gtfs.zip`. `-` zet de zoneplanner uit.
 
-| Variabele                | Verplicht | Wat                                                                                          |
-| ------------------------ | --------- | -------------------------------------------------------------------------------------------- |
-| `JLHS_GTFS_FEEDS`        | nee       | Feeds als `code=url`, spatie-gescheiden. Standaard Nederland; `-` = uit.                     |
-| `JLHS_GTFS_ROUTING_DAYS` | nee       | Dagsoorten voor de reisplanner: `weekday saturday sunday` (standaard) of minder; `-` = geen. |
-| `JLHS_GTFS_MEMORY_MB`    | nee       | Geheugen voor het importproces in MB. Standaard 2048 (voor Nederland genoeg).                |
+| Variabele                    | Verplicht | Wat                                                                                                                                                                                           |
+| ---------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `JLHS_GTFS_FEEDS`            | nee       | Feeds als `code=url`, spatie-gescheiden. Standaard Nederland; `-` = uit.                                                                                                                      |
+| `JLHS_GTFS_ROUTING_DAYS`     | nee       | Dagsoorten voor de reisplanner: `weekday saturday sunday` (standaard) of minder; `-` = geen.                                                                                                  |
+| `JLHS_GTFS_MEMORY_MB`        | nee       | Geheugen voor het importproces in MB. Standaard 2048 (voor Nederland genoeg).                                                                                                                 |
+| `JLHS_VEHICLE_POSITIONS_URL` | nee       | GTFS-realtime VehiclePositions (protobuf) voor live voertuigen. Standaard `https://gtfs.ovapi.nl/nl/vehiclePositions.pb` (NDOV-loket, ook de bron van ovzoeker.nl); `-` = geen live posities. |
 
 **Reisplanner.** Onder de kaart van `/planner` staat een reisplanner: kies een startpunt op de kaart (of het midden van de zone), een dag, een vertrektijd en hoeveel minuten je hebt. De server rekent uit welke haltes je binnen die tijd haalt, met OV en lopend (loopsnelheid en langste loopstuk tussen haltes stel je zelf in; lopen telt hemelsbreed maal 1,3). Op de kaart kleurt elke halte naar aankomsttijd, lichte cirkels tonen hoe ver je vanaf elke halte nog kunt lopen, en een klik op een halte toont de route met lijnen en tijden. Haltes in je zone worden apart geteld.
+
+**Voertuigen op de kaart.** De spelleider kiest in de lobby "Voertuigen op de kaart": _Uit_, _Live_ (echte posities uit de realtime-feed hierboven; alleen Nederland, voertuigen tonen dan alleen een label) of _Gesimuleerde tijden_ (waar elke rit nu zou zijn volgens de geïmporteerde dienstregeling van vandaag, in een rechte lijn tussen haltes; nachtritten van de vorige dag ontbreken). Simulatie vraagt dat de reisplanner-gegevens van de dagsoort van vandaag zijn geïmporteerd. De app ververst elke 10 seconden en toont voertuigen vanaf zoomniveau 10.
 
 Hiervoor bewaart de import per dagsoort ook de ritten (in `/data/gtfs/<land>.sqlite.route-<dag>.gz`). Ritten met dezelfde haltes en rijtijden worden samengevoegd, dus dat blijft compact (naar verwachting tientallen MB per dag voor Nederland, een schatting). Wil je ruimte besparen, zet dan `JLHS_GTFS_ROUTING_DAYS` op bijvoorbeeld `weekday` (alleen doordeweeks; spaties tussen dagen; `-` = geen reisplanner). Bij een gewijzigde keuze moet je de dienstregeling opnieuw importeren. De berekening draait in een eigen thread en laadt de gegevens van één dagsoort in het geheugen (naar schatting 100 tot 300 MB voor Nederland); na 10 minuten ongebruikt wordt dat weer vrijgegeven.
 

@@ -76,7 +76,14 @@ export type GameOptions = {
      * null = de standaard uit rules.json.
      */
     hidingZone: HidingZone | null;
+    /**
+     * Voertuigen (trein, bus, tram...) op de kaart: "live" uit de realtime-feed,
+     * "simulated" volgens de dienstregeling, of niet.
+     */
+    vehicles: VehicleMode;
 };
+export const VEHICLE_MODES = ["off", "live", "simulated"] as const;
+export type VehicleMode = (typeof VEHICLE_MODES)[number];
 export type HidingZone = z.infer<typeof hidingZoneSchema>;
 /** Bovengrens zodat een tikfout (bijv. 500 mijl) het spel niet onspeelbaar maakt. */
 export const DEFAULT_OPTIONS: GameOptions = {
@@ -90,6 +97,7 @@ export const DEFAULT_OPTIONS: GameOptions = {
         "[highway=bus_stop]",
     ],
     hidingZone: null,
+    vehicles: "off",
 };
 
 export type Message = {

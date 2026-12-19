@@ -40,6 +40,12 @@ server = await createServer({
         process.env.GTFS_FEEDS === "-"
             ? []
             : parseFeeds(process.env.GTFS_FEEDS || undefined),
+    // Live voertuigposities (GTFS-realtime); VEHICLE_POSITIONS_URL=- zet ze uit.
+    vehiclePositionsUrl:
+        process.env.VEHICLE_POSITIONS_URL === "-"
+            ? undefined
+            : process.env.VEHICLE_POSITIONS_URL ||
+              "https://gtfs.ovapi.nl/nl/vehiclePositions.pb",
     alertWebhookUrl: process.env.ALERT_WEBHOOK_URL || undefined,
 });
 server.http.listen(port, () => {

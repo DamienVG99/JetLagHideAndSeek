@@ -1008,7 +1008,6 @@
     "Only cards of this type": "Alleen kaarten van deze soort",
     "Photo or video": "Foto of video",
     "Powerup": "Powerup",
-    "Proof": "Bewijs",
     "Record or choose a video": "Video opnemen of kiezen",
     "Roll a die (video)": "Dobbelsteen gooien (video)",
     "Roll the die on video and send the video with the number you rolled.": "Gooi de dobbelsteen op video en stuur de video met het getal dat je gooide.",
@@ -1477,5 +1476,18 @@
     "Seekers: {value}. You: {mine}.": "Zoekers: {value}. Jullie: {mine}.",
     "Send: higher": "Versturen: hoger",
     "Send: lower": "Versturen: lager",
-    "No two values to compare (or they are equal): you choose. Is your {metric} higher or lower than the seekers'?": "Geen twee waarden om te vergelijken (of ze zijn gelijk): jullie kiezen. Is jullie {metric} hoger of lager dan die van de zoekers?"
+    "No two values to compare (or they are equal): you choose. Is your {metric} higher or lower than the seekers'?": "Geen twee waarden om te vergelijken (of ze zijn gelijk): jullie kiezen. Is jullie {metric} hoger of lager dan die van de zoekers?",
+    "Off": "Uit",
+    "Live": "Live",
+    "Simulated times": "Gesimuleerde tijden",
+    "Vehicles on the map": "Voertuigen op de kaart",
+    "Real positions of trains, buses and trams (Dutch open data).": "Echte posities van treinen, bussen en trams (Nederlandse open data).",
+    "Vehicles ride straight between stops according to the timetable. Use this when live data is missing.": "Voertuigen rijden in een rechte lijn tussen haltes volgens de dienstregeling. Gebruik dit als live gegevens ontbreken.",
+    "No vehicles are shown on the map.": "Er worden geen voertuigen op de kaart getoond.",
+    "Vehicle": "Voertuig",
+    "at {stop}": "bij {stop}",
+    "towards {stop}": "richting {stop}",
+    "Live positions are not set up on this server": "Live posities zijn op deze server niet ingesteld",
+    "Live positions could not be loaded right now": "Live posities zijn nu niet te laden",
+    "No timetable imported for today (see /admin)": "Geen dienstregeling geïmporteerd voor vandaag (zie /admin)"
 }
