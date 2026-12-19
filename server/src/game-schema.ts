@@ -78,6 +78,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         /** Weerwaarden op de plek van de zoekers (automatisch opgehaald). */
         values: weatherValues.optional(),
         grid: weatherGrid.optional(),
+        /** Waar de zoekers waren toen ze vroegen: [lat, lng]. */
+        at: z.tuple([z.number().finite(), z.number().finite()]).optional(),
     }),
     z.object({ type: z.literal("cannot-answer"), key: z.number() }),
     z.object({
@@ -87,6 +89,8 @@ export const actionSchema = z.discriminatedUnion("type", [
         answer: z.enum(["higher", "lower"]).optional(),
         /** Weerwaarden op de plek van de verstoppers (automatisch opgehaald). */
         values: weatherValues.optional(),
+        /** Valt de verstopper in de zone van de momentopname? Zo niet: geen zone tekenen. */
+        zoneOk: z.boolean().optional(),
     }),
     z.object({
         type: z.literal("answer-question"),

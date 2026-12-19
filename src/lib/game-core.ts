@@ -146,6 +146,7 @@ export const weatherOnMap = (game: GameState | null) =>
             {
                 key: q.key,
                 grid: q.weatherGrid,
+                at: q.weatherAt,
                 value,
                 higher: q.weather === "higher",
             },

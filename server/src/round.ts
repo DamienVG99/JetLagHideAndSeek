@@ -41,6 +41,8 @@ export type AskedQuestion = {
     seekerValues?: Record<string, number>;
     /** Momentopname van het weer over het speelgebied: [lat, lng, waarde]. */
     weatherGrid?: [number, number, number][];
+    /** Plek van de zoekers bij het vragen: [lat, lng]. */
+    weatherAt?: [number, number];
     hiderValues?: Record<string, number>;
     /** Weer-vraag: is de waarde van de verstoppers hoger of lager dan die van de zoekers? */
     weather?: "higher" | "lower";

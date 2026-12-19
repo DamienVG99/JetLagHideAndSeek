@@ -589,3 +589,40 @@ test("weer-vraag bewaart de momentopname voor de kaart", () => {
         ),
     );
 });
+
+test("weer-antwoord kan de zone weglaten als die de verstopper uitsluit", () => {
+    const s = start(true);
+    const grid = [
+        [52, 5, 10],
+        [52, 6, 12],
+        [53, 5, 11],
+        [53, 6, 14],
+    ];
+    const ask = () =>
+        s.act(
+            s.anna,
+            {
+                type: "ask-weather",
+                metric: "temperature",
+                values: { temperature: 12 },
+                grid,
+                at: [52.5, 5.5],
+            },
+            31,
+        );
+    ask();
+    assert.deepEqual(s.game.round!.asked[0].weatherAt, [52.5, 5.5]);
+    const key = s.game.round!.pendingKey!;
+    s.act(
+        s.bram,
+        {
+            type: "answer-weather",
+            key,
+            values: { temperature: 13 },
+            zoneOk: false,
+        },
+        32,
+    );
+    assert.equal(s.game.round!.asked[0].weather, "higher");
+    assert.equal(s.game.round!.asked[0].weatherGrid, undefined);
+});

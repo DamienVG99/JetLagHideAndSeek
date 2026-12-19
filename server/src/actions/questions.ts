@@ -462,6 +462,7 @@ export const questionAction = (
                 metric: action.metric,
                 ...(action.values ? { seekerValues: action.values } : {}),
                 ...(action.grid ? { weatherGrid: action.grid } : {}),
+                ...(action.at ? { weatherAt: action.at } : {}),
                 askedBy: me.id,
                 askedAt: now,
                 deadline: now + categoryRules.answerMinutes * 60_000,
@@ -525,6 +526,8 @@ export const questionAction = (
             return finishAnswer(game, me, asked, now, null, undefined, {
                 weather,
                 ...(action.values ? { hiderValues: action.values } : {}),
+                // De zone zou de verstopper uitsluiten: dan tekenen we hem niet.
+                ...(action.zoneOk === false ? { weatherGrid: undefined } : {}),
             });
         }
     }

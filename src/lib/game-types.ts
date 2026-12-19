@@ -96,6 +96,7 @@ export type AskedQuestion = {
     /** Weer-vraag: waarden op de plek van de zoekers en van de verstoppers. */
     seekerValues?: Record<string, number>;
     weatherGrid?: [number, number, number][];
+    weatherAt?: [number, number];
     hiderValues?: Record<string, number>;
     /** Weer-vraag: het antwoord van de verstoppers. */
     weather?: "higher" | "lower";
