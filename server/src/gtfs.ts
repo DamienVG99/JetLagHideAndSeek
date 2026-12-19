@@ -14,8 +14,48 @@ import { DatabaseSync } from "node:sqlite";
 import { GameError } from "./errors.ts";
 import { DAYS, type DayType } from "./gtfs-import.ts";
 import type { ReachParams } from "./gtfs-route.ts";
+import type { Bounds } from "./gtfs-vehicles.ts";
 
 export type Feed = { code: string; url: string };
+
+export type SimulatedVehicle = {
+    id: string;
+    lat: number;
+    lon: number;
+    bearing: number | null;
+    kind: number;
+    line: string | null;
+    next: string | null;
+    atStop: boolean;
+};
+
+const DAY_TIMEZONE = process.env.GTFS_TIMEZONE || "Europe/Amsterdam";
+/** Dagsoort en minuten sinds middernacht, in de lokale tijd van de feeds. */
+export const localDay = (now: Date) => {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-GB", {
+            timeZone: DAY_TIMEZONE,
+            weekday: "short",
+            hour: "2-digit",
+            minute: "2-digit",
+            second: "2-digit",
+            hourCycle: "h23",
+        })
+            .formatToParts(now)
+            .map((p) => [p.type, p.value]),
+    );
+    const day: DayType =
+        parts.weekday === "Sun"
+            ? "sunday"
+            : parts.weekday === "Sat"
+              ? "saturday"
+              : "weekday";
+    const minutes =
+        Number(parts.hour) * 60 +
+        Number(parts.minute) +
+        Number(parts.second) / 60;
+    return { day, minutes };
+};
 
 /** Standaard: Nederland (OVapi). Meer landen via GTFS_FEEDS="nl=<url> be=<url>". */
 export const DEFAULT_FEEDS = "nl=https://gtfs.ovapi.nl/nl/gtfs-nl.zip";
@@ -587,8 +627,57 @@ export const createGtfs = ({
         return call({ op: "route", params, ttFile, dbFile: db, target });
     };
 
+    /**
+     * Gesimuleerde voertuigen volgens de dienstregeling van nu (lokale tijd).
+     * Geeft null als er voor deze dag geen reisplanner-gegevens zijn.
+     */
+    const vehicles = async (
+        code: string,
+        bounds: Bounds,
+        limit: number,
+        now = new Date(),
+    ) => {
+        feedOf(code);
+        const { day, minutes } = localDay(now);
+        const file = routeFile(code, day);
+        try {
+            await stat(file);
+        } catch {
+            return null;
+        }
+        return call({
+            op: "vehicles",
+            ttFile: file,
+            dbFile: dbFile(code),
+            vehicles: { time: minutes, bounds, limit },
+        }) as Promise<SimulatedVehicle[]>;
+    };
+    /** Eerste feed met reisplanner-gegevens voor vandaag. */
+    const simulationFeed = async (now = new Date()) => {
+        const { day } = localDay(now);
+        for (const f of feeds) {
+            try {
+                await stat(routeFile(f.code, day));
+                return f.code;
+            } catch {
+                // volgende feed
+            }
+        }
+        return null;
+    };
+
     void cleanup();
-    return { status, startImport, remove, analyze, reach, route, stopWorker };
+    return {
+        status,
+        startImport,
+        remove,
+        analyze,
+        reach,
+        route,
+        vehicles,
+        simulationFeed,
+        stopWorker,
+    };
 };
 
 export type Gtfs = ReturnType<typeof createGtfs>;

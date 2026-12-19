@@ -17,6 +17,7 @@ import { TutorialDialog } from "@/components/TutorialDialog";
 import { GameHud } from "@/components/GameHud";
 import { HiderSimulation } from "@/components/HiderSimulation";
 import { TeamLayers } from "@/components/TeamLayers";
+import { VehicleLayer } from "@/components/VehicleLayer";
 ---
 
 <Layout className="bg-jetlag">
@@ -53,6 +54,7 @@ import { TeamLayers } from "@/components/TeamLayers";
                             class="top-24 left-14 absolute z-[1030] flex flex-col gap-2 group-[.fullscreen]:hidden"
                         >
                             <TeamLayers client:only="react" />
+                            <VehicleLayer client:only="react" />
                             <HiderSimulation client:only="react" />
                         </div>
                         <div

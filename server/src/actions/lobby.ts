@@ -35,6 +35,7 @@ export type LobbyAction = Extract<
             | "back-to-lobby"
             | "set-expansion"
             | "set-option"
+            | "set-vehicles"
             | "set-stop-filters"
             | "set-hiding-zone"
             | "set-size"
@@ -163,6 +164,14 @@ export const lobbyAction = (
             return touch({
                 ...game,
                 options: { ...game.options, [action.option]: action.value },
+            });
+
+        case "set-vehicles":
+            requireHost(game, me.id);
+            if (!inLobby) throw new GameError("Kan alleen in de lobby");
+            return touch({
+                ...game,
+                options: { ...game.options, vehicles: action.mode },
             });
 
         case "set-stop-filters":
