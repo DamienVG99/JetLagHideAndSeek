@@ -553,17 +553,22 @@ export const createServer = async ({
                     const check = PHOTO_TYPES[type];
                     if (!check) {
                         throw new GameError(
-                            "Alleen jpeg, png of webp is toegestaan",
+                            "Alleen jpeg, png, webp, mp4, mov of webm is toegestaan",
                             415,
                         );
                     }
+                    const video = type.startsWith("video/");
                     if (!Number.isInteger(key)) {
                         throw new GameError("Vraag ontbreekt");
                     }
                     // Eerst de regels (verstopteam, open foto-vraag), dan pas lezen.
                     const id = randomBytes(12).toString("hex");
                     answerPhoto(game, playerId, key, { id, type });
-                    const bytes = await readBinary(req, MAX_PHOTO_BYTES);
+                    const bytes = await readBinary(
+                        req,
+                        video ? MAX_VIDEO_BYTES : MAX_PHOTO_BYTES,
+                        video,
+                    );
                     if (!bytes.length || !check(bytes)) {
                         throw new GameError("Dit is geen geldige foto");
                     }
@@ -588,7 +593,13 @@ export const createServer = async ({
                         [
                             ...(game.round?.asked ?? []),
                             ...game.results.flatMap((r) => r.asked),
-                        ].find((q) => q.photo?.id === photoId)?.photo ??
+                        ]
+                            .flatMap((q) => [
+                                ...(q.photo ? [q.photo] : []),
+                                ...(q.photos ?? []),
+                                ...(q.photoParts ?? []),
+                            ])
+                            .find((p) => p.id === photoId) ??
                         game.round?.curses.find(
                             (c) => c.cost?.file?.id === photoId,
                         )?.cost?.file ??

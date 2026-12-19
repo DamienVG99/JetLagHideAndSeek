@@ -213,6 +213,8 @@ export const tentacleQuestionSchema = z.union([
 
 const baseMatchingQuestionSchema = ordinaryBaseQuestionSchema.extend({
     same: z.boolean().default(true),
+    /** Extra decimalen bij lengte-/breedtegraadvragen (kleine en middelgrote spellen). */
+    precision: z.number().int().min(0).max(3).optional(),
     lengthComparison: z.enum(["shorter", "longer", "same"]).optional(),
 });
 
@@ -221,6 +223,11 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
         .union([
             z.literal("same-street").describe("Street or Path Question"),
             z.literal("same-landmass").describe("Landmass Question"),
+            z.literal("same-longitude").describe("Same Longitude Question"),
+            z.literal("same-latitude").describe("Same Latitude Question"),
+            z
+                .literal("same-elevation")
+                .describe("Elevation Band (±30%) Question"),
             z
                 .literal("airport")
                 .describe("Commercial Airport In Zone Question"),

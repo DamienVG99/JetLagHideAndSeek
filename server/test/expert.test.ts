@@ -7,6 +7,7 @@ import {
     cardsFileSchema,
     rulesSchema,
 } from "../src/content.ts";
+import { answerPhoto } from "../src/actions/questions.ts";
 import { updateEndgame, type Fix } from "../src/endgame.ts";
 import {
     addPlayer,
@@ -503,4 +504,59 @@ test("random-kaart op een weer-vraag kiest een andere soort", () => {
     assert.notEqual(q.metric, "wind");
     assert.equal(q.subject, `weather:${q.metric}`);
     assert.equal(q.deadline, T0 + 37 * MIN);
+});
+
+test("foto-vraag met meerdere bestanden of video: pas af na het laatste", () => {
+    const s = start(true);
+    const rl = s.game.content!.rules;
+    rl.questionMenu!.photo = [
+        {
+            id: "drie",
+            text: "Verzonnen",
+            proof: "photo-or-video",
+            count: 2,
+        } as any,
+        { id: "film", text: "Verzonnen film", proof: "video", count: 1 } as any,
+    ];
+    s.act(s.anna, { type: "ask-photo", question: "drie" }, 31);
+    const key = s.game.round!.pendingKey!;
+    const part = (id: string, type: string) =>
+        answerPhoto(s.game, s.bram, key, { id, type }, T0 + 32 * MIN);
+    const half = part("a", "image/jpeg");
+    // Eerste deel: vraag nog open, niets getrokken
+    assert.equal(half.round!.pendingKey, key);
+    assert.equal(half.round!.offer, null);
+    assert.equal(half.round!.asked[0].photoParts!.length, 1);
+    const g = (s.act as any) && half; // alleen lezen
+    const done = answerPhoto(
+        g,
+        s.bram,
+        key,
+        { id: "b", type: "video/mp4" },
+        T0 + 33 * MIN,
+    );
+    assert.equal(done.round!.pendingKey, null);
+    assert.equal(done.round!.asked[0].photos!.length, 2);
+    assert.equal(done.round!.asked[0].photo!.id, "a");
+    assert.equal(done.round!.asked[0].photoParts, undefined);
+});
+
+test("foto-vraag die een video vraagt weigert een foto", () => {
+    const s = start(true);
+    s.game.content!.rules.questionMenu!.photo = [
+        { id: "film", text: "Verzonnen film", proof: "video" } as any,
+    ];
+    s.act(s.anna, { type: "ask-photo", question: "film" }, 31);
+    const key = s.game.round!.pendingKey!;
+    fails(
+        () =>
+            answerPhoto(
+                s.game,
+                s.bram,
+                key,
+                { id: "a", type: "image/png" },
+                T0 + 32 * MIN,
+            ),
+        /video/,
+    );
 });

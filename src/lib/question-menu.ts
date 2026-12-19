@@ -22,12 +22,18 @@ export type QuestionMenu = {
     radius: (({ radius: number; unit: Unit } | { free: true }) & Sizes)[];
     thermometer: ({ distance: number; unit: Unit } & Sizes)[];
     tentacles: ({ locationType: string; radius: number; unit: Unit } & Sizes)[];
-    matching: ({ type: string; adminLevel?: number } & Sizes)[];
+    matching: ({
+        type: string;
+        adminLevel?: number;
+        precision?: number;
+    } & Sizes)[];
     measuring: ({ type: string; adminLevel?: number } & Sizes)[];
     photo: ({
         id: string;
         text: string;
         answerMinutes?: number | Record<GameSize, number>;
+        proof?: "photo" | "video" | "photo-or-video";
+        count?: number;
     } & Sizes)[];
     customPhoto: boolean;
     /** Expert mode: leeg = alle soorten weer-vragen. */
@@ -193,6 +199,9 @@ export const addPresetQuestion = async (
                     lat,
                     lng,
                     type: preset.type,
+                    ...(preset.precision !== undefined
+                        ? { precision: preset.precision }
+                        : {}),
                     ...(preset.adminLevel &&
                     ADMIN_LEVEL_TYPES.includes(preset.type)
                         ? { cat: { adminLevel: preset.adminLevel } }

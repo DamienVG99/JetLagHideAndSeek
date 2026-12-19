@@ -374,6 +374,8 @@ In `questionMenu` in `rules.json` (beheerpagina: "Vragenmenu") zet je per catego
 - Tentacles met `"locationType": "metro_line"`: welke metrolijn (OSM `route=subway`) het dichtst bij de verstoppers ligt, van de lijnen binnen de straal. Straal en spelgrootte vul je zelf in.
 - Foto-vragen hebben een vaste `id` (de beheerpagina maakt die zelf) zodat de server weet welke al gesteld is: een foto-vraag mag ook meerdere keren per ronde. Een eigen antwoordtijd kan met `answerMinutes` (ook per spelgrootte); anders geldt die van de categorie `photo`.
 - `customPhoto: false`: zoekers kunnen alleen foto-vragen uit de lijst stellen, niet zelf typen.
+- Foto-vragen: `"proof"` is `"photo"` (standaard), `"video"` of `"photo-or-video"`, en `"count"` (1-20) is het aantal bestanden dat de verstopper moet sturen (bijv. `{ "id": "bomen", "text": "Drie bomen", "count": 3 }` of `{ "id": "tijdlapse", "text": "Een timelapse", "proof": "video" }`). De vraag is pas beantwoord (en de beloning start) na het laatste bestand; een video mag tot 40 MB. Op de beheerpagina staan hiervoor een keuzelijst en een getal naast de vraag.
+- Matching `same-longitude` en `same-latitude`: zelfde hele graad (71.0001 en 71.9999 zijn gelijk, zonder afronden). Met `"precision": 1` telt één decimaal extra (voor klein/middel); zet dan twee regels in het menu met `sizes`. `same-elevation`: hoogte van de verstopper binnen ±30% van die van de zoekers. Ecoregio en IHO-water zijn er nog niet.
 
 Kaarten en regels worden vastgelegd bij de start van een spel: wijzigingen gelden pas in een nieuw spel.
 

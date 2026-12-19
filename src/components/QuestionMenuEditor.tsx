@@ -244,6 +244,25 @@ const RowFields = ({
                             })
                         }
                     />
+                    {list === "matching" &&
+                        ["same-longitude", "same-latitude"].includes(
+                            row.type,
+                        ) && (
+                            <RawInput
+                                type="number"
+                                min={0}
+                                max={3}
+                                className="h-9 w-16"
+                                aria-label={t("Extra decimals")}
+                                title={t("Extra decimals")}
+                                value={row.precision ?? 0}
+                                onChange={(e) =>
+                                    set({
+                                        precision: Number(e.target.value) || 0,
+                                    })
+                                }
+                            />
+                        )}
                     {ADMIN_LEVEL_TYPES.includes(row.type) && (
                         <select
                             className={selectClass}
@@ -269,13 +288,50 @@ const RowFields = ({
             );
         case "photo":
             return (
-                <RawInput
-                    className="h-9 min-w-0 flex-1"
-                    maxLength={200}
-                    placeholder={t("A photo of…")}
-                    value={row.text}
-                    onChange={(e) => set({ text: e.target.value })}
-                />
+                <>
+                    <RawInput
+                        className="h-9 min-w-0 flex-1"
+                        maxLength={200}
+                        placeholder={t("A photo of…")}
+                        value={row.text}
+                        onChange={(e) => set({ text: e.target.value })}
+                    />
+                    <select
+                        className={selectClass}
+                        aria-label={t("Proof")}
+                        value={row.proof ?? "photo"}
+                        onChange={(e) =>
+                            set({
+                                proof:
+                                    e.target.value === "photo"
+                                        ? undefined
+                                        : e.target.value,
+                            })
+                        }
+                    >
+                        <option value="photo">{t("Photo")}</option>
+                        <option value="video">{t("Video")}</option>
+                        <option value="photo-or-video">
+                            {t("Photo or video")}
+                        </option>
+                    </select>
+                    <RawInput
+                        type="number"
+                        min={1}
+                        max={20}
+                        className="h-9 w-16"
+                        aria-label={t("Files needed")}
+                        value={row.count ?? 1}
+                        onChange={(e) =>
+                            set({
+                                count:
+                                    Number(e.target.value) > 1
+                                        ? Number(e.target.value)
+                                        : undefined,
+                            })
+                        }
+                    />
+                </>
             );
     }
 };
