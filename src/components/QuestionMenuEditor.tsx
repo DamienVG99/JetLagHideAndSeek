@@ -244,6 +244,25 @@ const RowFields = ({
                             })
                         }
                     />
+                    {list === "matching" &&
+                        ["same-longitude", "same-latitude"].includes(
+                            row.type,
+                        ) && (
+                            <RawInput
+                                type="number"
+                                min={0}
+                                max={3}
+                                className="h-9 w-16"
+                                aria-label={t("Extra decimals")}
+                                title={t("Extra decimals")}
+                                value={row.precision ?? 0}
+                                onChange={(e) =>
+                                    set({
+                                        precision: Number(e.target.value) || 0,
+                                    })
+                                }
+                            />
+                        )}
                     {ADMIN_LEVEL_TYPES.includes(row.type) && (
                         <select
                             className={selectClass}

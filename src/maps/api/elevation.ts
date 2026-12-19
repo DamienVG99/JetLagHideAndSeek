@@ -101,6 +101,44 @@ export const loadElevation = async (
 };
 
 /**
+ * Het deel van `bbox` waar de hoogte (meters) tussen `low` en `high` ligt,
+ * als vlak. Los van het laden van tegels, zodat het te testen is.
+ */
+export const areaBetween = (
+    bbox: number[],
+    elevation: ElevationLookup,
+    low: number,
+    high: number,
+): Feature<Polygon | MultiPolygon> => {
+    const width = turf.distance([bbox[0], bbox[1]], [bbox[2], bbox[1]]);
+    const height = turf.distance([bbox[0], bbox[1]], [bbox[0], bbox[3]]);
+    const cell = Math.max(Math.max(width, height) / GRID_POINTS, 0.02);
+    const outer = turf.bbox(
+        turf.buffer(turf.bboxPolygon(bbox as any), cell * 2)!,
+    );
+    const grid = turf.pointGrid(outer as any, cell, {
+        units: "kilometers",
+    });
+    for (const point of grid.features) {
+        const [lng, lat] = point.geometry.coordinates;
+        let h = elevation(lat, lng);
+        if (Number.isNaN(h)) h = high + 1e6; // onbekend: niet in de band
+        point.properties = { elevation: h };
+    }
+    const bands = turf.isobands(grid as any, [low, high], {
+        zProperty: "elevation",
+    });
+    const band = bands.features[0];
+    return band ?? turf.multiPolygon([]);
+};
+
+/** De hoogteband rond `height`: ±`fraction` (standaard 30%), minstens 1 m breed. */
+export const elevationBand = (height: number, fraction = 0.3) => {
+    const margin = Math.max(Math.abs(height) * fraction, 1);
+    return [height - margin, height + margin] as const;
+};
+
+/**
  * Het deel van `bbox` dat lager ligt dan `threshold` (meters), als vlak.
  * Los van het laden van tegels, zodat het te testen is.
  */

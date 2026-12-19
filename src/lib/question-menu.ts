@@ -22,7 +22,11 @@ export type QuestionMenu = {
     radius: (({ radius: number; unit: Unit } | { free: true }) & Sizes)[];
     thermometer: ({ distance: number; unit: Unit } & Sizes)[];
     tentacles: ({ locationType: string; radius: number; unit: Unit } & Sizes)[];
-    matching: ({ type: string; adminLevel?: number } & Sizes)[];
+    matching: ({
+        type: string;
+        adminLevel?: number;
+        precision?: number;
+    } & Sizes)[];
     measuring: ({ type: string; adminLevel?: number } & Sizes)[];
     photo: ({
         id: string;
@@ -195,6 +199,9 @@ export const addPresetQuestion = async (
                     lat,
                     lng,
                     type: preset.type,
+                    ...(preset.precision !== undefined
+                        ? { precision: preset.precision }
+                        : {}),
                     ...(preset.adminLevel &&
                     ADMIN_LEVEL_TYPES.includes(preset.type)
                         ? { cat: { adminLevel: preset.adminLevel } }

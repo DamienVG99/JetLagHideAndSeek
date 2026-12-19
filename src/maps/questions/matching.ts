@@ -31,6 +31,11 @@ import {
     prettifyLocation,
     trainLineNodeFinder,
 } from "@/maps/api";
+import {
+    areaBetween,
+    elevationBand,
+    loadElevation,
+} from "@/maps/api/elevation";
 import { holedMask, modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
 import type {
@@ -213,6 +218,26 @@ export const landmassArea = (
     );
 };
 
+/**
+ * Lengte-/breedtegraad: de strook met dezelfde hele graad (zonder afronden),
+ * of bij `precision` extra decimalen een smallere strook. Los te testen.
+ */
+export const degreeStrip = (
+    axis: "lng" | "lat",
+    value: number,
+    bbox: number[],
+    precision = 0,
+): Feature<Polygon> => {
+    const step = 10 ** -precision;
+    const low = Math.floor(value / step + 1e-9) * step;
+    const high = low + step;
+    const pad = 0.5;
+    const [w, s, e, n] = bbox;
+    return axis === "lng"
+        ? turf.bboxPolygon([low, s - pad, high, n + pad])
+        : turf.bboxPolygon([w - pad, low, e + pad, high]);
+};
+
 export const determineMatchingBoundary: (
     question: MatchingQuestion,
 ) => Promise<any> = _.memoize(
@@ -249,6 +274,39 @@ export const determineMatchingBoundary: (
             }
             case "same-street": {
                 boundary = await sameStreetArea(question.lat, question.lng);
+                break;
+            }
+            case "same-longitude":
+            case "same-latitude": {
+                const bbox = turf.bbox(
+                    mapGeoJSON.get() ??
+                        turf.point([question.lng, question.lat]),
+                );
+                const lng = question.type === "same-longitude";
+                boundary = degreeStrip(
+                    lng ? "lng" : "lat",
+                    lng ? question.lng : question.lat,
+                    bbox,
+                    question.precision ?? 0,
+                );
+                break;
+            }
+            case "same-elevation": {
+                const bbox = turf.bbox(
+                    mapGeoJSON.get() ??
+                        turf.point([question.lng, question.lat]),
+                );
+                const elevation = await loadElevation(bbox);
+                const height = elevation(question.lat, question.lng);
+                if (Number.isNaN(height)) {
+                    toast.error(t("No elevation data for this location"));
+                    throw new Error("No elevation data");
+                }
+                boundary = areaBetween(
+                    bbox,
+                    elevation,
+                    ...elevationBand(height),
+                );
                 break;
             }
             case "same-landmass": {

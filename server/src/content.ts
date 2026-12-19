@@ -784,6 +784,8 @@ export const questionMenuSchema = z
                         type: z.string().min(1).max(60),
                         /** Bestuurlijk niveau (OSM admin_level) voor zone- en grensvragen. */
                         adminLevel: adminLevel.optional(),
+                        /** Extra decimalen bij lengte-/breedtegraad (klein en middel: 1). */
+                        precision: z.number().int().min(0).max(3).optional(),
                         sizes: presetSizes,
                     })
                     .strict(),
