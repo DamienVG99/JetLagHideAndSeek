@@ -29,6 +29,7 @@ import {
 import {
     WeatherAnswer,
     weatherLabel,
+    WeatherPreviewBar,
     WeatherQuestionPicker,
     weatherQuestionsEnabled,
 } from "@/components/WeatherQuestions";
@@ -276,6 +277,8 @@ export const GameHud = () => {
                     })()}
                 </div>
             )}
+
+            {!hider && <WeatherPreviewBar />}
 
             <div className="flex flex-wrap gap-1">
                 {hider && pending && !ended && (

@@ -45,6 +45,7 @@ import {
     simulationReport,
 } from "@/lib/simulation";
 import { cn } from "@/lib/utils";
+import { weatherPreview } from "@/lib/weather-preview";
 import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
 import { clearCache, determineMapBoundaries } from "@/maps/api";
@@ -151,9 +152,14 @@ export const Map = ({ className }: { className?: string }) => {
     const $vetoed = useStore(vetoedQuestionKeys);
     const $game = useStore(gameState);
     // Verandert alleen als er een weer-antwoord bij komt of wegvalt.
-    const weatherKey = weatherOnMap($game)
-        .map((q) => `${q.key}:${q.higher}`)
-        .join(",");
+    const $weatherPreview = useStore(weatherPreview);
+    const weatherKey =
+        weatherOnMap($game)
+            .map((q) => `${q.key}:${q.higher}`)
+            .join(",") +
+        ($weatherPreview
+            ? `|${$weatherPreview.metric}:${$weatherPreview.higher}`
+            : "");
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
@@ -279,7 +285,20 @@ export const Map = ({ className }: { className?: string }) => {
             // zoekers, volgens de momentopname van het moment van vragen.
             // Zoekers rekenen er niet mee in hider mode (de verstopper weet
             // zelf waar hij zit).
-            for (const q of weatherOnMap(gameState.get())) {
+            const draft = weatherPreview.get();
+            const shownWeather = draft
+                ? [
+                      ...weatherOnMap(gameState.get()),
+                      {
+                          key: -1e9,
+                          grid: draft.grid,
+                          value: draft.value,
+                          at: draft.at,
+                          higher: draft.higher,
+                      },
+                  ]
+                : weatherOnMap(gameState.get());
+            for (const q of shownWeather) {
                 try {
                     const next = await adjustPerWeather(
                         q.grid,
