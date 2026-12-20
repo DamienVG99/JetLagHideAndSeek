@@ -323,11 +323,16 @@ export const VehicleLayer = () => {
 
     if (!riding) return null;
     return (
-        <div className="flex items-center gap-2 rounded bg-white/90 p-2 text-sm shadow">
+        <div className="flex items-center gap-2 rounded bg-white/90 p-2 text-sm text-slate-900 shadow">
             <span>
                 {t("Riding along: {vehicle}", { vehicle: riding.label })}
             </span>
-            <Button size="sm" variant="outline" onClick={() => ride.set(null)}>
+            <Button
+                size="sm"
+                variant="outline"
+                className="border-slate-400 bg-white text-slate-900 hover:bg-slate-100 hover:text-slate-900"
+                onClick={() => ride.set(null)}
+            >
                 {t("Get off")}
             </Button>
         </div>
