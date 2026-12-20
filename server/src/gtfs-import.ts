@@ -500,12 +500,17 @@ export const importFeed = async (
             CREATE TABLE lines (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind INTEGER NOT NULL);
             CREATE TABLE stops (id INTEGER PRIMARY KEY, name TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL);
             CREATE TABLE stop_lines (stop INTEGER NOT NULL, line INTEGER NOT NULL, counts BLOB NOT NULL);
+            CREATE TABLE route_lines (route TEXT PRIMARY KEY, line INTEGER NOT NULL);
             BEGIN;
         `);
         const addLine = db.prepare(
             "INSERT INTO lines (id, name, kind) VALUES (?, ?, ?)",
         );
         lineList.forEach((l, i) => addLine.run(i, l.name, l.kind));
+        const addRoute = db.prepare(
+            "INSERT INTO route_lines (route, line) VALUES (?, ?)",
+        );
+        for (const [route, line] of routeLine) addRoute.run(route, line);
         const addStop = db.prepare(
             "INSERT INTO stops (id, name, lat, lon) VALUES (?, ?, ?, ?)",
         );

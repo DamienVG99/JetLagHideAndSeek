@@ -159,6 +159,12 @@ test("importFeed telt vertrekken per halte, lijn en dagsoort", async () => {
     await mkdir(join(dir, "gtfs"), { recursive: true });
     await copyFile(out, join(dir, "gtfs", "nl.sqlite"));
 
+    // Live voertuigen hebben alleen een route_id: soort en naam komen uit de import
+    const routes = (await gtfs.routeInfo("nl"))!;
+    assert.deepEqual(routes.get("R1"), { kind: 3, name: "1" });
+    assert.deepEqual(routes.get("R2"), { kind: 0, name: "T 2" });
+    assert.equal(routes.get("onbekend"), undefined);
+
     const weekday = gtfs.analyze("nl", {
         zone,
         day: "weekday",
