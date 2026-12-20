@@ -30,6 +30,13 @@ export const simulatedLocation = persistentAtom<SimulatedLocation>(
 /** Voertuig waarmee je meerrijdt: jouw positie is dan die van het voertuig. */
 export type Ride = { id: string; label: string; lat: number; lng: number };
 export const ride = atom<Ride | null>(null);
+// Uitstappen (of het voertuig stopt): in de testmodus blijft de gesimuleerde
+// locatie op de laatste plek van het voertuig staan, in plaats van terug te
+// springen naar waar je stond voor het instappen.
+ride.listen((value, old) => {
+    if (!value && old && testMode.get() && simulatedLocation.get() !== null)
+        simulatedLocation.set({ lat: old.lat, lng: old.lng });
+});
 
 /** Leest ?mode=test / ?mode=normal en haalt de parameter uit de URL. */
 export const applyTestModeFromUrl = () => {
