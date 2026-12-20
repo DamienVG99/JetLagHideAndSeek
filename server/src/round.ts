@@ -385,6 +385,8 @@ export const questionSubject = (question: any): string | null => {
                 : `${question.id}:${d.type}`;
         case "radius":
             return `radius:${d.radius}${d.unit}`;
+        case "weather":
+            return `weather:${d.metric}`;
         case "tentacles":
             return `tentacles:${d.locationType}:${d.radius}${d.unit}`;
         default:

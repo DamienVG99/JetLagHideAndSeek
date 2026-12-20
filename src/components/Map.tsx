@@ -32,12 +32,7 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
 } from "@/lib/context";
-import {
-    gameState,
-    vetoedQuestionKeys,
-    weatherOnMap,
-    withoutVetoed,
-} from "@/lib/game-core";
+import { gameState, vetoedQuestionKeys, withoutVetoed } from "@/lib/game-core";
 import { whenIdle } from "@/lib/loading";
 import {
     activeSimulation,
@@ -45,11 +40,9 @@ import {
     simulationReport,
 } from "@/lib/simulation";
 import { cn } from "@/lib/utils";
-import { weatherPreview } from "@/lib/weather-preview";
 import { applyQuestionsToMapGeoData, holedMaskAsync } from "@/maps";
 import { hiderifyQuestion } from "@/maps";
 import { clearCache, determineMapBoundaries } from "@/maps/api";
-import { adjustPerWeather } from "@/maps/questions/weather";
 
 import { DraggableMarkers } from "./DraggableMarkers";
 import { LeafletFullScreenButton } from "./LeafletFullScreenButton";
@@ -150,16 +143,8 @@ export const Map = ({ className }: { className?: string }) => {
     const $polyGeoJSON = useStore(polyGeoJSON);
     const $questions = useStore(questions);
     const $vetoed = useStore(vetoedQuestionKeys);
-    const $game = useStore(gameState);
     // Verandert alleen als er een weer-antwoord bij komt of wegvalt.
-    const $weatherPreview = useStore(weatherPreview);
-    const weatherKey =
-        weatherOnMap($game)
-            .map((q) => `${q.key}:${q.higher}`)
-            .join(",") +
-        ($weatherPreview
-            ? `|${$weatherPreview.metric}:${$weatherPreview.higher}`
-            : "");
+
     const $baseTileLayer = useStore(baseTileLayer);
     const $thunderforestApiKey = useStore(thunderforestApiKey);
     const $hiderMode = useStore(hiderMode);
@@ -280,46 +265,6 @@ export const Map = ({ className }: { className?: string }) => {
                     geoJSONPlane.addTo(map);
                 },
             );
-
-            // Weer-vragen: de zone waar het weer hoger of lager is dan bij de
-            // zoekers, volgens de momentopname van het moment van vragen.
-            // Zoekers rekenen er niet mee in hider mode (de verstopper weet
-            // zelf waar hij zit).
-            const draft = weatherPreview.get();
-            const shownWeather = draft
-                ? [
-                      ...weatherOnMap(gameState.get()),
-                      {
-                          key: -1e9,
-                          grid: draft.grid,
-                          value: draft.value,
-                          at: draft.at,
-                          higher: draft.higher,
-                      },
-                  ]
-                : weatherOnMap(gameState.get());
-            for (const q of shownWeather) {
-                try {
-                    const next = await adjustPerWeather(
-                        q.grid,
-                        q.value,
-                        q.higher,
-                        q.at,
-                        mapGeoData,
-                    );
-                    if (next) {
-                        mapGeoData =
-                            next.type === "FeatureCollection"
-                                ? next
-                                : {
-                                      type: "FeatureCollection",
-                                      features: [next],
-                                  };
-                    }
-                } catch {
-                    // Zonder bruikbare momentopname blijft de kaart zoals hij was.
-                }
-            }
 
             mapGeoData = {
                 type: "FeatureCollection",
@@ -536,7 +481,6 @@ export const Map = ({ className }: { className?: string }) => {
     }, [
         $questions,
         $vetoed,
-        weatherKey,
         map,
         $hiderMode,
         $mapGeoLocation,

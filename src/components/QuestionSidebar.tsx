@@ -27,6 +27,7 @@ import {
     RadiusQuestionComponent,
     TentacleQuestionComponent,
     ThermometerQuestionComponent,
+    WeatherQuestionComponent,
 } from "./QuestionCards";
 
 export const QuestionSidebar = () => {
@@ -86,6 +87,14 @@ export const QuestionSidebar = () => {
                         case "measuring":
                             return (
                                 <MeasuringQuestionComponent
+                                    data={question.data}
+                                    key={question.key}
+                                    questionKey={question.key}
+                                />
+                            );
+                        case "weather":
+                            return (
+                                <WeatherQuestionComponent
                                     data={question.data}
                                     key={question.key}
                                     questionKey={question.key}
