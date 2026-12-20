@@ -13,6 +13,7 @@ import {
     useCastingCost,
 } from "@/components/CurseCost";
 import { ExcludeQuestions } from "@/components/ExcludeQuestions";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
 import { GameGuideButton } from "@/components/GameGuide";
 import {} from "@/components/PhotoQuestions";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import { questions } from "@/lib/context";
 import {
     computeAnswer,
     curseActive,
+    feedbackSent,
     fetchPhoto,
     formatDuration,
     type GameCard,
@@ -97,7 +99,10 @@ export const GameHud = () => {
         | "scores"
         | "chat"
         | "photos"
+        | "feedback"
     >(null);
+    // Ronde waar de feedback over gaat; null = losse feedback.
+    const [feedbackRound, setFeedbackRound] = useState<number | null>(null);
 
     const round = game?.status === "playing" ? game.round : null;
     // Getrokken kaarten: direct het keuzescherm openen bij de verstoppers.
@@ -107,6 +112,16 @@ export const GameHud = () => {
             setDialog("offer");
         }
     }, [offerKey, game?.role]);
+
+    // Einde van een ronde: één keer om feedback vragen.
+    const endedRound = round && round.endedAt !== null ? round.number : null;
+    const gameCode = game?.code;
+    useEffect(() => {
+        if (endedRound === null || !gameCode) return;
+        if (feedbackSent(gameCode, endedRound)) return;
+        setFeedbackRound(endedRound);
+        setDialog("feedback");
+    }, [endedRound, gameCode]);
 
     if (!game || !round) return null;
     const hider = game.role === "hider";
@@ -400,6 +415,16 @@ export const GameHud = () => {
                         {t("Scores")}
                     </Button>
                 )}
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                        setFeedbackRound(null);
+                        setDialog("feedback");
+                    }}
+                >
+                    {t("Feedback")}
+                </Button>
                 {game.options?.chat && (
                     <Button
                         size="sm"
@@ -456,6 +481,12 @@ export const GameHud = () => {
                             />
                         )}
                         {dialog === "chat" && <ChatDialog game={game} />}
+                        {dialog === "feedback" && (
+                            <FeedbackDialog
+                                round={feedbackRound}
+                                close={() => setDialog(null)}
+                            />
+                        )}
                     </DialogContent>
                 )}
             </Dialog>

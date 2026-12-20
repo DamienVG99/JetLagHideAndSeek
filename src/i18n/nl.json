@@ -1501,5 +1501,20 @@
     "You are {meters} m from this vehicle. Get within {max} m to ride along.": "Je bent {meters} m van dit voertuig. Kom binnen {max} m om mee te rijden.",
     "next: {stop}": "volgende: {stop}",
     "terminus: {stop}": "eindpunt: {stop}",
-    "Loading route...": "Route laden..."
+    "Loading route...": "Route laden...",
+    "Feedback": "Feedback",
+    "How was round {round}?": "Hoe was ronde {round}?",
+    "Something not working, or an idea? Tell the organizer.": "Werkt iets niet, of heb je een idee? Laat het de beheerder weten.",
+    "Your feedback goes to the organizer, not to the other players.": "Je feedback gaat naar de beheerder, niet naar de andere spelers.",
+    "Thanks for your feedback!": "Bedankt voor je feedback!",
+    "Rating": "Waardering",
+    "Your feedback": "Je feedback",
+    "What went well, what could be better? (optional)": "Wat ging goed, wat kan beter? (optioneel)",
+    "No feedback yet.": "Nog geen feedback.",
+    "General": "Losse feedback",
+    "Round {round}": "Ronde {round}",
+    "Hider": "Verstopper",
+    "Seeker": "Zoeker",
+    "Delete this feedback?": "Deze feedback verwijderen?",
+    "Average rating: {average}": "Gemiddeld cijfer: {average}"
 }

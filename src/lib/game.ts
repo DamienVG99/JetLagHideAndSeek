@@ -1238,6 +1238,47 @@ export const sendAction = async (
     }
 };
 
+/** Rondes waarvoor deze telefoon al feedback stuurde (geen vraag meer). */
+const feedbackKey = (code: string, round: number) =>
+    `feedback:${code}:${round}`;
+export const feedbackSent = (code: string, round: number) =>
+    localStorage.getItem(feedbackKey(code, round)) !== null;
+
+/**
+ * Stuurt feedback aan de beheerder: over een afgelopen ronde, of (zonder
+ * ronde) losse feedback.
+ */
+export const sendFeedback = async (feedback: {
+    round: number | null;
+    rating: number | null;
+    text: string;
+}): Promise<boolean> => {
+    const session = gameSession.get();
+    if (!session) return false;
+    try {
+        await request(
+            `/games/${session.code}/feedback`,
+            feedback,
+            session.token,
+        );
+        if (feedback.round !== null) {
+            localStorage.setItem(
+                feedbackKey(session.code, feedback.round),
+                "1",
+            );
+        }
+        return true;
+    } catch (error: any) {
+        toast.error(
+            error instanceof ApiError
+                ? error.message
+                : "No connection: this was not sent. Try again when you are back online.",
+            { toastId: "game-feedback" },
+        );
+        return false;
+    }
+};
+
 /** Stuurt een foto als antwoord op de openstaande foto-vraag. */
 export const uploadPhoto = async (
     key: number,

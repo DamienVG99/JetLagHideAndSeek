@@ -337,6 +337,18 @@ export const createAdmin = ({
             }
         }
 
+        if (path === "/api/admin/feedback" && method === "GET") {
+            return {
+                status: 200,
+                body: { feedback: store.listFeedback() },
+            };
+        }
+        const feedbackOne = path.match(/^\/api\/admin\/feedback\/(\d+)$/);
+        if (feedbackOne && method === "DELETE") {
+            if (!store.deleteFeedback(Number(feedbackOne[1])))
+                throw new GameError("Feedback niet gevonden", 404);
+            return { status: 200, body: { ok: true } };
+        }
         const game = path.match(/^\/api\/admin\/games\/([^/]+)$/);
         if (game && method === "DELETE") {
             const code = game[1].toUpperCase();

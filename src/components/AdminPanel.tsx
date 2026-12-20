@@ -2599,6 +2599,81 @@ const BackupsTab = ({ password }: { password: string }) => {
 
 // ---------- Fouten van telefoons ----------
 
+const FACES = ["😞", "🙁", "😐", "🙂", "😄"];
+
+const FeedbackTab = ({ password }: { password: string }) => {
+    const [items, setItems] = useState<any[] | null>(null);
+    const [message, setMessage] = useState<string | null>(null);
+    const load = async () => {
+        const { status, body } = await request("/admin/feedback", password);
+        if (status === 200) setItems(body.feedback);
+        else setMessage(body.error ?? "Error");
+    };
+    useEffect(() => {
+        load();
+    }, []);
+    const rated = (items ?? []).filter((f) => f.rating !== null);
+    const average = rated.length
+        ? (rated.reduce((sum, f) => sum + f.rating, 0) / rated.length).toFixed(
+              1,
+          )
+        : null;
+    return (
+        <div className="flex flex-col gap-2">
+            {message && <p className="text-sm text-red-600">{message}</p>}
+            {items?.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                    {t("No feedback yet.")}
+                </p>
+            )}
+            {average && (
+                <p className="text-sm">
+                    {t("Average rating: {average}", { average })}
+                </p>
+            )}
+            {items?.map((f) => (
+                <div key={f.id} className="rounded-md border p-2 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">
+                            {f.rating ? FACES[f.rating - 1] : ""} {f.playerName}
+                            {f.teamName ? ` (${f.teamName})` : ""}
+                        </span>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={async () => {
+                                if (!confirm(t("Delete this feedback?")))
+                                    return;
+                                await request(
+                                    `/admin/feedback/${f.id}`,
+                                    password,
+                                    { method: "DELETE" },
+                                );
+                                load();
+                            }}
+                        >
+                            ✕
+                        </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                        {new Date(f.createdAt).toLocaleString()} · {f.gameCode}{" "}
+                        ·{" "}
+                        {f.round === null
+                            ? t("General")
+                            : t("Round {round}", { round: f.round })}
+                        {f.role === "hider"
+                            ? ` · ${t("Hider")}`
+                            : f.role === "seeker"
+                              ? ` · ${t("Seeker")}`
+                              : ""}
+                    </p>
+                    {f.text && <p className="whitespace-pre-wrap">{f.text}</p>}
+                </div>
+            ))}
+        </div>
+    );
+};
+
 const ErrorsTab = ({ errors }: { errors: any[] }) => (
     <div className="flex flex-col gap-2">
         <p className="text-sm text-muted-foreground">
@@ -2686,7 +2761,7 @@ export const AdminPanel = () => {
     const [status, setStatus] = useState<any>(null);
     const [error, setError] = useState<string | null>(null);
     const [tab, setTab] = useState<
-        "cards" | "rules" | "games" | "backups" | "errors"
+        "cards" | "rules" | "games" | "backups" | "feedback" | "errors"
     >("cards");
 
     const refresh = async (pw = password) => {
@@ -2820,6 +2895,7 @@ export const AdminPanel = () => {
                         ["rules", "Rules"],
                         ["games", `Games (${status.games.length})`],
                         ["backups", t("Backups")],
+                        ["feedback", t("Feedback")],
                         [
                             "errors",
                             `Errors (${status.clientErrors?.length ?? 0})`,
@@ -2843,6 +2919,7 @@ export const AdminPanel = () => {
             {tab === "cards" && <CardsTab password={password} />}
             {tab === "rules" && <RulesTab password={password} />}
             {tab === "backups" && <BackupsTab password={password} />}
+            {tab === "feedback" && <FeedbackTab password={password} />}
             {tab === "errors" && (
                 <ErrorsTab errors={status.clientErrors ?? []} />
             )}

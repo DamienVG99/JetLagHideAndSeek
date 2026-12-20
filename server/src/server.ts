@@ -605,7 +605,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|vehicles|group|photos(?:\/[a-f0-9]+)?))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|feedback|vehicles|group|photos(?:\/[a-f0-9]+)?))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -837,6 +837,58 @@ export const createServer = async ({
                     200,
                     await vehiclesFor(mode, { south, west, north, east }),
                 );
+            }
+            if (sub === "feedback" && method === "POST") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const { round, rating, text } = await readBody(req);
+                const me = game.players.find((p) => p.id === playerId)!;
+                const ended =
+                    game.round && game.round.endedAt !== null
+                        ? [game.round.number]
+                        : [];
+                const rounds = [...game.results.map((r) => r.number), ...ended];
+                const loose = round === null || round === undefined;
+                if (!loose && !rounds.includes(round)) {
+                    throw new GameError("Deze ronde is nog niet afgelopen");
+                }
+                const note = String(text ?? "").trim();
+                if (loose && !note) {
+                    throw new GameError("Schrijf eerst je feedback");
+                }
+                if (
+                    !(loose && (rating === null || rating === undefined)) &&
+                    (!Number.isInteger(rating) || rating < 1 || rating > 5)
+                ) {
+                    throw new GameError("Kies een waardering van 1 tot 5");
+                }
+                if (note.length > 2000) {
+                    throw new GameError("Je feedback is te lang");
+                }
+                const hiderTeamId =
+                    game.results.find((r) => r.number === round)?.hiderTeamId ??
+                    game.round?.hiderTeamId;
+                const saved = store.saveFeedback({
+                    gameCode: game.code,
+                    round: loose ? null : round,
+                    playerId,
+                    playerName: me.name,
+                    teamName:
+                        game.teams.find((t) => t.id === me.teamId)?.name ??
+                        null,
+                    role: !me.teamId
+                        ? "none"
+                        : me.teamId === hiderTeamId
+                          ? "hider"
+                          : "seeker",
+                    rating: loose && rating == null ? null : rating,
+                    text: note,
+                    createdAt: Date.now(),
+                });
+                if (!saved) {
+                    throw new GameError("Je hebt al veel feedback gestuurd");
+                }
+                return send(res, 200, { ok: true });
             }
             if (sub === "position" && method === "POST") {
                 const game = loadGame(code);
