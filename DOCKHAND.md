@@ -389,6 +389,10 @@ De foto's staan in `/data/photos/<spelcode>/`. Ze worden verwijderd zodra het sp
 
 Een speelgroep (naam + code) koppelt spellen aan elkaar, bijvoorbeeld voor een spelavond of een vaste groep spelers. De spelleider maakt of kiest een groep in de lobby (of vult de code in bij "Nieuw spel"); iedereen in het spel ziet daarna de **Eindstand**: per team (spelers met dezelfde namen tellen samen, ook als het team per spel anders heet), per speler en per spel. De rondes staan in `games.sqlite` bij de groep en blijven dus bestaan als het spel wordt opgeruimd. Op `/admin` (tab Spellen) zie en verwijder je groepen.
 
+## Feedback van spelers
+
+Aan het einde van elke ronde vraagt de app iedereen om een cijfer (smileys) en een opmerking. Daarnaast staat in de spelbalk altijd een kleine knop **Feedback** voor losse opmerkingen. Je leest alles op `/admin` in het tabblad **Feedback** (met speler, team, rol, ronde en het gemiddelde cijfer) en kunt een bericht verwijderen. Feedback staat in de database op het volume `data` (dus ook in de back-ups) en blijft bewaard als het spel zelf na 14 dagen wordt opgeruimd.
+
 ## Meldingen op de telefoon
 
 In het spelvenster zet iedere speler met **Notifications** meldingen aan voor de eigen telefoon. Ze komen ook als de app op de achtergrond staat. Je krijgt dan een melding bij:

@@ -293,6 +293,13 @@ export const EN: Record<string, string> = {
     Serverfout: "Server error",
     "Spel is vol": "The game is full",
     "Spel niet gevonden": "Game not found",
+    "Deze ronde is nog niet afgelopen": "This round has not ended yet",
+    "Kies een waardering van 1 tot 5": "Choose a rating from 1 to 5",
+    "Je feedback is te lang": "Your feedback is too long",
+    "Schrijf eerst je feedback": "Write your feedback first",
+    "Je hebt al veel feedback gestuurd":
+        "You have already sent a lot of feedback",
+    "Feedback niet gevonden": "Feedback not found",
     "Speler bestaat niet": "Player does not exist",
     "Te vaak een fout wachtwoord; probeer het later":
         "Too many wrong passwords; try again later",

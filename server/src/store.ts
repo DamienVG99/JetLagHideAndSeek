@@ -70,6 +70,24 @@ export const normalizeGame = (raw: any): Game => ({
     messages: raw.messages ?? [],
 });
 
+/** Losse feedback (zonder ronde) per speler per spel. */
+const MAX_LOOSE_FEEDBACK = 20;
+
+export type Feedback = {
+    id: number;
+    gameCode: string;
+    /** Ronde waar de feedback bij hoort; null = losse feedback. */
+    round: number | null;
+    playerId: string;
+    playerName: string;
+    teamName: string | null;
+    role: "hider" | "seeker" | "none";
+    /** 1 (slecht) tot 5 (top); losse feedback hoeft geen cijfer. */
+    rating: number | null;
+    text: string;
+    createdAt: number;
+};
+
 /** Sessies die zoveel dagen niet gebruikt zijn, verlopen. */
 export const SESSION_MAX_IDLE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -112,6 +130,18 @@ export class Store {
                 PRIMARY KEY (game_code, started_at)
             );
             CREATE INDEX IF NOT EXISTS group_results_group ON group_results (group_code);
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                game_code TEXT NOT NULL,
+                round INTEGER,
+                player_id TEXT NOT NULL,
+                player_name TEXT NOT NULL,
+                team_name TEXT,
+                role TEXT NOT NULL,
+                rating INTEGER,
+                text TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS push_subscriptions (
                 endpoint TEXT PRIMARY KEY,
                 game_code TEXT NOT NULL,
@@ -363,6 +393,75 @@ export class Store {
         this.db
             .prepare("DELETE FROM group_results WHERE game_code = ?")
             .run(gameCode);
+    }
+
+    /**
+     * Feedback na een ronde; een speler kan die per ronde aanpassen. Blijft
+     * bewaard als het spel wordt opgeruimd, zodat de beheerder het later leest.
+     */
+    saveFeedback(f: Omit<Feedback, "id">) {
+        // Per ronde één keer per speler (opnieuw sturen past aan); losse
+        // feedback zonder ronde mag vaker, maar niet eindeloos.
+        if (f.round !== null) {
+            this.db
+                .prepare(
+                    "DELETE FROM feedback WHERE game_code = ? AND round = ? AND player_id = ?",
+                )
+                .run(f.gameCode, f.round, f.playerId);
+        } else {
+            const { n } = this.db
+                .prepare(
+                    "SELECT COUNT(*) AS n FROM feedback WHERE game_code = ? AND round IS NULL AND player_id = ?",
+                )
+                .get(f.gameCode, f.playerId) as { n: number };
+            if (n >= MAX_LOOSE_FEEDBACK) return false;
+        }
+        this.db
+            .prepare(
+                `INSERT INTO feedback (game_code, round, player_id, player_name, team_name, role, rating, text, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .run(
+                f.gameCode,
+                f.round,
+                f.playerId,
+                f.playerName,
+                f.teamName,
+                f.role,
+                f.rating,
+                f.text,
+                f.createdAt,
+            );
+        return true;
+    }
+
+    /** Alle feedback, nieuwste eerst. */
+    listFeedback(): Feedback[] {
+        return (
+            this.db
+                .prepare("SELECT * FROM feedback ORDER BY created_at DESC")
+                .all() as any[]
+        ).map((r) => ({
+            id: r.id,
+            gameCode: r.game_code,
+            round: r.round,
+            playerId: r.player_id,
+            playerName: r.player_name,
+            teamName: r.team_name,
+            role: r.role,
+            rating: r.rating,
+            text: r.text,
+            createdAt: r.created_at,
+        }));
+    }
+
+    deleteFeedback(id: number) {
+        return (
+            Number(
+                this.db.prepare("DELETE FROM feedback WHERE id = ?").run(id)
+                    .changes,
+            ) > 0
+        );
     }
 
     /** Spellen die nu lopen (voor de klokken). */
