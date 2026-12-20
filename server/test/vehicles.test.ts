@@ -137,3 +137,57 @@ test("lobby: spelleider kiest de voertuigbron, alleen in de lobby", () => {
     game = applyAction(game, host.id, { type: "set-vehicles", mode: "live" });
     assert.equal(game.options.vehicles, "live");
 });
+
+test("GTFS-realtime: bij een 429 oude gegevens tonen en een tijd niet opnieuw vragen", async () => {
+    let calls = 0;
+    let status = 200;
+    const body = Uint8Array.from(entity("a", 52, 5, "x"));
+    const get = createLiveVehicles({
+        url: "https://example.test/vp.pb",
+        ttlMs: 0,
+        backoffMs: 60_000,
+        fetcher: (async () => {
+            calls++;
+            return status === 200
+                ? new Response(body, { headers: { etag: '"1"' } })
+                : new Response("te veel", { status });
+        }) as typeof fetch,
+    });
+    assert.equal((await get()).length, 1);
+    status = 429;
+    // Fout, maar de laatste goede gegevens blijven beschikbaar
+    assert.equal((await get()).length, 1);
+    assert.equal(calls, 2);
+    // Nu geblokkeerd: geen nieuw verzoek
+    assert.equal((await get()).length, 1);
+    assert.equal(calls, 2);
+    // Zonder eerdere gegevens is het een fout
+    const fresh = createLiveVehicles({
+        url: "https://example.test/vp.pb",
+        fetcher: (async () =>
+            new Response("", { status: 429 })) as typeof fetch,
+    });
+    await assert.rejects(fresh());
+    await assert.rejects(fresh());
+});
+
+test("GTFS-realtime: 304 betekent dezelfde gegevens", async () => {
+    let etagSeen: string | null = null;
+    let first = true;
+    const body = Uint8Array.from(entity("a", 52, 5, "x"));
+    const get = createLiveVehicles({
+        url: "https://example.test/vp.pb",
+        ttlMs: 0,
+        fetcher: (async (_url: string, init?: RequestInit) => {
+            if (first) {
+                first = false;
+                return new Response(body, { headers: { etag: '"v1"' } });
+            }
+            etagSeen = new Headers(init?.headers).get("if-none-match");
+            return new Response(null, { status: 304 });
+        }) as unknown as typeof fetch,
+    });
+    await get();
+    assert.equal((await get()).length, 1);
+    assert.equal(etagSeen, '"v1"');
+});

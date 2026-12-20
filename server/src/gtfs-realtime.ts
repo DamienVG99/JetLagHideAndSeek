@@ -145,31 +145,78 @@ export const parseVehiclePositions = (data: Uint8Array): LiveVehicle[] => {
     return out;
 };
 
-/** Haalt de feed op en houdt het antwoord kort vast, zodat veel spelers één verzoek delen. */
+/**
+ * Haalt de feed op en deelt het antwoord tussen alle spelers. OVapi staat maar
+ * een paar verzoeken per minuut toe (daarna HTTP 429) en ververst de feed
+ * ongeveer elke minuut; daarom kort onthouden we hem een minuut, vragen we
+ * alleen om nieuwe gegevens (ETag) en blijven we bij een fout de laatste goede
+ * gegevens tonen. Na een 429 wachten we eerst een tijd.
+ */
 export const createLiveVehicles = ({
     url,
-    ttlMs = 10_000,
+    ttlMs = 60_000,
+    /** Zo lang tonen we oude gegevens als de feed niet te laden is. */
+    staleMs = 15 * 60_000,
+    /** Wachttijd na een 429 of andere fout, zonder Retry-After. */
+    backoffMs = 2 * 60_000,
     fetcher = fetch,
 }: {
     url: string;
     ttlMs?: number;
+    staleMs?: number;
+    backoffMs?: number;
     fetcher?: typeof fetch;
 }) => {
-    let cache: { at: number; vehicles: LiveVehicle[] } | null = null;
+    let cache: {
+        at: number;
+        vehicles: LiveVehicle[];
+        etag: string | null;
+    } | null = null;
     let inflight: Promise<LiveVehicle[]> | null = null;
+    let blockedUntil = 0;
     return async (): Promise<LiveVehicle[]> => {
-        if (cache && Date.now() - cache.at < ttlMs) return cache.vehicles;
+        const now = Date.now();
+        if (cache && now - cache.at < ttlMs) return cache.vehicles;
+        // Even niet vragen na een 429: oude gegevens (of een fout)
+        if (now < blockedUntil) {
+            if (cache && now - cache.at < staleMs) return cache.vehicles;
+            throw new Error("Feed tijdelijk geblokkeerd (te veel verzoeken)");
+        }
         inflight ??= (async () => {
             try {
                 const res = await fetcher(url, {
-                    signal: AbortSignal.timeout(8000),
+                    signal: AbortSignal.timeout(10_000),
+                    headers: cache?.etag ? { "If-None-Match": cache.etag } : {},
                 });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                if (res.status === 304 && cache) {
+                    cache = { ...cache, at: Date.now() };
+                    return cache.vehicles;
+                }
+                if (!res.ok) {
+                    const wait = Number(res.headers.get("retry-after"));
+                    blockedUntil =
+                        Date.now() +
+                        (Number.isFinite(wait) && wait > 0
+                            ? Math.min(wait * 1000, 10 * 60_000)
+                            : backoffMs);
+                    throw new Error(`HTTP ${res.status}`);
+                }
                 const vehicles = parseVehiclePositions(
                     new Uint8Array(await res.arrayBuffer()),
                 );
-                cache = { at: Date.now(), vehicles };
+                cache = {
+                    at: Date.now(),
+                    vehicles,
+                    etag: res.headers.get("etag"),
+                };
                 return vehicles;
+            } catch (e) {
+                // Oude gegevens zijn beter dan geen
+                if (cache && Date.now() - cache.at < staleMs) {
+                    console.warn("Live voertuigposities: oude gegevens:", e);
+                    return cache.vehicles;
+                }
+                throw e;
             } finally {
                 inflight = null;
             }
