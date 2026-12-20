@@ -446,6 +446,23 @@ export const measuringQuestionSchema = z.union([
     homeGameMeasuringQuestionsSchema.describe("Hiding Zone Mode"),
 ]);
 
+/** Weer-vraag (Expert mode): momentopname van het weer en wat de zoekers maten. */
+const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
+    metric: z.enum([
+        "temperature",
+        "wind",
+        "air-quality",
+        "rain-chance",
+        "humidity",
+    ]),
+    /** Gemeten waarde op de plek van de zoekers. */
+    value: z.number().optional(),
+    /** Momentopname over het speelgebied: [lat, lng, waarde]. */
+    grid: z.array(z.tuple([z.number(), z.number(), z.number()])).optional(),
+    /** Het antwoord: is het weer bij de verstopper hoger dan bij de zoekers? */
+    higher: z.boolean().default(true),
+});
+
 export const questionSchema = z.union([
     z.object({
         id: z.literal("radius"),
@@ -472,6 +489,11 @@ export const questionSchema = z.union([
         key: z.number().default(Math.random),
         data: matchingQuestionSchema,
     }),
+    z.object({
+        id: z.literal("weather"),
+        key: z.number().default(Math.random),
+        data: weatherQuestionSchema,
+    }),
 ]);
 
 export const questionsSchema = z.array(questionSchema);
@@ -492,6 +514,7 @@ export type CustomMatchingQuestion = z.infer<
 export type CustomMeasuringQuestion = z.infer<
     typeof customMeasuringQuestionSchema
 >;
+export type WeatherQuestion = z.infer<typeof weatherQuestionSchema>;
 export type MeasuringQuestion = z.infer<typeof measuringQuestionSchema>;
 export type HomeGameMeasuringQuestions = z.infer<
     typeof homeGameMeasuringQuestionsSchema

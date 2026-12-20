@@ -8,8 +8,8 @@ import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
-import { mapGeoJSON } from "@/lib/context";
-import { currentPosition, sendAction } from "@/lib/game";
+import { addQuestion, leafletMapContext, mapGeoJSON } from "@/lib/context";
+import { currentPosition, questionStart, sendAction } from "@/lib/game";
 import { gameState, serverNow } from "@/lib/game-core";
 import type { GameState } from "@/lib/game-types";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,6 @@ import {
     type WeatherMetricId,
     type WeatherValues,
 } from "@/lib/weather";
-import { weatherPreview } from "@/lib/weather-preview";
 import { inWeatherZone } from "@/maps/questions/weather";
 
 import { cannotAskReason } from "./PhotoQuestions";
@@ -71,93 +70,79 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
     const reason = cannotAskReason(game, now);
     const noRepeat =
         !!game.rules?.expert && game.rules.expert.noRepeat !== false;
-    const preview = async (metric: string) => {
-        setBusy(true);
-        const [values, grid, here] = await Promise.all([
-            weatherHere(),
-            weatherSnapshot(metric),
-            currentPosition(),
-        ]);
-        setBusy(false);
-        const value = values?.[metric as WeatherMetricId];
-        if (!grid || value === undefined) {
-            toast.error(t("The weather could not be loaded for a preview."));
-            return;
-        }
-        weatherPreview.set({
-            metric,
-            grid,
-            value,
-            at: here ? [here.latitude, here.longitude] : undefined,
-            values: values ?? {},
-            higher: true,
-        });
-        onAsked();
-    };
     return (
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-1">
             {reason && (
-                <p className="text-sm text-muted-foreground">{reason}</p>
+                <p className="col-span-2 text-sm text-muted-foreground">
+                    {reason}
+                </p>
             )}
             {metrics.map((metric) => {
                 const done = asked.has(`weather:${metric}`);
                 return (
-                    <div key={metric} className="flex gap-1">
-                        <button
-                            key={metric}
-                            type="button"
-                            disabled={!!reason || busy}
-                            onClick={async () => {
-                                setBusy(true);
-                                // Het weer op jullie plek gaat automatisch mee.
-                                const [values, grid, here] = await Promise.all([
-                                    weatherHere(),
-                                    weatherSnapshot(metric),
-                                    currentPosition(),
-                                ]);
-                                const ok = await sendAction({
-                                    type: "ask-weather",
-                                    metric,
-                                    ...(values ? { values } : {}),
-                                    ...(grid ? { grid } : {}),
-                                    ...(grid && here
-                                        ? {
-                                              at: [
-                                                  here.latitude,
-                                                  here.longitude,
-                                              ],
-                                          }
-                                        : {}),
-                                });
-                                setBusy(false);
-                                if (ok === true) onAsked();
-                            }}
-                            className={cn(
-                                "flex-1 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50",
-                                done && noRepeat && "opacity-60",
-                            )}
-                        >
-                            {weatherLabel(metric)}
-                            {done && (
-                                <span className="text-muted-foreground">
-                                    {" · "}
-                                    {t("already asked")}
-                                </span>
-                            )}
-                        </button>
-                        <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => preview(metric)}
-                            className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
-                        >
-                            {t("Preview")}
-                        </button>
-                    </div>
+                    <button
+                        key={metric}
+                        type="button"
+                        disabled={busy}
+                        onClick={async () => {
+                            setBusy(true);
+                            const ok = await addWeatherQuestion(metric);
+                            setBusy(false);
+                            if (ok) onAsked();
+                        }}
+                        className={cn(
+                            "rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50",
+                            done && noRepeat && "opacity-60",
+                        )}
+                    >
+                        {weatherLabel(metric)}
+                        {done && (
+                            <span className="text-muted-foreground">
+                                {" · "}
+                                {t("already asked")}
+                            </span>
+                        )}
+                    </button>
                 );
             })}
         </div>
     );
+};
+
+/**
+ * Een weer-vraag aan de vragenlijst toevoegen, zoals de andere vragen: met
+ * de meting van de zoekers en een momentopname van het weer over het
+ * speelgebied. Stellen doe je daarna vanuit de kaart in de zijbalk.
+ */
+export const addWeatherQuestion = async (metric: string) => {
+    const start = await questionStart();
+    const map = leafletMapContext.get();
+    const place = start ?? map?.getCenter();
+    if (!place) return false;
+    const [values, grid] = await Promise.all([
+        fetchWeather(place.lat, place.lng).catch(() => null),
+        weatherSnapshot(metric),
+    ]);
+    const value = values?.[metric as WeatherMetricId];
+    if (value === undefined || !grid) {
+        toast.warn(
+            t(
+                "The weather could not be loaded completely: the question is added without a zone on the map.",
+            ),
+        );
+    }
+    addQuestion({
+        id: "weather",
+        data: {
+            lat: place.lat,
+            lng: place.lng,
+            metric,
+            ...(value !== undefined ? { value } : {}),
+            ...(grid ? { grid } : {}),
+            higher: true,
+        },
+    } as any);
+    return true;
 };
 
 /** Momentopname van het weer over het speelgebied, voor de kaart. */
@@ -304,70 +289,6 @@ export const WeatherAnswer = ({
                     </div>
                 </>
             )}
-        </div>
-    );
-};
-
-/** Zwevend balkje bij een voorbeeld: hoger/lager bekijken, stellen of sluiten. */
-export const WeatherPreviewBar = () => {
-    const preview = useStore(weatherPreview);
-    const [busy, setBusy] = useState(false);
-    if (!preview) return null;
-    const { metric, grid, value, at, values, higher } = preview;
-    return (
-        <div className="flex flex-col gap-2 rounded-md border p-2 text-sm">
-            <div>
-                {t("Preview: {metric}", { metric: weatherLabel(metric) })}
-                {" · "}
-                {t("Seekers: {value}", {
-                    value: formatWeatherValue(metric, value),
-                })}
-            </div>
-            <div className="flex flex-wrap gap-1">
-                <Button
-                    size="sm"
-                    variant={higher ? "default" : "outline"}
-                    onClick={() =>
-                        weatherPreview.set({ ...preview, higher: true })
-                    }
-                >
-                    {t("Higher")}
-                </Button>
-                <Button
-                    size="sm"
-                    variant={higher ? "outline" : "default"}
-                    onClick={() =>
-                        weatherPreview.set({ ...preview, higher: false })
-                    }
-                >
-                    {t("Lower")}
-                </Button>
-                <Button
-                    size="sm"
-                    disabled={busy}
-                    onClick={async () => {
-                        setBusy(true);
-                        const ok = await sendAction({
-                            type: "ask-weather",
-                            metric: metric as WeatherMetricId,
-                            values,
-                            grid,
-                            ...(at ? { at } : {}),
-                        } as any);
-                        setBusy(false);
-                        if (ok === true) weatherPreview.set(null);
-                    }}
-                >
-                    {t("Ask this question")}
-                </Button>
-                <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => weatherPreview.set(null)}
-                >
-                    {t("Close preview")}
-                </Button>
-            </div>
         </div>
     );
 };

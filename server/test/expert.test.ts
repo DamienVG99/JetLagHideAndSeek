@@ -626,3 +626,49 @@ test("weer-antwoord kan de zone weglaten als die de verstopper uitsluit", () => 
     assert.equal(s.game.round!.asked[0].weather, "higher");
     assert.equal(s.game.round!.asked[0].weatherGrid, undefined);
 });
+
+test("weer-vraag uit de kaart-app: stellen als andere vragen, antwoord komt in de vraag", () => {
+    const s = start(true);
+    const q = {
+        id: "weather",
+        key: 0.42,
+        data: {
+            lat: 52.5,
+            lng: 5.5,
+            metric: "temperature",
+            value: 12,
+            grid: [
+                [52, 5, 10],
+                [52, 6, 12],
+                [53, 5, 11],
+                [53, 6, 14],
+            ],
+            higher: true,
+            drag: true,
+            hidden: false,
+        },
+    };
+    s.act(s.anna, { type: "set-questions", questions: [q] }, 31);
+    s.act(s.anna, { type: "ask-question", key: 0.42 }, 32);
+    const asked = s.game.round!.asked[0];
+    assert.equal(asked.category, "weather");
+    assert.equal(asked.subject, "weather:temperature");
+    assert.deepEqual(asked.seekerValues, { temperature: 12 });
+    assert.equal((s.game.questions as any[])[0].data.drag, false);
+    // Zelfde vraag niet nog eens (Expert: vragen niet opnieuw)
+    s.act(
+        s.bram,
+        {
+            type: "answer-weather",
+            key: 0.42,
+            values: { temperature: 9 },
+            zoneOk: true,
+        },
+        33,
+    );
+    const stored = (s.game.questions as any[])[0].data;
+    assert.equal(stored.higher, false);
+    assert.equal(stored.hidden, false);
+    assert.equal(stored.drag, false);
+    assert.equal(s.game.round!.asked[0].weather, "lower");
+});

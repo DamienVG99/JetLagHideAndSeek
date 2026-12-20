@@ -305,10 +305,26 @@ export const questionAction = (
             // kaarten. `subject` blijft bewaard voor het logboek en randomize.
             const subject = questionSubject(question);
             requireQuestionAllowed(round, category, subject, now, content);
-            const asked = {
+            // Weer-vraag uit de kaart-app: soort en meting van de zoekers.
+            const weather =
+                category === "weather"
+                    ? {
+                          metric: question.data?.metric as WeatherMetric,
+                          ...(typeof question.data?.value === "number"
+                              ? {
+                                    seekerValues: {
+                                        [question.data.metric]:
+                                            question.data.value,
+                                    },
+                                }
+                              : {}),
+                      }
+                    : {};
+            const asked: AskedQuestion = {
                 key: action.key,
                 category,
                 subject,
+                ...weather,
                 askedBy: me.id,
                 askedAt: now,
                 deadline: now + categoryRules.answerMinutes * 60_000,
@@ -523,12 +539,32 @@ export const questionAction = (
             if (!weather) {
                 throw new GameError("Kies hoger of lager");
             }
-            return finishAnswer(game, me, asked, now, null, undefined, {
-                weather,
-                ...(action.values ? { hiderValues: action.values } : {}),
-                // De zone zou de verstopper uitsluiten: dan tekenen we hem niet.
-                ...(action.zoneOk === false ? { weatherGrid: undefined } : {}),
-            });
+            return finishAnswer(
+                game,
+                me,
+                asked,
+                now,
+                // Het antwoord komt in de vraag op de kaart van de zoekers, zoals
+                // bij de andere vragen. Sluit de zone de verstopper uit, dan
+                // tekenen we hem niet (verborgen).
+                (q) => ({
+                    ...q,
+                    data: {
+                        ...q.data,
+                        higher: weather === "higher",
+                        hidden: action.zoneOk === false,
+                        drag: false,
+                    },
+                }),
+                undefined,
+                {
+                    weather,
+                    ...(action.values ? { hiderValues: action.values } : {}),
+                    ...(action.zoneOk === false
+                        ? { weatherGrid: undefined }
+                        : {}),
+                },
+            );
         }
     }
 };

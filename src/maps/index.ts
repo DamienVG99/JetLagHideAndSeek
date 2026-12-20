@@ -27,6 +27,7 @@ import {
     hiderifyThermometer,
     thermometerPlanningPolygon,
 } from "./questions/thermometer";
+import { adjustPerWeather } from "./questions/weather";
 import type { Question, Questions } from "./schema";
 
 export * from "./geo-utils";
@@ -108,6 +109,19 @@ export async function adjustMapGeoDataForQuestion(
                 return await adjustPerMatching(question.data, mapGeoData);
             case "measuring":
                 return await adjustPerMeasuring(question.data, mapGeoData);
+            case "weather": {
+                const d = question.data;
+                if (!d.grid || d.value === undefined) return mapGeoData;
+                return (
+                    (await adjustPerWeather(
+                        d.grid,
+                        d.value,
+                        d.higher !== false,
+                        [d.lat, d.lng],
+                        mapGeoData,
+                    )) ?? mapGeoData
+                );
+            }
             default:
                 return mapGeoData;
         }

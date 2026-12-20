@@ -23,11 +23,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
-import {
-    WeatherAnswer,
-    weatherLabel,
-    WeatherPreviewBar,
-} from "@/components/WeatherQuestions";
+import { WeatherAnswer, weatherLabel } from "@/components/WeatherQuestions";
 import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
 import {
@@ -270,8 +266,6 @@ export const GameHud = () => {
                     })()}
                 </div>
             )}
-
-            {!hider && <WeatherPreviewBar />}
 
             <div className="flex flex-wrap gap-1">
                 {hider && pending && !ended && (

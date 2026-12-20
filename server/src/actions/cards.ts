@@ -521,6 +521,23 @@ const playCard = (
                 break;
             }
             if (weatherPick) {
+                // Een weer-vraag uit de kaart-app krijgt de nieuwe soort; de
+                // oude meting en zone horen daar niet meer bij.
+                questions = questions.map((q) =>
+                    q?.key === pending!.key && q.id === "weather"
+                        ? {
+                              ...q,
+                              data: {
+                                  ...q.data,
+                                  metric: weatherPick,
+                                  value: undefined,
+                                  grid: undefined,
+                                  hidden: true,
+                                  drag: false,
+                              },
+                          }
+                        : q,
+                );
                 round = log(
                     {
                         ...round,
