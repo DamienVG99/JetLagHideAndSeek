@@ -272,7 +272,10 @@ export const createServer = async ({
         : undefined;
     // Gesimuleerde voertuigen even onthouden: alle telefoons vragen om de paar seconden
     const simCache = new Map<string, { at: number; body: unknown }>();
-    const MAX_VEHICLES = 600;
+    const MAX_VEHICLES = 1500;
+    const MAX_LIVE_VEHICLES = 1500;
+    /** Live voertuigen zonder melding van de laatste 15 minuten laten we weg. */
+    const LIVE_MAX_AGE_S = 900;
     const vehiclesFor = async (
         mode: "live" | "simulated",
         bounds: Bounds,
@@ -291,29 +294,50 @@ export const createServer = async ({
                 };
             try {
                 const all = await liveVehicles();
+                const routes = gtfs
+                    ? await gtfs.routeInfo(gtfs.feedCodes()[0])
+                    : null;
+                // Voertuigen die al lang niets meldden staan er vaak nog in
+                const fresh = Date.now() / 1000 - LIVE_MAX_AGE_S;
+                const cy = (bounds.south + bounds.north) / 2;
+                const cx = (bounds.west + bounds.east) / 2;
                 const vehicles = all
                     .filter(
                         (v: LiveVehicle) =>
                             v.lat >= bounds.south &&
                             v.lat <= bounds.north &&
                             v.lon >= bounds.west &&
-                            v.lon <= bounds.east,
+                            v.lon <= bounds.east &&
+                            (v.timestamp === null || v.timestamp >= fresh),
                     )
-                    .slice(0, MAX_VEHICLES)
-                    .map((v) => ({
-                        id: v.id,
-                        lat: Math.round(v.lat * 1e5) / 1e5,
-                        lon: Math.round(v.lon * 1e5) / 1e5,
-                        bearing:
-                            v.bearing === null ? null : Math.round(v.bearing),
-                        kind: null,
-                        line: v.label,
-                        next: null,
-                        trip: v.tripId ? `live:${v.tripId}` : null,
-                        end: null,
-                        atStop: false,
-                        at: v.timestamp,
-                    }));
+                    // Bij te veel voertuigen die dichtbij het midden van de kaart houden
+                    .sort(
+                        (a, b) =>
+                            Math.hypot(a.lat - cy, a.lon - cx) -
+                            Math.hypot(b.lat - cy, b.lon - cx),
+                    )
+                    .slice(0, MAX_LIVE_VEHICLES)
+                    .map((v) => {
+                        const route = v.routeId
+                            ? routes?.get(v.routeId)
+                            : undefined;
+                        return {
+                            id: v.id,
+                            lat: Math.round(v.lat * 1e5) / 1e5,
+                            lon: Math.round(v.lon * 1e5) / 1e5,
+                            bearing:
+                                v.bearing === null
+                                    ? null
+                                    : Math.round(v.bearing),
+                            kind: route?.kind ?? null,
+                            line: route?.name ?? v.label,
+                            next: null,
+                            trip: v.tripId ? `live:${v.tripId}` : null,
+                            end: null,
+                            atStop: false,
+                            at: v.timestamp,
+                        };
+                    });
                 return { source: "live", vehicles };
             } catch (e) {
                 console.error("Live voertuigposities:", e);
@@ -338,8 +362,18 @@ export const createServer = async ({
         const hit = simCache.get(key);
         if (hit && Date.now() - hit.at < 5000)
             return hit.body as { source: string; vehicles: unknown[] };
-        const vehicles =
-            (await gtfs.vehicles(feed, bounds, MAX_VEHICLES)) ?? [];
+        // Ruim ophalen en dan de voertuigen rond het midden van de kaart houden
+        const cy = (bounds.south + bounds.north) / 2;
+        const cx = (bounds.west + bounds.east) / 2;
+        const vehicles = (
+            (await gtfs.vehicles(feed, bounds, MAX_VEHICLES * 4)) ?? []
+        )
+            .sort(
+                (a, b) =>
+                    Math.hypot(a.lat - cy, a.lon - cx) -
+                    Math.hypot(b.lat - cy, b.lon - cx),
+            )
+            .slice(0, MAX_VEHICLES);
         const body = { source: "simulated", vehicles };
         simCache.set(key, { at: Date.now(), body });
         while (simCache.size > 50)

@@ -711,6 +711,45 @@ export const createGtfs = ({
             tripKey: live ?? undefined,
         }) as Promise<TripDetail | null>;
     };
+    /**
+     * Soort en naam per route_id, om live voertuigen (die alleen een route_id
+     * hebben) te kleuren en te benoemen. Null zonder geïmporteerde feed, of als
+     * die van vóór deze functie is (opnieuw importeren).
+     */
+    const routeCache = new Map<
+        string,
+        { key: number; map: Map<string, { kind: number; name: string }> | null }
+    >();
+    const routeInfo = async (code: string) => {
+        feedOf(code);
+        let key = 0;
+        try {
+            key = (await stat(dbFile(code))).mtimeMs;
+        } catch {
+            return null;
+        }
+        const hit = routeCache.get(code);
+        if (hit && hit.key === key) return hit.map;
+        let map: Map<string, { kind: number; name: string }> | null = null;
+        const db = openDb(code);
+        if (db) {
+            try {
+                map = new Map();
+                for (const r of db
+                    .prepare(
+                        "SELECT r.route, l.name, l.kind FROM route_lines r JOIN lines l ON l.id = r.line",
+                    )
+                    .all() as { route: string; name: string; kind: number }[])
+                    map.set(r.route, { kind: r.kind, name: r.name });
+            } catch {
+                map = null; // oude import zonder route_lines
+            } finally {
+                db.close();
+            }
+        }
+        routeCache.set(code, { key, map });
+        return map;
+    };
     /** Eerste feed met reisplanner-gegevens voor vandaag. */
     const simulationFeed = async (now = new Date()) => {
         const { day } = localDay(now);
@@ -735,6 +774,8 @@ export const createGtfs = ({
         route,
         vehicles,
         trip,
+        routeInfo,
+        feedCodes: () => feeds.map((f) => f.code),
         simulationFeed,
         stopWorker,
     };

@@ -9,7 +9,12 @@ import { after, before, test } from "node:test";
 import { createServer } from "../src/server.ts";
 import { entity } from "./pb-helpers.ts";
 
-const feed = Buffer.from(entity("a", 52.37, 4.9, "v1"));
+const now = Math.floor(Date.now() / 1000);
+// Eén vers voertuig en één dat al uren niets meldde
+const feed = Buffer.from([
+    ...entity("a", 52.37, 4.9, "v1", now),
+    ...entity("b", 52.38, 4.91, "oud", now - 3 * 3600),
+]);
 
 let feedServer: ReturnType<typeof createHttp>;
 let server: Awaited<ReturnType<typeof createServer>>;
