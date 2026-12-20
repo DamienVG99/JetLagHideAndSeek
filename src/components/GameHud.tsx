@@ -14,10 +14,7 @@ import {
 } from "@/components/CurseCost";
 import { ExcludeQuestions } from "@/components/ExcludeQuestions";
 import { GameGuideButton } from "@/components/GameGuide";
-import {
-    PhotoQuestionPicker,
-    photoQuestionsEnabled,
-} from "@/components/PhotoQuestions";
+import {} from "@/components/PhotoQuestions";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -29,8 +26,7 @@ import {
 import {
     WeatherAnswer,
     weatherLabel,
-    WeatherQuestionPicker,
-    weatherQuestionsEnabled,
+    WeatherPreviewBar,
 } from "@/components/WeatherQuestions";
 import { cardCount, t } from "@/i18n";
 import { questions } from "@/lib/context";
@@ -104,8 +100,6 @@ export const GameHud = () => {
         | "log"
         | "scores"
         | "chat"
-        | "ask-photo"
-        | "ask-weather"
         | "photos"
     >(null);
 
@@ -277,6 +271,8 @@ export const GameHud = () => {
                 </div>
             )}
 
+            {!hider && <WeatherPreviewBar />}
+
             <div className="flex flex-wrap gap-1">
                 {hider && pending && !ended && (
                     <Button size="sm" onClick={() => setDialog("answer")}>
@@ -299,34 +295,6 @@ export const GameHud = () => {
                             }
                         >
                             {t("Cannot answer")}
-                        </Button>
-                    )}
-                {!hider &&
-                    !ended &&
-                    !hiding &&
-                    !pending &&
-                    !round.foundClaim &&
-                    photoQuestionsEnabled(game) && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setDialog("ask-photo")}
-                        >
-                            {t("Photo question")}
-                        </Button>
-                    )}
-                {!hider &&
-                    !ended &&
-                    !hiding &&
-                    !pending &&
-                    !round.foundClaim &&
-                    weatherQuestionsEnabled(game) && (
-                        <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => setDialog("ask-weather")}
-                        >
-                            {t("Weather question")}
                         </Button>
                     )}
                 {hasPhotos && (
@@ -477,26 +445,6 @@ export const GameHud = () => {
                                     )
                                 }
                             />
-                        )}
-                        {dialog === "ask-photo" && (
-                            <AskPhotoDialog close={() => setDialog(null)} />
-                        )}
-                        {dialog === "ask-weather" && (
-                            <>
-                                <DialogHeader>
-                                    <DialogTitle>
-                                        {t("Weather question")}
-                                    </DialogTitle>
-                                    <DialogDescription>
-                                        {t(
-                                            "The hiders say whether their value is higher or lower than yours.",
-                                        )}
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <WeatherQuestionPicker
-                                    onAsked={() => setDialog(null)}
-                                />
-                            </>
                         )}
                         {dialog === "photos" && <PhotosDialog game={game} />}
                         {dialog === "offer" && round.offer?.cards && (
@@ -682,21 +630,6 @@ const AnswerDialog = ({
         </>
     );
 };
-
-/** Zoekers stellen een foto-vraag: uit het vragenmenu of zelf getypt. */
-const AskPhotoDialog = ({ close }: { close: () => void }) => (
-    <>
-        <DialogHeader>
-            <DialogTitle>{t("Photo question")}</DialogTitle>
-            <DialogDescription>
-                {t(
-                    "Pick what the hiders must take a photo of. Answer time and cards work like other questions.",
-                )}
-            </DialogDescription>
-        </DialogHeader>
-        <PhotoQuestionPicker onAsked={close} />
-    </>
-);
 
 /** Verstoppers: foto nemen of kiezen, verkleinen en versturen. */
 const PhotoAnswer = ({

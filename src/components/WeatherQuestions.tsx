@@ -4,6 +4,7 @@
 import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -19,6 +20,7 @@ import {
     type WeatherMetricId,
     type WeatherValues,
 } from "@/lib/weather";
+import { weatherPreview } from "@/lib/weather-preview";
 import { inWeatherZone } from "@/maps/questions/weather";
 
 import { cannotAskReason } from "./PhotoQuestions";
@@ -69,6 +71,29 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
     const reason = cannotAskReason(game, now);
     const noRepeat =
         !!game.rules?.expert && game.rules.expert.noRepeat !== false;
+    const preview = async (metric: string) => {
+        setBusy(true);
+        const [values, grid, here] = await Promise.all([
+            weatherHere(),
+            weatherSnapshot(metric),
+            currentPosition(),
+        ]);
+        setBusy(false);
+        const value = values?.[metric as WeatherMetricId];
+        if (!grid || value === undefined) {
+            toast.error(t("The weather could not be loaded for a preview."));
+            return;
+        }
+        weatherPreview.set({
+            metric,
+            grid,
+            value,
+            at: here ? [here.latitude, here.longitude] : undefined,
+            values: values ?? {},
+            higher: true,
+        });
+        onAsked();
+    };
     return (
         <div className="flex flex-col gap-2">
             {reason && (
@@ -77,43 +102,58 @@ export const WeatherQuestionPicker = ({ onAsked }: { onAsked: () => void }) => {
             {metrics.map((metric) => {
                 const done = asked.has(`weather:${metric}`);
                 return (
-                    <button
-                        key={metric}
-                        type="button"
-                        disabled={!!reason || busy}
-                        onClick={async () => {
-                            setBusy(true);
-                            // Het weer op jullie plek gaat automatisch mee.
-                            const [values, grid, here] = await Promise.all([
-                                weatherHere(),
-                                weatherSnapshot(metric),
-                                currentPosition(),
-                            ]);
-                            const ok = await sendAction({
-                                type: "ask-weather",
-                                metric,
-                                ...(values ? { values } : {}),
-                                ...(grid ? { grid } : {}),
-                                ...(grid && here
-                                    ? { at: [here.latitude, here.longitude] }
-                                    : {}),
-                            });
-                            setBusy(false);
-                            if (ok === true) onAsked();
-                        }}
-                        className={cn(
-                            "rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50",
-                            done && noRepeat && "opacity-60",
-                        )}
-                    >
-                        {weatherLabel(metric)}
-                        {done && (
-                            <span className="text-muted-foreground">
-                                {" · "}
-                                {t("already asked")}
-                            </span>
-                        )}
-                    </button>
+                    <div key={metric} className="flex gap-1">
+                        <button
+                            key={metric}
+                            type="button"
+                            disabled={!!reason || busy}
+                            onClick={async () => {
+                                setBusy(true);
+                                // Het weer op jullie plek gaat automatisch mee.
+                                const [values, grid, here] = await Promise.all([
+                                    weatherHere(),
+                                    weatherSnapshot(metric),
+                                    currentPosition(),
+                                ]);
+                                const ok = await sendAction({
+                                    type: "ask-weather",
+                                    metric,
+                                    ...(values ? { values } : {}),
+                                    ...(grid ? { grid } : {}),
+                                    ...(grid && here
+                                        ? {
+                                              at: [
+                                                  here.latitude,
+                                                  here.longitude,
+                                              ],
+                                          }
+                                        : {}),
+                                });
+                                setBusy(false);
+                                if (ok === true) onAsked();
+                            }}
+                            className={cn(
+                                "flex-1 rounded-md border px-3 py-2 text-left text-sm disabled:opacity-50",
+                                done && noRepeat && "opacity-60",
+                            )}
+                        >
+                            {weatherLabel(metric)}
+                            {done && (
+                                <span className="text-muted-foreground">
+                                    {" · "}
+                                    {t("already asked")}
+                                </span>
+                            )}
+                        </button>
+                        <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => preview(metric)}
+                            className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+                        >
+                            {t("Preview")}
+                        </button>
+                    </div>
                 );
             })}
         </div>
@@ -264,6 +304,70 @@ export const WeatherAnswer = ({
                     </div>
                 </>
             )}
+        </div>
+    );
+};
+
+/** Zwevend balkje bij een voorbeeld: hoger/lager bekijken, stellen of sluiten. */
+export const WeatherPreviewBar = () => {
+    const preview = useStore(weatherPreview);
+    const [busy, setBusy] = useState(false);
+    if (!preview) return null;
+    const { metric, grid, value, at, values, higher } = preview;
+    return (
+        <div className="flex flex-col gap-2 rounded-md border p-2 text-sm">
+            <div>
+                {t("Preview: {metric}", { metric: weatherLabel(metric) })}
+                {" · "}
+                {t("Seekers: {value}", {
+                    value: formatWeatherValue(metric, value),
+                })}
+            </div>
+            <div className="flex flex-wrap gap-1">
+                <Button
+                    size="sm"
+                    variant={higher ? "default" : "outline"}
+                    onClick={() =>
+                        weatherPreview.set({ ...preview, higher: true })
+                    }
+                >
+                    {t("Higher")}
+                </Button>
+                <Button
+                    size="sm"
+                    variant={higher ? "outline" : "default"}
+                    onClick={() =>
+                        weatherPreview.set({ ...preview, higher: false })
+                    }
+                >
+                    {t("Lower")}
+                </Button>
+                <Button
+                    size="sm"
+                    disabled={busy}
+                    onClick={async () => {
+                        setBusy(true);
+                        const ok = await sendAction({
+                            type: "ask-weather",
+                            metric: metric as WeatherMetricId,
+                            values,
+                            grid,
+                            ...(at ? { at } : {}),
+                        } as any);
+                        setBusy(false);
+                        if (ok === true) weatherPreview.set(null);
+                    }}
+                >
+                    {t("Ask this question")}
+                </Button>
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => weatherPreview.set(null)}
+                >
+                    {t("Close preview")}
+                </Button>
+            </div>
         </div>
     );
 };
