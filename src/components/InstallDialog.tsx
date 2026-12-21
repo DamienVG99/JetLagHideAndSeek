@@ -66,7 +66,7 @@ export const InstallDialog = () => {
                     </li>
                     <li>
                         {t(
-                            "Your location is only shared while the app is open and the screen is on. Installing does not change that, so keep the app open while you play.",
+                            "Your location is only shared while the app is open and the screen is on. Installing does not change that, so keep the app open while you play. The game keeps the screen on for you (see Options), which uses more battery.",
                         )}
                     </li>
                 </ul>

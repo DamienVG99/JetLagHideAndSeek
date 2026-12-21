@@ -57,6 +57,7 @@ import {
     shareOrFallback,
     uploadToPastebin,
 } from "@/lib/utils";
+import { keepScreenOn } from "@/lib/wake-lock";
 import { OVERPASS_HOSTS } from "@/maps/api/constants";
 import { questionsSchema } from "@/maps/schema";
 
@@ -97,6 +98,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
     const $pastebinApiKey = useStore(pastebinApiKey);
     const $alwaysUsePastebin = useStore(alwaysUsePastebin);
     const $followMe = useStore(followMe);
+    const $keepScreenOn = useStore(keepScreenOn);
     const $customInitPref = useStore(customInitPreference);
     const $overpassHost = useStore(overpassHost);
     const $overpassCustomHost = useStore(overpassCustomHost);
@@ -836,6 +838,17 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     checked={$followMe}
                                     onCheckedChange={() =>
                                         followMe.set(!$followMe)
+                                    }
+                                />
+                            </div>
+                            <div className="flex flex-row items-center gap-2">
+                                <label className="text-2xl font-semibold font-poppins">
+                                    {t("Keep screen on during a game?")}
+                                </label>
+                                <Checkbox
+                                    checked={$keepScreenOn}
+                                    onCheckedChange={() =>
+                                        keepScreenOn.set(!$keepScreenOn)
                                     }
                                 />
                             </div>
