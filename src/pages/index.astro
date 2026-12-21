@@ -14,6 +14,7 @@ import { QuestionSidebar } from "@/components/QuestionSidebar";
 import { ZoneSidebar } from "@/components/ZoneSidebar";
 import { OptionDrawers } from "@/components/OptionDrawers";
 import { TutorialDialog } from "@/components/TutorialDialog";
+import { InstallDialog } from "@/components/InstallDialog";
 import { GameHud } from "@/components/GameHud";
 import { HiderSimulation } from "@/components/HiderSimulation";
 import { TeamLayers } from "@/components/TeamLayers";
@@ -76,6 +77,7 @@ import { VehicleLayer } from "@/components/VehicleLayer";
             </main>
             <ZoneSidebar client:only />
             <TutorialDialog client:only />
+            <InstallDialog client:only="react" />
         </SidebarProviderR>
     </SidebarProviderL>
 </Layout>
