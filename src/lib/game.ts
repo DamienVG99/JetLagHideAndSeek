@@ -21,6 +21,7 @@ import {
     questionFinishedMapData,
     questions,
 } from "@/lib/context";
+import { setWakeLockWanted } from "@/lib/wake-lock";
 import { hiderifyQuestion } from "@/maps";
 import { getOverpassData } from "@/maps/api";
 import { safeUnion } from "@/maps/geo-utils";
@@ -949,6 +950,7 @@ const syncLiveLocation = (game: GameState | null) => {
     const playing = !!game && game.status === "playing";
     if (playing) startLiveGps();
     else stopLiveGps();
+    setWakeLockWanted(playing);
     if (playing && !followMeByGame && !followMe.get()) {
         followMeByGame = true;
         followMe.set(true);
