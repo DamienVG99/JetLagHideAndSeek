@@ -34,6 +34,7 @@ import {
     shareLink,
 } from "@/lib/game";
 import type { VehicleMode } from "@/lib/game-types";
+import { isStandalone, openInstall } from "@/lib/install";
 import { cn } from "@/lib/utils";
 
 const NAME_KEY = "gamePlayerName";
@@ -414,6 +415,7 @@ const Lobby = () => {
 
             <div className="flex flex-wrap justify-between gap-2">
                 <NotificationButton />
+                <InstallButton />
                 <Button
                     variant="ghost"
                     onClick={() => {
@@ -721,6 +723,16 @@ const NotificationButton = () => {
             }}
         >
             {on ? t("🔔 Notifications on") : t("🔕 Notifications off")}
+        </Button>
+    );
+};
+
+/** Uitleg om de site als app te installeren (verborgen als dat al gebeurd is). */
+const InstallButton = () => {
+    if (typeof window === "undefined" || isStandalone()) return null;
+    return (
+        <Button variant="outline" onClick={openInstall}>
+            {t("Install as an app")}
         </Button>
     );
 };

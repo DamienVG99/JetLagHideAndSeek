@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { locale, t } from "@/i18n";
 
 import { gameSession, request } from "./game-core";
+import { isIos } from "./install";
 
 /** Deze telefoon wil meldingen van het spel. */
 export const notificationsOn = persistentAtom<boolean>(
@@ -18,10 +19,6 @@ export const pushSupported = () =>
     "serviceWorker" in navigator &&
     "PushManager" in window &&
     "Notification" in window;
-
-const isIos = () =>
-    typeof navigator !== "undefined" &&
-    /iPad|iPhone|iPod/.test(navigator.userAgent);
 
 const base64ToBytes = (value: string) => {
     const padded = (value + "=".repeat((4 - (value.length % 4)) % 4))
@@ -83,8 +80,10 @@ export const enableNotifications = async () => {
     if (!pushSupported()) {
         toast.info(
             isIos()
-                ? "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there."
-                : "This browser cannot show notifications.",
+                ? t(
+                      "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there.",
+                  )
+                : t("This browser cannot show notifications."),
         );
         return false;
     }
