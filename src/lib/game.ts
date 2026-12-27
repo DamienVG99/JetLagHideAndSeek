@@ -816,6 +816,43 @@ const maybeLock = () => {
 };
 if (typeof window !== "undefined") setInterval(maybeLock, 3000);
 
+/**
+ * "Verstoppen volgens de dienstregeling": de server rekent vanaf de startplek
+ * van het verstopteam uit welke haltes te halen zijn. Een verstopper-telefoon
+ * geeft die plek één keer door, vroeg in de verstoptijd.
+ */
+let startSending = false;
+const maybeSendHiderStart = async () => {
+    const game = gameState.get();
+    const round = game?.round;
+    if (
+        startSending ||
+        !game ||
+        !round ||
+        game.role !== "hider" ||
+        game.status !== "playing" ||
+        !game.options?.hidingReach ||
+        round.hiderStart ||
+        round.endedAt !== null ||
+        serverNow.get() >= round.hidingEndsAt
+    ) {
+        return;
+    }
+    const here = hiderPosition();
+    if (!here) return;
+    startSending = true;
+    try {
+        await sendAction({
+            type: "set-hider-start",
+            lat: here.latitude,
+            lng: here.longitude,
+        });
+    } finally {
+        startSending = false;
+    }
+};
+if (typeof window !== "undefined") setInterval(maybeSendHiderStart, 5000);
+
 /** Move-kaart van het eigen team: los, tot opnieuw vastzetten. */
 const releaseOnMove = (previous: GameState | null, game: GameState) => {
     const before = previous?.round;

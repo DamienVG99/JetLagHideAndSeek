@@ -148,6 +148,7 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             endgameAt: hider || round.endedAt !== null ? round.endgameAt : null,
             // Verborgen voor zoekers tot de ronde voorbij is.
             hiderStop: hider || round.endedAt !== null ? round.hiderStop : null,
+            hiderStart: hider ? round.hiderStart : null,
             hand: hider ? round.hand.map((c) => cardView(game, c)) : null,
             // Alleen met een "kaart uit het deck"-curse in de hand zien de verstoppers het deck.
             searchableDeck:

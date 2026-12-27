@@ -41,7 +41,8 @@ import { WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
-import { createGtfs, type Feed } from "./gtfs.ts";
+import { createGtfs, localDay, type Feed } from "./gtfs.ts";
+import { isReachable, reachContext, type ReachedStop } from "./hiding-reach.ts";
 import type { Bounds } from "./gtfs-vehicles.ts";
 import { createLiveVehicles, type LiveVehicle } from "./gtfs-realtime.ts";
 import { type BackupData, scheduleBackups } from "./backup.ts";
@@ -267,6 +268,44 @@ export const createServer = async ({
               routingDays: gtfsRoutingDays,
           })
         : undefined;
+    /**
+     * Haltes die de verstopper vanaf zijn startplek binnen de tijd kan halen
+     * ("verstoppen volgens de dienstregeling"), of null als de regel uit staat.
+     */
+    const reachableStops = async (
+        game: Game,
+    ): Promise<{
+        stops: ReachedStop[];
+        from: { lat: number; lng: number };
+        minutes: number;
+    } | null> => {
+        const { context, missingStart } = reachContext(game);
+        if (missingStart)
+            throw new GameError(
+                "De startplek van het verstopteam is nog niet bekend. Wacht tot de telefoon van een verstopper zijn plek heeft doorgegeven.",
+                409,
+            );
+        if (!context) return null;
+        const feed = await gtfs?.simulationFeed(new Date(context.at));
+        if (!gtfs || !feed)
+            throw new GameError(
+                "Verstoppen volgens de dienstregeling kan niet: er is geen dienstregeling voor deze dag geïmporteerd.",
+                409,
+            );
+        const { day, minutes: time } = localDay(new Date(context.at));
+        const result = (await gtfs.reach(feed, {
+            lat: context.from.lat,
+            lon: context.from.lng,
+            day,
+            time,
+            budget: Math.min(360, context.minutes),
+        })) as { stops: ReachedStop[] };
+        return {
+            stops: result.stops,
+            from: context.from,
+            minutes: context.minutes,
+        };
+    };
     const liveVehicles = vehiclePositionsUrl
         ? createLiveVehicles({ url: vehiclePositionsUrl })
         : undefined;
@@ -605,7 +644,7 @@ export const createServer = async ({
         }
 
         const match = path.match(
-            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|feedback|vehicles|group|photos(?:\/[a-f0-9]+)?))?$/,
+            /^\/api\/games\/([^/]+)(?:\/(join|actions|push|position|feedback|vehicles|reachable|group|photos(?:\/[a-f0-9]+)?))?$/,
         );
         if (match) {
             const [, code, sub] = match;
@@ -838,6 +877,31 @@ export const createServer = async ({
                     await vehiclesFor(mode, { south, west, north, east }),
                 );
             }
+            if (sub === "reachable" && method === "GET") {
+                const game = loadGame(code);
+                const playerId = authenticate(game, bearer(req));
+                const me = game.players.find((p) => p.id === playerId);
+                if (!game.round || me?.teamId !== game.round.hiderTeamId)
+                    throw new GameError("Alleen het verstopteam kan dit", 403);
+                const reach = await reachableStops(game);
+                return send(
+                    res,
+                    200,
+                    reach
+                        ? {
+                              on: true,
+                              from: reach.from,
+                              minutes: Math.round(reach.minutes),
+                              stops: reach.stops.map((s) => ({
+                                  name: s.name,
+                                  lat: s.lat,
+                                  lng: s.lon,
+                                  minutes: s.minutes,
+                              })),
+                          }
+                        : { on: false, stops: [] },
+                );
+            }
             if (sub === "feedback" && method === "POST") {
                 const game = loadGame(code);
                 const playerId = authenticate(game, bearer(req));
@@ -971,6 +1035,23 @@ export const createServer = async ({
                 const { action } = await readBody(req);
                 // Bij de start gelden de nieuwste kaarten en regels.
                 if (action?.type === "start") await reloadContent();
+                // Verstoppen volgens de dienstregeling: alleen op een halte die je haalt.
+                if (action?.type === "set-hider-stop") {
+                    const reach = await reachableStops(game);
+                    if (
+                        reach &&
+                        !isReachable(reach.stops, {
+                            lat: Number(action.lat),
+                            lng: Number(action.lng),
+                        })
+                    ) {
+                        throw new GameError(
+                            "Deze halte haal je volgens de dienstregeling niet op tijd ({minutes} minuten vanaf je startplek). Kies een halte die je wel kunt bereiken.",
+                            409,
+                            { minutes: Math.round(reach.minutes) },
+                        );
+                    }
+                }
                 const next = applyAction(game, playerId, action, { content });
                 for (const p of game.players) {
                     if (!next.players.some((q) => q.id === p.id)) {

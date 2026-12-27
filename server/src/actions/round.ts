@@ -36,6 +36,7 @@ export type RoundAction = Extract<
             | "end-hiding"
             | "claim-found"
             | "confirm-found"
+            | "set-hider-start"
             | "set-hider-stop"
             | "reject-found"
             | "next-round";
@@ -212,6 +213,26 @@ export const roundAction = (
                 ...game,
                 results: [...game.results, result],
                 round: ended,
+            });
+        }
+
+        case "set-hider-start": {
+            const round = requireRound(game);
+            requireHiderOf(game, me);
+            // Alleen tijdens de verstoptijd, en de eerste melding telt.
+            if (
+                !game.options.hidingReach ||
+                now >= round.hidingEndsAt ||
+                round.hiderStart
+            ) {
+                return game;
+            }
+            return touch({
+                ...game,
+                round: {
+                    ...round,
+                    hiderStart: { lat: action.lat, lng: action.lng },
+                },
             });
         }
 

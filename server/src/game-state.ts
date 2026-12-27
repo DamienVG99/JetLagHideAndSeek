@@ -81,6 +81,12 @@ export type GameOptions = {
      * "simulated" volgens de dienstregeling, of niet.
      */
     vehicles: VehicleMode;
+    /**
+     * Verstoppen volgens de dienstregeling: de verstopper kan zich alleen
+     * vastzetten op een halte die hij vanaf zijn startplek binnen de
+     * verstoptijd met het openbaar vervoer kan halen.
+     */
+    hidingReach: boolean;
 };
 export const VEHICLE_MODES = ["off", "live", "simulated"] as const;
 export type VehicleMode = (typeof VEHICLE_MODES)[number];
@@ -98,6 +104,7 @@ export const DEFAULT_OPTIONS: GameOptions = {
     ],
     hidingZone: null,
     vehicles: "off",
+    hidingReach: false,
 };
 
 export type Message = {

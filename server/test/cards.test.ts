@@ -1,3 +1,4 @@
+import { isReachable, reachContext } from "../src/hiding-reach.ts";
 import { zoneMeters } from "../src/endgame.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -201,6 +202,9 @@ const setup = (
         bram: b.player.id,
         get game() {
             return current;
+        },
+        set game(value: Game) {
+            current = value;
         },
         act(who: string, action: object, minutes: number) {
             current = applyAction(current, who, action, at(minutes));
@@ -1257,4 +1261,75 @@ test("move: eerder gestelde vragen vervallen, dubbel trekken begint opnieuw", ()
     g.act(g.anna, { type: "ask-question", key: 2 }, 43);
     g.act(g.bram, { type: "answer-question", key: 2, answer: true }, 44);
     assert.equal(g.game.round!.offer!.cards.length, 2);
+});
+
+test("verstoppen volgens de dienstregeling: startplek en bereikbaarheid", () => {
+    const g = setup([]);
+    const start = { type: "set-hider-start", lat: 51.1, lng: 5.2 };
+    // Regel uit: de startplek wordt genegeerd.
+    g.act(g.bram, start, 1);
+    assert.equal(g.game.round!.hiderStart, null);
+
+    const on = { ...g.game, options: { ...g.game.options, hidingReach: true } };
+    const round = { ...on.round!, startedAt: T0, hidingEndsAt: T0 + 30 * MIN };
+    // Context zonder startplek: nog onbekend.
+    assert.deepEqual(reachContext({ ...on, round }), {
+        context: null,
+        missingStart: true,
+    });
+    // Uit: geen context.
+    assert.equal(reachContext({ ...g.game, round }).context, null);
+
+    const withStart = {
+        ...on,
+        round: { ...round, hiderStart: { lat: 51.1, lng: 5.2 } },
+    };
+    const { context } = reachContext(withStart);
+    assert.equal(context!.minutes, 30);
+    assert.equal(context!.at, T0);
+
+    // Na een move telt de halte waar je vandaan ging en de move-tijd.
+    const moved = {
+        ...withStart,
+        round: {
+            ...withStart.round,
+            moves: [
+                {
+                    at: T0 + 40 * MIN,
+                    endsAt: T0 + 60 * MIN,
+                    from: { lat: 51.5, lng: 5.5, name: "A" },
+                },
+            ],
+        },
+    };
+    const afterMove = reachContext(moved).context!;
+    assert.deepEqual(afterMove.from, { lat: 51.5, lng: 5.5 });
+    assert.equal(afterMove.minutes, 20);
+
+    const stops = [
+        { name: "Dichtbij", lat: 51.2, lon: 5.3, minutes: 12 },
+        { name: "Verder", lat: 51.4, lon: 5.4, minutes: 29 },
+    ];
+    assert.ok(isReachable(stops, { lat: 51.2005, lng: 5.3005 }));
+    assert.ok(!isReachable(stops, { lat: 51.3, lng: 5.35 }));
+});
+
+test("startplek van de verstopper: alleen verstoppers, alleen in de verstoptijd, eerste telt", () => {
+    const g = setup([]);
+    g.game = {
+        ...g.game,
+        options: { ...g.game.options, hidingReach: true },
+    };
+    const start = (lat: number) => ({ type: "set-hider-start", lat, lng: 5.2 });
+    fails(() => g.act(g.anna, start(51.1), 1), /verstopteam/);
+    g.act(g.bram, start(51.1), 1);
+    assert.deepEqual(g.game.round!.hiderStart, { lat: 51.1, lng: 5.2 });
+    g.act(g.bram, start(52.2), 2);
+    assert.equal(g.game.round!.hiderStart!.lat, 51.1);
+    // Zoekers zien de startplek niet.
+    assert.equal(viewFor(g.game, g.anna, T0 + 3 * MIN).round!.hiderStart, null);
+    assert.deepEqual(viewFor(g.game, g.bram, T0 + 3 * MIN).round!.hiderStart, {
+        lat: 51.1,
+        lng: 5.2,
+    });
 });
