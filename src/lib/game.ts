@@ -853,6 +853,80 @@ const maybeSendHiderStart = async () => {
 };
 if (typeof window !== "undefined") setInterval(maybeSendHiderStart, 5000);
 
+type ReachableStop = {
+    name: string;
+    lat: number;
+    lng: number;
+    minutes: number;
+};
+/** Haltes die de verstopper volgens de dienstregeling kan halen (van de server). */
+export const reachableStops = atom<{
+    key: string;
+    stops: ReachableStop[];
+} | null>(null);
+let reachLoading = false;
+
+/** Haalt de bereikbare haltes op; opnieuw na een nieuwe ronde of een move-kaart. */
+export const refreshReachable = async () => {
+    const game = gameState.get();
+    const round = game?.round;
+    const session = gameSession.get();
+    if (
+        reachLoading ||
+        !session ||
+        !game ||
+        !round ||
+        game.role !== "hider" ||
+        !game.options?.hidingReach ||
+        !round.hiderStart ||
+        round.endedAt !== null
+    ) {
+        if (reachableStops.get() && !game?.options?.hidingReach)
+            reachableStops.set(null);
+        return;
+    }
+    const key = `${game.code}:${round.number}:${round.hiderStop ? "stop" : "free"}`;
+    if (reachableStops.get()?.key === key) return;
+    reachLoading = true;
+    try {
+        const data = await request(
+            `/games/${session.code}/reachable`,
+            undefined,
+            session.token,
+        );
+        reachableStops.set({ key, stops: data.on ? data.stops : [] });
+    } catch {
+        // volgende keer opnieuw
+    } finally {
+        reachLoading = false;
+    }
+};
+if (typeof window !== "undefined") setInterval(refreshReachable, 7000);
+
+/**
+ * Mag de verstopper (in de testmodus met een gesimuleerde locatie) zich hier
+ * bevinden? Alleen bij "verstoppen volgens de dienstregeling": binnen de
+ * straal van een halte die te halen is. Zonder regel of zonder gegevens: ja.
+ */
+export const canBeAt = (lat: number, lng: number) => {
+    const game = gameState.get();
+    const reach = reachableStops.get();
+    if (
+        !game?.options?.hidingReach ||
+        game.role !== "hider" ||
+        !game.round ||
+        game.round.endedAt !== null ||
+        !game.round.hiderStart ||
+        !reach
+    )
+        return true;
+    return reach.stops.some(
+        (s) =>
+            turf.distance([lng, lat], [s.lng, s.lat], { units: "meters" }) <=
+            150,
+    );
+};
+
 /** Move-kaart van het eigen team: los, tot opnieuw vastzetten. */
 const releaseOnMove = (previous: GameState | null, game: GameState) => {
     const before = previous?.round;
