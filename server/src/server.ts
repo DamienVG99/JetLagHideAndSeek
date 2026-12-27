@@ -42,7 +42,12 @@ import { z } from "zod";
 
 import { createAdmin } from "./admin.ts";
 import { createGtfs, localDay, type Feed } from "./gtfs.ts";
-import { isReachable, reachContext, type ReachedStop } from "./hiding-reach.ts";
+import {
+    isReachable,
+    modesFromStopFilters,
+    reachContext,
+    type ReachedStop,
+} from "./hiding-reach.ts";
 import type { Bounds } from "./gtfs-vehicles.ts";
 import { createLiveVehicles, type LiveVehicle } from "./gtfs-realtime.ts";
 import { type BackupData, scheduleBackups } from "./backup.ts";
@@ -299,6 +304,7 @@ export const createServer = async ({
             day,
             time,
             budget: Math.min(360, context.minutes),
+            modes: modesFromStopFilters(game.options.stopFilters),
         })) as { stops: ReachedStop[] };
         return {
             stops: result.stops,

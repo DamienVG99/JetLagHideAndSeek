@@ -152,6 +152,10 @@ parentPort!.on("message", async (msg: Request) => {
             const stops: unknown[] = [];
             for (let s = 0; s < data.tt.stops; s++) {
                 if (result.kind[s] === 0) continue;
+                // Alleen haltes waar een toegestaan soort vervoer stopt (geen buslopen
+                // als alleen de trein aanstaat).
+                if (!(data.tt.stopModes[s] & (msg.params.modes ?? 31)))
+                    continue;
                 stops.push({
                     id: s,
                     name: data.names[s],
@@ -185,6 +189,17 @@ parentPort!.on("message", async (msg: Request) => {
                             leg.type === "transit"
                                 ? {
                                       ...leg,
+                                      // Het echte spoor of de weg, anders rechte stukken
+                                      path:
+                                          tripRoute(
+                                              data.tt,
+                                              leg.trip,
+                                              data.shapes,
+                                              {
+                                                  from: leg.boardPos,
+                                                  to: leg.alightPos,
+                                              },
+                                          )?.path ?? null,
                                       lineName:
                                           data.lines[leg.line]?.name ?? "?",
                                       lineKind: data.lines[leg.line]?.kind ?? 3,

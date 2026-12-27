@@ -70,3 +70,22 @@ export const isReachable = (
     stops.some(
         (s) => distanceMeters({ lat: s.lat, lng: s.lon }, target) <= toleranceM,
     );
+
+/**
+ * Soorten vervoer (bitmasker zoals in de reisplanner: 1 tram, 2 metro, 4 trein,
+ * 8 bus, 16 veer) die horen bij de haltesoorten die in de lobby zijn gekozen.
+ * Onbekende filters tellen niet mee; zonder herkenbare keuze mag alles.
+ */
+export const modesFromStopFilters = (filters: string[]): number => {
+    let modes = 0;
+    for (const f of filters) {
+        if (f.includes("subway=yes")) modes |= 2;
+        else if (f.includes("railway=station")) modes |= 2 | 4;
+        else if (f.includes("railway=halt") || f.includes("railway=stop"))
+            modes |= 4;
+        else if (f.includes("railway=tram_stop")) modes |= 1;
+        else if (f.includes("highway=bus_stop")) modes |= 8;
+        else if (f.includes("ferry_terminal")) modes |= 16;
+    }
+    return modes || 31;
+};

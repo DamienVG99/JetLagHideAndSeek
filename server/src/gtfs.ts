@@ -659,7 +659,15 @@ export const createGtfs = ({
         const target = Number(input.target);
         if (!Number.isInteger(target) || target < 0)
             throw new GameError("Onbekende halte");
-        return call({ op: "route", params, ttFile, dbFile: db, target });
+        const day = DAYS.indexOf(input.day as DayType);
+        return call({
+            op: "route",
+            params,
+            ttFile,
+            shapesFile: shapesFile(code, DAYS[day]),
+            dbFile: db,
+            target,
+        });
     };
 
     /**

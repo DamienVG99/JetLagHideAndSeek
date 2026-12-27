@@ -22,6 +22,8 @@ export type Timetable = {
     tripLine: Uint32Array;
     /** Soort vervoer per patroon (0 tram, 1 metro, 2 trein, 3 bus, 4 veer). */
     patternKind: Uint8Array;
+    /** Per halte: bitmasker van de soorten vervoer die er stoppen (zelfde bits als `modes`). */
+    stopModes: Uint8Array;
     arr: Uint16Array;
     dep: Uint16Array;
     entryOff: Uint32Array;
@@ -104,6 +106,17 @@ export const buildTimetable = (
         patternKind[p] = lineKinds[line] ?? 3;
     }
 
+    const stopModes = new Uint8Array(stops);
+    for (let s = 0; s < stops; s++)
+        for (let k = entryOff[s]; k < entryOff[s + 1]; k++)
+            stopModes[s] |= 1 << patternKind[entryPattern[k]];
+    // De laatste halte van een patroon staat niet in de ingangen; die telt ook mee.
+    for (let p = 0; p < nPat; p++) {
+        if (patTripOff[p] === patTripOff[p + 1]) continue;
+        const last = raw.patStops[raw.patOffsets[p + 1] - 1] >> 2;
+        stopModes[last] |= 1 << patternKind[p];
+    }
+
     const cells = new Map<number, number[]>();
     for (let s = 0; s < stops; s++) {
         const key = cellKey(
@@ -129,6 +142,7 @@ export const buildTimetable = (
         tripPattern,
         tripLine: raw.tripLine,
         patternKind,
+        stopModes,
         arr,
         dep,
         entryOff,
@@ -341,6 +355,10 @@ export type Leg =
     | {
           type: "transit";
           line: number;
+          /** Rit en plekken in het patroon, om de lijnvorm op te zoeken. */
+          trip: number;
+          boardPos: number;
+          alightPos: number;
           from: { stop: number; lat: number; lon: number };
           to: { stop: number; lat: number; lon: number };
           dep: number;
@@ -391,6 +409,9 @@ export const journeyTo = (r: Reach, target: number): Leg[] | null => {
             legs.unshift({
                 type: "transit",
                 line: tt.tripLine[t],
+                trip: t,
+                boardPos: r.boardPos[s],
+                alightPos: r.alightPos[s],
                 from: point(board),
                 to: point(s),
                 dep: tt.dep[tt.tripBase[t] + r.boardPos[s]],
