@@ -189,6 +189,8 @@ export const tripRoute = (
     tt: Timetable,
     trip: number,
     shapes: ShapeData | null,
+    /** Alleen het deel van instappen tot uitstappen (plek in het patroon). */
+    range?: { from: number; to: number },
 ): TripRoute | null => {
     if (!Number.isInteger(trip) || trip < 0 || trip >= tt.tripPattern.length)
         return null;
@@ -199,11 +201,13 @@ export const tripRoute = (
     const stops = [];
     const path: [number, number][] = [];
     const r5 = (n: number) => Math.round(n * 1e5) / 1e5;
-    for (let i = 0; i < len; i++) {
+    const start = range ? Math.max(0, range.from) : 0;
+    const end = range ? Math.min(len - 1, range.to) : len - 1;
+    for (let i = start; i <= end; i++) {
         const stop = tt.patStops[first + i] >> 2;
         stops.push({ stop, arr: tt.arr[base + i], dep: tt.dep[base + i] });
-        if (i === 0) path.push([r5(tt.lat[stop]), r5(tt.lon[stop])]);
-        if (i + 1 >= len) continue;
+        if (i === start) path.push([r5(tt.lat[stop]), r5(tt.lon[stop])]);
+        if (i + 1 > end) continue;
         const next = tt.patStops[first + i + 1] >> 2;
         // Tussenpunten van de lijnvorm tussen deze twee haltes
         const shape = shapes?.patShape[p] ?? -1;

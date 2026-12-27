@@ -50,6 +50,8 @@ export type Leg =
           dep: number;
           arr: number;
           stops: number;
+          /** Lijn over het echte spoor of de weg; null zonder lijnvormen. */
+          path: [number, number][] | null;
           lineName: string;
           lineKind: number;
       };
@@ -176,15 +178,21 @@ export const useJourney = (
         const inside = zone
             ? stops.filter((s) => inZone(zone, s.lon, s.lat))
             : stops;
+        // Liever haltes die je met het openbaar vervoer haalt (veel overstappen of
+        // een flinke loop vanaf de halte) dan haltes die je alleen lopend bereikt.
         const hard = (s: ReachedStop) =>
-            s.transfers >= 2 || s.walkMeters >= 500;
+            s.byTransit && (s.transfers >= 2 || s.walkMeters >= 500);
         const score = (s: ReachedStop) => s.transfers * 600 + s.walkMeters;
         const ranked = [...inside].sort((a, b) => score(b) - score(a));
         const far = (a: ReachedStop, b: ReachedStop) =>
             Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 68000) > 400;
         const pick: ReachedStop[] = [];
-        // Eerst echt lastige haltes, daarna aanvullen tot minimaal 5
-        for (const filter of [hard, () => true]) {
+        // Eerst echt lastige haltes, dan alle haltes met OV, en pas daarna de rest
+        for (const filter of [
+            hard,
+            (s: ReachedStop) => s.byTransit,
+            () => true,
+        ]) {
             for (const s of ranked) {
                 if (pick.length >= 8) break;
                 if (pick.includes(s) || !filter(s)) continue;
@@ -341,10 +349,16 @@ export const JourneyLayers = ({ j }: { j: Journey }) => {
             {j.legs?.map((leg, i) => (
                 <Polyline
                     key={i}
-                    positions={[
-                        [leg.from.lat, leg.from.lon],
-                        [leg.to.lat, leg.to.lon],
-                    ]}
+                    positions={
+                        leg.type === "transit" &&
+                        leg.path &&
+                        leg.path.length > 1
+                            ? leg.path
+                            : [
+                                  [leg.from.lat, leg.from.lon],
+                                  [leg.to.lat, leg.to.lon],
+                              ]
+                    }
                     pathOptions={
                         leg.type === "walk"
                             ? { color: "#6b7280", weight: 4, dashArray: "2 8" }

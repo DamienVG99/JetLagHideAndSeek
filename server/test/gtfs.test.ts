@@ -268,6 +268,10 @@ test("lijnvorm: gesimuleerde voertuigen volgen de vorm en de route is op te vrag
         [0, 1],
     );
     assert.ok(route.path.some(([, lon]) => lon === 5));
+    // Een deel van de rit (instappen tot uitstappen) volgt de lijnvorm ook
+    const part = tripRoute(tt, 0, shapes, { from: 0, to: 1 })!;
+    assert.ok(part.path.some(([, lon]) => lon === 5));
+    assert.equal(tripRoute(tt, 0, shapes, { from: 1, to: 1 })!.path.length, 1);
     // trip_id's om live voertuigen te koppelen
     const ids = parseTripIds(
         await readFile(join(dir, "nl.sqlite.route-weekday.trips.gz")),
@@ -293,6 +297,9 @@ test("reisplanner: OV en lopen binnen een tijdsbudget", async () => {
         ],
         [3, 0],
     );
+    // Haltes 0 en 1 hebben alleen bus (bit 8); de verre halte 3 heeft geen dienst
+    assert.equal(tt.stopModes[0] & 8, 8);
+    assert.equal(tt.stopModes[3], 0);
     const base = {
         lat: 52.0105, // vlak bij halte 0 (Teststraat)
         lon: 5.0105,
