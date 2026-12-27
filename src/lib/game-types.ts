@@ -208,6 +208,8 @@ export type GameRound = {
     pendingKey: number | null;
     /** Vaste verstopplek: alleen voor het verstopteam, zoekers zien hem na de ronde. */
     hiderStop?: { lat: number; lng: number; name: string } | null;
+    /** Startplek van het verstopteam (alleen met "verstoppen volgens de dienstregeling"). */
+    hiderStart?: { lat: number; lng: number } | null;
     asked: AskedQuestion[];
     /** Null voor zoekers: de handgrootte van de verstoppers is geheim. */
     deckCount: number | null;
@@ -381,6 +383,8 @@ export type GameState = {
         hidingZone?: HidingZone | null;
         /** Voertuigen op de kaart: niet, live (realtime-feed) of volgens de dienstregeling. */
         vehicles?: VehicleMode;
+        /** Verstoppen alleen op haltes die je volgens de dienstregeling op tijd haalt. */
+        hidingReach?: boolean;
     };
     messages?: GameMessage[];
 };

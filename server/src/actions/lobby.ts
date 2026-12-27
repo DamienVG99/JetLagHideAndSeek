@@ -158,7 +158,11 @@ export const lobbyAction = (
 
         case "set-option":
             requireHost(game, me.id);
-            if (action.option === "thermometerKeepStart" && !inLobby) {
+            if (
+                (action.option === "thermometerKeepStart" ||
+                    action.option === "hidingReach") &&
+                !inLobby
+            ) {
                 throw new GameError("Kan alleen in de lobby");
             }
             return touch({

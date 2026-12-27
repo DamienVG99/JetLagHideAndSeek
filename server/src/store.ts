@@ -53,6 +53,7 @@ export const normalizeGame = (raw: any): Game => ({
               banUntil: raw.round.banUntil ?? null,
               endgameOutsideAt: raw.round.endgameOutsideAt ?? null,
               hiderStop: raw.round.hiderStop ?? null,
+              hiderStart: raw.round.hiderStart ?? null,
           }
         : null,
     results: (raw.results ?? []).map((r: any) => ({

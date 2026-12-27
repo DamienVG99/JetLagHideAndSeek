@@ -118,6 +118,7 @@ export const applyAction = (
         case "end-hiding":
         case "claim-found":
         case "confirm-found":
+        case "set-hider-start":
         case "set-hider-stop":
         case "reject-found":
         case "next-round":

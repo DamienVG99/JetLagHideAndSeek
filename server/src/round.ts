@@ -264,6 +264,8 @@ export type Round = {
     endgameOutsideAt: number | null;
     /** Vaste verstopplek (halte) van het verstopteam; null tot vastgezet of na een move-kaart. */
     hiderStop: HiderStop | null;
+    /** Waar het verstopteam begon (alleen bij "verstoppen volgens de dienstregeling"). */
+    hiderStart: { lat: number; lng: number } | null;
     log: LogEntry[];
 };
 
@@ -366,6 +368,7 @@ export const newRound = (
         endgameAt: null,
         endgameOutsideAt: null,
         hiderStop: null,
+        hiderStart: null,
         log: [{ at: now, by: null, kind: "round-start" }],
     };
 };

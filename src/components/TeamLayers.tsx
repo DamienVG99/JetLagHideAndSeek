@@ -4,11 +4,19 @@ import { useStore } from "@nanostores/react";
 import * as turf from "@turf/turf";
 import * as L from "leaflet";
 import { useEffect, useState } from "react";
+import { toast } from "react-toastify";
 
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import { leafletMapContext } from "@/lib/context";
-import { gameState, hiderLock, replayRound, teamPositions } from "@/lib/game";
+import {
+    canBeAt,
+    gameState,
+    hiderLock,
+    reachableStops,
+    replayRound,
+    teamPositions,
+} from "@/lib/game";
 import { simulatedLocation, stopTestMode, testMode } from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
@@ -48,6 +56,10 @@ const escape = (text: string) =>
             })[c]!,
     );
 
+const unreachableText = t(
+    "You cannot get there in time according to the timetable. Pick a spot near a stop you can reach.",
+);
+
 export const TeamLayers = () => {
     const map = useStore(leafletMapContext);
     const positions = useStore(teamPositions);
@@ -56,6 +68,26 @@ export const TeamLayers = () => {
     const testing = useStore(testMode);
     const simulated = useStore(simulatedLocation);
     const lock = useStore(hiderLock);
+    const reach = useStore(reachableStops);
+
+    // Verstoppen volgens de dienstregeling (testmodus): de haltes die je kunt halen
+    useEffect(() => {
+        if (!map || !testing || !reach?.stops.length) return;
+        const layer = L.layerGroup(
+            reach.stops.slice(0, 1500).map((s) =>
+                L.circleMarker([s.lat, s.lng], {
+                    radius: 4,
+                    color: "#16a34a",
+                    weight: 1,
+                    fillOpacity: 0.6,
+                    interactive: false,
+                }),
+            ),
+        ).addTo(map);
+        return () => {
+            layer.remove();
+        };
+    }, [map, testing, reach]);
 
     // Testmodus: gesimuleerde locatie als versleepbare marker
     useEffect(() => {
@@ -76,6 +108,12 @@ export const TeamLayers = () => {
             })
             .on("dragend", () => {
                 const { lat, lng } = marker.getLatLng();
+                if (!canBeAt(lat, lng)) {
+                    // Terug naar de vorige plek: daar kom je niet volgens de dienstregeling.
+                    marker.setLatLng([simulated.lat, simulated.lng]);
+                    toast.warn(unreachableText, { toastId: "unreachable" });
+                    return;
+                }
                 simulatedLocation.set({ lat, lng });
             })
             .addTo(map);
@@ -221,6 +259,10 @@ export const TeamLayers = () => {
     const placeAtCenter = () => {
         if (!map) return;
         const { lat, lng } = map.getCenter();
+        if (!canBeAt(lat, lng)) {
+            toast.warn(unreachableText, { toastId: "unreachable" });
+            return;
+        }
         simulatedLocation.set({ lat, lng });
     };
     const testPanel = testing ? (

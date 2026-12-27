@@ -464,7 +464,11 @@ const GameOptionsBlock = () => {
     const game = useStore(gameState)!;
     const options = game.options ?? { shareLocations: false, chat: true };
     const toggle = (
-        option: "shareLocations" | "chat" | "thermometerKeepStart",
+        option:
+            | "shareLocations"
+            | "chat"
+            | "thermometerKeepStart"
+            | "hidingReach",
         label: string,
     ) => (
         <label className="flex items-center gap-2 text-sm">
@@ -498,6 +502,13 @@ const GameOptionsBlock = () => {
                     "thermometerKeepStart",
                     t(
                         "Randomized thermometer: seekers keep their start point (only the distance changes)",
+                    ),
+                )}
+            {game.status === "lobby" &&
+                toggle(
+                    "hidingReach",
+                    t(
+                        "Hide by the timetable: you can only lock at a stop you can reach in time",
                     ),
                 )}
             {game.status === "lobby" && <StopFilters />}

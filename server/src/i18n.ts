@@ -149,7 +149,6 @@ export const EN: Record<string, string> = {
     "Al gemeld; wacht op de verstoppers":
         "Already reported; wait for the hiders",
     "Alleen de spelleider kan dit": "Only the game leader can do this",
-    "Alleen het verstopteam kan dit": "Only the hiding team can do this",
     "Alleen het verstopteam of de spelleider kan dit":
         "Only the hiding team or the game leader can do this",
     "Alleen zoekers melden 'gevonden'": "Only seekers can report 'found'",
@@ -229,6 +228,13 @@ export const EN: Record<string, string> = {
     "Die straal is te groot": "That radius is too large",
     "Je zit {away} m van {stop}, buiten het verstopgebied van {radius} m. Ga eerst binnen de straal van een halte staan.":
         "You are {away} m from {stop}, outside the hiding zone of {radius} m. First move within the radius of a stop.",
+    "De startplek van het verstopteam is nog niet bekend. Wacht tot de telefoon van een verstopper zijn plek heeft doorgegeven.":
+        "The hiding team's starting point is not known yet. Wait until a hider's phone has sent its position.",
+    "Verstoppen volgens de dienstregeling kan niet: er is geen dienstregeling voor deze dag geïmporteerd.":
+        "Hiding by the timetable is not possible: no timetable has been imported for this day.",
+    "Deze halte haal je volgens de dienstregeling niet op tijd ({minutes} minuten vanaf je startplek). Kies een halte die je wel kunt bereiken.":
+        "According to the timetable you cannot reach this stop in time ({minutes} minutes from your starting point). Choose a stop you can reach.",
+    "Alleen het verstopteam kan dit": "Only the hiding team can do this",
     "Een tijdbonus speel je niet: hij telt als hij aan het eind in je hand zit":
         "You don't play a time bonus: it counts when it is in your hand at the end",
     "Eerst moet 'gevonden' afgehandeld zijn": "'Found' must be settled first",

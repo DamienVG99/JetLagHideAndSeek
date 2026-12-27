@@ -109,6 +109,12 @@ export const actionSchema = z.discriminatedUnion("type", [
         location: point.optional(),
     }),
     z.object({
+        type: z.literal("set-hider-start"),
+        /** Waar het verstopteam begint (voor "verstoppen volgens de dienstregeling"). */
+        lat: z.number().min(-90).max(90),
+        lng: z.number().min(-180).max(180),
+    }),
+    z.object({
         type: z.literal("set-hider-stop"),
         /** Waar de verstopper nu is: de halte moet binnen het verstopgebied liggen. */
         from: point,
@@ -123,7 +129,12 @@ export const actionSchema = z.discriminatedUnion("type", [
     }),
     z.object({
         type: z.literal("set-option"),
-        option: z.enum(["shareLocations", "chat", "thermometerKeepStart"]),
+        option: z.enum([
+            "shareLocations",
+            "chat",
+            "thermometerKeepStart",
+            "hidingReach",
+        ]),
         value: z.boolean(),
     }),
     z.object({
