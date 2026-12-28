@@ -54,6 +54,7 @@ import {
 } from "@/lib/game";
 import { MAX_VIDEO_BYTES, shrinkPhoto } from "@/lib/photo";
 import { questionLabel } from "@/lib/question-label";
+import { describeSpot } from "@/lib/random-spot";
 import { canRandomize, randomizeQuestion, serverPicks } from "@/lib/randomize";
 import { cn } from "@/lib/utils";
 import { findTentacleLocations } from "@/maps/api";
@@ -715,6 +716,7 @@ const PhotoAnswer = ({
                 <DialogTitle>{t("Answer the photo question")}</DialogTitle>
                 <DialogDescription>
                     {text}
+                    {asked?.spot && ` · ${describeSpot(asked.spot)}`}
                     {" · "}
                     {t(
                         "The photo is shrunk and sent to everyone in the game. It is deleted after the game.",

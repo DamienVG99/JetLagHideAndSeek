@@ -731,6 +731,18 @@ export const photoQuestionSchema = z
         proof: z.enum(["photo", "video", "photo-or-video"]).default("photo"),
         /** Aantal bestanden dat nodig is (bijv. drie bomen, elke halte). */
         count: z.number().int().min(1).max(20).default(1),
+        /**
+         * Willekeurige plek: de server loot een richting (1-8, N t/m NW) en een
+         * afstand van 0 t/m `max` keer 100 `unit`; de verstopper maakt de foto
+         * op die plek, vanaf de halte van het verstopgebied.
+         */
+        randomSpot: z
+            .object({
+                max: perSize(z.number().int().min(0).max(100)),
+                unit: z.enum(["meters", "feet"]).default("meters"),
+            })
+            .strict()
+            .optional(),
     })
     .strict();
 export type PhotoQuestion = z.infer<typeof photoQuestionSchema>;

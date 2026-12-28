@@ -2,8 +2,14 @@
 // waar de varianten niet in de app vastliggen (radius en thermometer).
 import { randomInt } from "node:crypto";
 
-import { WEATHER_METRICS, type Rules } from "./content.ts";
-import { questionSubject, type Round } from "./round.ts";
+import {
+    WEATHER_METRICS,
+    valueForSize,
+    type GameSize,
+    type PhotoQuestion,
+    type Rules,
+} from "./content.ts";
+import { questionSubject, type AskedQuestion, type Round } from "./round.ts";
 
 /** Categorieën waarvoor de server de vervangende vraag kiest. */
 export const serverPicks = (category: string) => category === "radius";
@@ -26,6 +32,24 @@ export const pickThermometerDistanceKm = (
             (km) => currentKm === undefined || Math.abs(km - currentKm) > 1e-6,
         );
     return options.length ? options[randomInt(options.length)] : null;
+};
+
+/** Loot richting, afstand en kijkrichting voor een foto-vraag met `randomSpot`. */
+export const rollSpot = (
+    preset: PhotoQuestion | undefined,
+    size: GameSize | null,
+): AskedQuestion["spot"] => {
+    if (!preset?.randomSpot) return undefined;
+    const max = valueForSize(preset.randomSpot.max, size);
+    const unit = preset.randomSpot.unit;
+    const steps = randomInt(max + 1);
+    return {
+        direction: randomInt(1, 9),
+        steps,
+        unit,
+        meters: Math.round(steps * 100 * (unit === "feet" ? 0.3048 : 1)),
+        facing: randomInt(1, 9),
+    };
 };
 
 /**

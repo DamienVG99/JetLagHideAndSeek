@@ -331,6 +331,52 @@ const RowFields = ({
                             })
                         }
                     />
+                    <select
+                        className={selectClass}
+                        aria-label={t("Random spot")}
+                        value={row.randomSpot?.unit ?? ""}
+                        onChange={(e) =>
+                            set({
+                                randomSpot: e.target.value
+                                    ? {
+                                          max: 4,
+                                          ...row.randomSpot,
+                                          unit: e.target.value,
+                                      }
+                                    : undefined,
+                            })
+                        }
+                    >
+                        <option value="">{t("No random spot")}</option>
+                        <option value="meters">{t("Random spot")} (m)</option>
+                        <option value="feet">{t("Random spot")} (ft)</option>
+                    </select>
+                    {row.randomSpot &&
+                        typeof row.randomSpot.max === "number" && (
+                            <RawInput
+                                type="number"
+                                min={0}
+                                max={100}
+                                className="h-9 w-16"
+                                aria-label={t(
+                                    "Random spot: furthest distance (× 100)",
+                                )}
+                                value={row.randomSpot.max}
+                                onChange={(e) =>
+                                    set({
+                                        randomSpot: {
+                                            ...row.randomSpot,
+                                            max: Math.max(
+                                                0,
+                                                Math.round(
+                                                    Number(e.target.value),
+                                                ),
+                                            ),
+                                        },
+                                    })
+                                }
+                            />
+                        )}
                 </>
             );
     }

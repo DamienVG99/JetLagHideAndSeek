@@ -963,6 +963,62 @@ test("vragenmenu: vaste foto-vraag stellen, niet twee keer per ronde", () => {
     assert.equal(randomized.randomized, true);
 });
 
+test("foto-vraag met willekeurige plek: geloot, alleen zichtbaar voor de verstoppers", () => {
+    const spotRules = rulesSchema.parse({
+        ...menuRules,
+        questionMenu: {
+            photo: [
+                {
+                    id: "plek",
+                    text: "Een plek",
+                    randomSpot: { max: 3, unit: "meters" },
+                },
+                {
+                    id: "voet",
+                    text: "Nog een plek",
+                    randomSpot: {
+                        max: { small: 1, medium: 2, large: 4 },
+                        unit: "feet",
+                    },
+                },
+                { id: "gewoon", text: "Gewoon" },
+            ],
+        },
+    });
+    for (let i = 0; i < 30; i++) {
+        const g = setup(["random#1"], undefined, {
+            ...content,
+            rules: spotRules,
+        });
+        g.act(g.anna, { type: "ask-photo", question: "plek" }, 31);
+        const spot = g.game.round!.asked[0].spot!;
+        assert.ok(spot.direction >= 1 && spot.direction <= 8);
+        assert.ok(spot.facing >= 1 && spot.facing <= 8);
+        assert.ok(spot.steps >= 0 && spot.steps <= 3);
+        assert.equal(spot.meters, spot.steps * 100);
+        assert.equal(
+            viewFor(g.game, g.bram).round!.asked[0].spot?.direction,
+            spot.direction,
+        );
+        assert.equal(
+            (viewFor(g.game, g.anna).round!.asked[0] as any).spot,
+            undefined,
+        );
+    }
+    // Vraag zonder plek heeft er geen; randomize loot een nieuwe plek of wist hem
+    const g = setup(["random#1"], undefined, { ...content, rules: spotRules });
+    g.act(g.anna, { type: "ask-photo", question: "gewoon" }, 31);
+    assert.equal(g.game.round!.asked[0].spot, undefined);
+    g.act(g.bram, { type: "play-card", card: "random#1" }, 32);
+    const q = g.game.round!.asked[0];
+    assert.notEqual(q.subject, "photo:gewoon");
+    assert.ok(q.spot);
+    assert.equal(
+        q.spot.meters,
+        Math.round(q.spot.steps * 100 * (q.spot.unit === "feet" ? 0.3048 : 1)),
+    );
+});
+
 test("vragenmenu: dezelfde foto-vraag mag nog een keer", () => {
     const g = setup([], undefined, menuContent);
     g.act(g.anna, { type: "ask-photo", question: "boom" }, 31);

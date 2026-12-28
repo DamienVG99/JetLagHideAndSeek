@@ -1537,5 +1537,12 @@
     "On iPhone, add the app to your home screen first (Share, Add to Home Screen) and open it from there.": "Zet de app op iPhone eerst op je beginscherm (Deel, Zet op beginscherm) en open hem daar.",
     "This browser cannot show notifications.": "Deze browser kan geen meldingen tonen.",
     "Hide by the timetable: you can only lock at a stop you can reach in time": "Verstoppen volgens de dienstregeling: je kunt je alleen vastzetten op een halte die je op tijd kunt halen",
-    "You cannot get there in time according to the timetable. Pick a spot near a stop you can reach.": "Daar kom je volgens de dienstregeling niet op tijd. Kies een plek bij een halte die je wel kunt halen."
+    "You cannot get there in time according to the timetable. Pick a spot near a stop you can reach.": "Daar kom je volgens de dienstregeling niet op tijd. Kies een plek bij een halte die je wel kunt halen.",
+    "Walk {steps} × 100 {unit} {direction} from your station (about {meters} m), take the photo facing {facing}.": "Loop {steps} × 100 {unit} richting {direction} vanaf je halte (ongeveer {meters} m) en maak de foto met je gezicht naar {facing}.",
+    "Take the photo at your station, facing {facing}.": "Maak de foto bij je halte, met je gezicht naar {facing}.",
+    "feet": "voet",
+    "meters": "meter",
+    "Random spot": "Willekeurige plek",
+    "Random spot: furthest distance (× 100)": "Willekeurige plek: grootste afstand (× 100)",
+    "No random spot": "Geen willekeurige plek"
 }

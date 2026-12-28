@@ -27,6 +27,7 @@ import { distanceMeters, zoneMeters } from "../endgame.ts";
 import { LOCK_GPS_SLACK_M } from "./round.ts";
 import {
     pickPhotoQuestion,
+    rollSpot,
     pickWeatherMetric,
     pickThermometerDistanceKm,
     pickRandomQuestion,
@@ -582,6 +583,7 @@ const playCard = (
                                       randomized: true,
                                       subject: `photo:${photoPick.id}`,
                                       text: photoPick.text,
+                                      spot: rollSpot(photoPick, game.size),
                                       askedAt: now,
                                       deadline: now + answerMinutes * 60_000,
                                   }

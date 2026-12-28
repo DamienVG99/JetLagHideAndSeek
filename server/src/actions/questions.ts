@@ -30,6 +30,7 @@ import {
 } from "../round.ts";
 import { type Rules, type WeatherMetric, valueForSize } from "../content.ts";
 import { GameError } from "../errors.ts";
+import { rollSpot } from "../randomize.ts";
 
 /**
  * Rondt een antwoord af: antwoordtijd, kaarten trekken en loggen. `patch` past
@@ -371,6 +372,7 @@ export const questionAction = (
             let text = action.text ?? "";
             let subject: string | null = null;
             let answerMinutes = categoryRules.answerMinutes;
+            let spot: AskedQuestion["spot"];
             if (action.question) {
                 const preset = rules.questionMenu?.photo.find(
                     (q) => q.id === action.question,
@@ -380,6 +382,7 @@ export const questionAction = (
                 }
                 subject = `photo:${preset.id}`;
                 text = preset.text;
+                spot = rollSpot(preset, game.size);
                 if (preset.answerMinutes !== undefined) {
                     answerMinutes = valueForSize(
                         preset.answerMinutes,
@@ -405,6 +408,7 @@ export const questionAction = (
                 deadline: now + answerMinutes * 60_000,
                 answeredAt: null,
                 late: false,
+                ...(spot ? { spot } : {}),
             };
             return touch({
                 ...game,
