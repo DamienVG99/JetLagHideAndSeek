@@ -156,8 +156,27 @@ parentPort!.on("message", async (msg: Request) => {
                 // als alleen de trein aanstaat).
                 if (!(data.tt.stopModes[s] & (msg.params.modes ?? 31)))
                     continue;
+                // Vertrekken per dag vanaf deze halte, alleen toegestane soorten vervoer
+                let departures = 0;
+                for (
+                    let k = data.tt.entryOff[s];
+                    k < data.tt.entryOff[s + 1];
+                    k++
+                ) {
+                    const p = data.tt.entryPattern[k];
+                    if (
+                        !(
+                            (msg.params.modes ?? 31) &
+                            (1 << data.tt.patternKind[p])
+                        )
+                    )
+                        continue;
+                    departures +=
+                        data.tt.patTripOff[p + 1] - data.tt.patTripOff[p];
+                }
                 stops.push({
                     id: s,
+                    departures,
                     name: data.names[s],
                     lat: data.tt.lat[s],
                     lon: data.tt.lon[s],

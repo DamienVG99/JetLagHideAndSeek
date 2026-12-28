@@ -28,6 +28,8 @@ export type ReachedStop = {
     transfers: number;
     walkMeters: number;
     byTransit: boolean;
+    /** Vertrekken per dag vanaf deze halte (toegestane soorten vervoer). */
+    departures?: number;
 };
 type LegPoint = {
     stop: number | null;
@@ -182,7 +184,12 @@ export const useJourney = (
         // een flinke loop vanaf de halte) dan haltes die je alleen lopend bereikt.
         const hard = (s: ReachedStop) =>
             s.byTransit && (s.transfers >= 2 || s.walkMeters >= 500);
-        const score = (s: ReachedStop) => s.transfers * 600 + s.walkMeters;
+        // Een halte met weinig vertrekken is een betere verstopplek: kleine bonus
+        // die kleiner wordt naarmate er meer vertrekken per uur zijn.
+        const sparse = (s: ReachedStop) =>
+            s.departures === undefined ? 0 : 1000 / (1 + s.departures / 16);
+        const score = (s: ReachedStop) =>
+            s.transfers * 600 + s.walkMeters + sparse(s);
         const ranked = [...inside].sort((a, b) => score(b) - score(a));
         const far = (a: ReachedStop, b: ReachedStop) =>
             Math.hypot((a.lat - b.lat) * 110540, (a.lon - b.lon) * 68000) > 400;
@@ -538,7 +545,7 @@ export const JourneyPanel = ({
                     </p>
                     <p className="text-xs text-muted-foreground">
                         {t(
-                            "Stops in your zone that you only reach with a lot of walking or several transfers, spread apart.",
+                            "Stops in your zone that you only reach with a lot of walking, several transfers or few departures, spread apart.",
                         )}
                     </p>
                     <ol className="mt-1 list-decimal pl-5">
@@ -554,6 +561,8 @@ export const JourneyPanel = ({
                                 {s.transfers} {t("transfers")}
                                 {s.walkMeters > 0 &&
                                     `, ${s.walkMeters} m ${t("walking")}`}
+                                {s.departures !== undefined &&
+                                    `, ${s.departures} ${t("departures per day")}`}
                             </li>
                         ))}
                     </ol>
