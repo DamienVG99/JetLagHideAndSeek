@@ -83,6 +83,14 @@ export type AskedQuestion = {
     expired?: boolean;
     /** Foto-vraag: waar de foto van moet zijn. */
     text?: string;
+    /** Foto-vraag "willekeurige plek": alleen voor het verstopteam (zoekers na de ronde). */
+    spot?: {
+        direction: number;
+        steps: number;
+        unit: "meters" | "feet";
+        meters: number;
+        facing: number;
+    };
     /** Foto-vraag: het antwoord (op te halen met `fetchPhoto`). */
     photo?: { id: string; type: string };
     /** Alle bestanden van het antwoord (meer dan één foto of een video). */

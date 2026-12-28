@@ -100,15 +100,18 @@ export const viewFor = (game: Game, playerId: string, now = Date.now()) => {
             foundClaim: round.foundClaim,
             pendingKey: round.pendingKey,
             // Halve uploads (nog niet af) blijven bij de verstopper; de rest ziet alleen hoeveel.
-            asked: round.asked.map(({ photoParts, ...q }) =>
-                photoParts
+            // De geloote plek van een foto-vraag verraadt de halte: alleen voor
+            // de verstoppers, de zoekers zien hem na de ronde.
+            asked: round.asked.map(({ photoParts, spot, ...q }) => ({
+                ...q,
+                ...(spot && (hider || round.endedAt !== null) ? { spot } : {}),
+                ...(photoParts
                     ? {
-                          ...q,
                           photoGot: photoParts.length,
                           ...(hider ? { photoParts } : {}),
                       }
-                    : q,
-            ),
+                    : {}),
+            })),
             // Deck en aflegstapel verraden de handgrootte, dus ook die niet.
             deckCount: hideHand ? null : round.deck.length,
             discardCount: hideHand ? null : round.discard.length,

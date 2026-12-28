@@ -17,6 +17,7 @@ import {
     replayRound,
     teamPositions,
 } from "@/lib/game";
+import { spotBearing, spotPoint } from "@/lib/random-spot";
 import { simulatedLocation, stopTestMode, testMode } from "@/lib/test-mode";
 
 export const CATEGORY: Record<string, string> = {
@@ -150,6 +151,56 @@ export const TeamLayers = () => {
             circle.remove();
         };
     }, [map, stop?.lat, stop?.lng, zoneMeters]);
+
+    // Foto-vraag "willekeurige plek": de geloote plek en kijkrichting op de
+    // kaart van de verstopper, tot de foto binnen is.
+    const open = game?.round?.asked.find(
+        (q) =>
+            q.spot &&
+            q.answeredAt === null &&
+            !q.vetoed &&
+            !q.expired &&
+            game.role === "hider",
+    );
+    const spotStop = lock?.stop ?? game?.round?.hiderStop ?? null;
+    const spot = open?.spot;
+    useEffect(() => {
+        if (!map || !spot || !spotStop) return;
+        const [lat, lng] = spotPoint(spotStop, spot);
+        const layer = L.layerGroup().addTo(map);
+        L.polyline(
+            [
+                [spotStop.lat, spotStop.lng],
+                [lat, lng],
+            ],
+            {
+                color: "#9333ea",
+                weight: 2,
+                dashArray: "4 6",
+                interactive: false,
+            },
+        ).addTo(layer);
+        const facing = spotBearing(spot.facing);
+        L.marker([lat, lng], {
+            icon: L.divIcon({
+                className: "",
+                iconSize: [36, 36],
+                iconAnchor: [18, 18],
+                html: `<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;transform:rotate(${facing}deg)"><svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="17" r="5" fill="#9333ea" stroke="#fff" stroke-width="2"/><path d="M15 1 L22 12 L8 12 Z" fill="#9333ea" stroke="#fff" stroke-width="1.5"/></svg></div>`,
+            }),
+            interactive: false,
+        }).addTo(layer);
+        return () => {
+            layer.remove();
+        };
+    }, [
+        map,
+        spotStop?.lat,
+        spotStop?.lng,
+        spot?.direction,
+        spot?.meters,
+        spot?.facing,
+    ]);
 
     // Elke halve minuut opnieuw tekenen, zodat de leeftijd van een positie klopt.
     const [tick, setTick] = useState(0);

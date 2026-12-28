@@ -52,6 +52,19 @@ export type AskedQuestion = {
     cannotAnswer?: boolean;
     /** Het antwoord was "nee" (Matching, Radar, Thermometer): bepaalt de beloning. */
     no?: boolean;
+    /**
+     * Foto-vraag "willekeurige plek": geloot door de server, alleen zichtbaar
+     * voor de verstoppers. Richting 1-8 (1 = N, 2 = NE, ... 8 = NW) vanaf de
+     * halte van het verstopgebied, de afstand in stappen van 100 `unit`
+     * (`meters` is die afstand omgerekend) en de kijkrichting 1-8.
+     */
+    spot?: {
+        direction: number;
+        steps: number;
+        unit: "meters" | "feet";
+        meters: number;
+        facing: number;
+    };
     /** Foto-vraag: de geüploade foto (bestand staat in `photos/<code>/`). */
     photo?: { id: string; type: string };
     /** Alle bestanden van het antwoord (bij meer dan één foto of een video). */
